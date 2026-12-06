@@ -40,7 +40,7 @@ class LLMConfig(BaseModel):
     model: str = "qwen3:8b"
     base_url: str = "http://localhost:11434/v1"
     api_key: str = "ollama"  # Ollama ignores this; the openai client requires a non-empty value
-    num_ctx: int = 8192
+    num_ctx: int = 16384
     max_article_tokens: int = 3500
     temperature: float = 0.2
     top_p: float = 0.9

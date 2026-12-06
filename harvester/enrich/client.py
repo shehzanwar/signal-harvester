@@ -3,6 +3,7 @@ from __future__ import annotations
 import json
 import logging
 import re
+import threading
 import time
 from typing import Any
 
@@ -49,6 +50,13 @@ _CHATML_REPAIR = (
     "Output ONLY the corrected JSON object. No markdown, no explanation.\n"
     "<|im_end|>\n"
     "<|im_start|>assistant\n<think>\n\n</think>\n"
+)
+
+# Follow-up turn for the llamacpp retry (the model's bad output is the preceding
+# assistant turn).
+_RETRY_FEEDBACK = (
+    "Your JSON was invalid: {error}\n\n"
+    "Output ONLY the corrected JSON object. No markdown, no explanation."
 )
 
 _BRIEFING_SYSTEM = (
@@ -154,6 +162,10 @@ class EnrichmentClient:
         self._generate_url = f"{base}/api/generate"
         # llama-server OpenAI-compatible chat endpoint (base_url keeps its /v1).
         self._chat_url = cfg.llm.base_url.rstrip("/") + "/chat/completions"
+        # Retry outcome counters (enrichment runs on a thread pool when concurrency > 1).
+        self._retry_lock = threading.Lock()
+        self._retry_attempts = 0
+        self._retry_recovered = 0
 
     def health_check(self, timeout: float = 5.0) -> bool:
         """Quick, cheap probe of the backend before committing to a full
@@ -293,9 +305,39 @@ class EnrichmentClient:
         try:
             _parse_and_validate(raw, article)
         except (ValueError, ValidationError) as exc:
-            log.warning("llamacpp_output_invalid id=%s error=%s — one retry", article.get("id", "?"), exc)
-            raw = self._call_llamacpp(user_msg)
+            art_id = article.get("id", "?")
+            error = _format_validation_error(exc)
+            log.warning("llamacpp_output_invalid id=%s error=%s — one retry", art_id, error)
+            # Tell the model what was wrong (and show it its own bad output) rather
+            # than resending the identical prompt, which tends to reproduce the
+            # same mistake.
+            retry_raw = self._call_llamacpp(
+                user_msg,
+                history=[
+                    {"role": "assistant", "content": raw[:2000]},
+                    {"role": "user", "content": _RETRY_FEEDBACK.format(error=error)},
+                ],
+            )
+            try:
+                _parse_and_validate(retry_raw, article)
+                recovered = True
+            except (ValueError, ValidationError):
+                recovered = False
+            self._record_retry(recovered)
+            log.info("llamacpp_retry id=%s recovered=%s", art_id, recovered)
+            raw = retry_raw
         return raw
+
+    def _record_retry(self, recovered: bool) -> None:
+        with self._retry_lock:
+            self._retry_attempts += 1
+            if recovered:
+                self._retry_recovered += 1
+
+    def retry_stats(self) -> tuple[int, int]:
+        """(retries attempted, retries that produced valid output) so far."""
+        with self._retry_lock:
+            return self._retry_attempts, self._retry_recovered
 
     def _check_context_budget(self, backend: str, total_tokens: Any) -> None:
         """Warn when a call's token usage is closing in on num_ctx — an early
@@ -314,12 +356,19 @@ class EnrichmentClient:
                 backend, total_tokens, total_tokens / num_ctx * 100, num_ctx,
             )
 
-    def _call_llamacpp(self, user_msg: str, *, override_system: str | None = None) -> str:
+    def _call_llamacpp(
+        self,
+        user_msg: str,
+        *,
+        override_system: str | None = None,
+        history: list[dict[str, str]] | None = None,
+    ) -> str:
         payload: dict[str, Any] = {
             "model": self._cfg.llm.model,
             "messages": [
                 {"role": "system", "content": override_system or self._system_prompt},
                 {"role": "user", "content": user_msg},
+                *(history or []),
             ],
             "temperature": self._cfg.llm.temperature,
             "top_p": self._cfg.llm.top_p,
@@ -522,6 +571,19 @@ def _parse_comment_sentiment(raw: str) -> CommentSentimentResult:
         raise ValueError(f"No JSON object in comment sentiment response (length={len(raw)})")
     data = json.loads(obj_match.group(0))
     return CommentSentimentResult.model_validate(data)
+
+
+def _format_validation_error(exc: Exception, limit: int = 400) -> str:
+    """Compact, model-readable description of why output was rejected. Pydantic's
+    own str() embeds the whole offending input, which is long and noisy."""
+    if isinstance(exc, ValidationError):
+        msg = "; ".join(
+            f"{'.'.join(str(p) for p in err['loc']) or 'root'}: {err['msg']}"
+            for err in exc.errors(include_input=False, include_url=False)
+        )
+    else:
+        msg = str(exc)
+    return msg[:limit]
 
 
 def _parse_and_validate(raw: str, article: dict[str, Any] | None = None) -> EnrichmentResult:

@@ -67,7 +67,7 @@ RSS feeds → Fetcher → Dedup (SQLite) → Extractor (trafilatura)
 ```bash
 # 1. Set up a local llama.cpp server (see docs/llamacpp-backend.md for the
 #    full Windows CUDA setup — DLLs, model download, launch flags)
-llama-server -m /path/to/Qwen3-8B-Q5_K_M.gguf -c 8192 -np 1 -ngl 999 \
+llama-server -m /path/to/Qwen3-8B-Q5_K_M.gguf -c 16384 -np 1 -ngl 999 \
   --host 127.0.0.1 --port 11435 --flash-attn on
 
 # 2. Clone and install Python dependencies
@@ -124,7 +124,7 @@ llm:
   backend: llamacpp
   model: harvester-enrich
   base_url: http://localhost:11435/v1
-  num_ctx: 8192
+  num_ctx: 16384
   max_article_tokens: 3500
 
 output:
@@ -155,7 +155,7 @@ as `harvester-enrich` (the name is arbitrary — `llama-server` ignores it and
 serves whatever GGUF it was launched with).
 
 ```bash
-llama-server -m /path/to/Qwen3-8B-Q5_K_M.gguf -c 8192 -np 1 -ngl 999 \
+llama-server -m /path/to/Qwen3-8B-Q5_K_M.gguf -c 16384 -np 1 -ngl 999 \
   --host 127.0.0.1 --port 11435 --flash-attn on
 ```
 

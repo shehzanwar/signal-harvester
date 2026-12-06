@@ -19,10 +19,10 @@ REM (launched from the Startup folder VBS with window style 0).
 ping 127.0.0.1 -n 31 >nul
 
 REM -np must match llm.concurrency in the profile YAML.
-REM Sequential pipeline (default, concurrency=1) -> -np 1 (full 8192 context per request)
-REM Concurrent pipeline (concurrency=2, ThreadPoolExecutor) -> -np 2 (4096 per slot)
+REM Sequential pipeline (default, concurrency=1) -> -np 1 (full 16384 context per request)
+REM Concurrent pipeline (concurrency=2, ThreadPoolExecutor) -> -np 2 (8192 per slot)
 "%LLAMA_DIR%\llama-server.exe" ^
   -m "%MODEL%" ^
-  -c 8192 -np 1 -ngl 999 ^
+  -c 16384 -np 1 -ngl 999 ^
   --host 127.0.0.1 --port 11435 ^
   --flash-attn on >> "%PROJECT_DIR%\logs\llama-server.log" 2>&1

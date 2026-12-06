@@ -279,3 +279,73 @@ def test_health_check_uses_ollama_tags_endpoint(monkeypatch):
 
     assert EnrichmentClient(cfg).health_check() is True
     assert calls["url"] == "http://localhost:11434/api/tags"
+
+
+_BAD_JSON = json.dumps({**json.loads(_VALID_JSON), "tier": "T9"})
+
+
+def test_llamacpp_retry_includes_validation_error_and_bad_output(monkeypatch):
+    payloads = []
+
+    def fake_post(url, json=None, timeout=None):
+        payloads.append(json)
+        return _fake_resp(_BAD_JSON if len(payloads) == 1 else _VALID_JSON)
+
+    monkeypatch.setattr("harvester.enrich.client.httpx.post", fake_post)
+    cfg = ProfileConfig.model_validate(_CFG)
+    client = EnrichmentClient(cfg)
+    result = client.enrich(_ARTICLE, cfg)
+
+    assert result["tier"] == "T1"
+    assert len(payloads) == 2
+    first, retry = payloads[0]["messages"], payloads[1]["messages"]
+    assert [m["role"] for m in first] == ["system", "user"]
+    # Retry = same system+user, then the model's bad output, then the error feedback.
+    assert [m["role"] for m in retry] == ["system", "user", "assistant", "user"]
+    assert retry[:2] == first
+    assert retry[2]["content"] == _BAD_JSON
+    assert "tier" in retry[3]["content"]
+    assert "Your JSON was invalid" in retry[3]["content"]
+    assert client.retry_stats() == (1, 1)
+
+
+def test_llamacpp_retry_failure_is_counted(monkeypatch):
+    monkeypatch.setattr(
+        "harvester.enrich.client.httpx.post", lambda url, json=None, timeout=None: _fake_resp(_BAD_JSON)
+    )
+    cfg = ProfileConfig.model_validate(_CFG)
+    client = EnrichmentClient(cfg)
+    with pytest.raises(ValueError):
+        client.enrich(_ARTICLE, cfg)
+    assert client.retry_stats() == (1, 0)
+
+
+def test_llamacpp_no_retry_when_first_output_valid(monkeypatch):
+    calls = {"n": 0}
+
+    def fake_post(url, json=None, timeout=None):
+        calls["n"] += 1
+        return _fake_resp(_VALID_JSON)
+
+    monkeypatch.setattr("harvester.enrich.client.httpx.post", fake_post)
+    cfg = ProfileConfig.model_validate(_CFG)
+    client = EnrichmentClient(cfg)
+    client.enrich(_ARTICLE, cfg)
+    assert calls["n"] == 1
+    assert client.retry_stats() == (0, 0)
+
+
+def test_llamacpp_over_limit_entities_need_no_retry(monkeypatch):
+    # The dominant real-world failure (>8 entities) is now fixed by validation, not a retry.
+    many = json.dumps({**json.loads(_VALID_JSON), "entities": [f"E{i}" for i in range(15)]})
+    calls = {"n": 0}
+
+    def fake_post(url, json=None, timeout=None):
+        calls["n"] += 1
+        return _fake_resp(many)
+
+    monkeypatch.setattr("harvester.enrich.client.httpx.post", fake_post)
+    cfg = ProfileConfig.model_validate(_CFG)
+    result = EnrichmentClient(cfg).enrich(_ARTICLE, cfg)
+    assert calls["n"] == 1
+    assert len(result["entities"]) == 8

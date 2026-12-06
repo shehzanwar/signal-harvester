@@ -329,6 +329,13 @@ def run_pipeline(cfg: ProfileConfig) -> dict[str, int]:
             if cfg.llm.backend == "ollama":
                 time.sleep(_INTER_ARTICLE_SLEEP)
 
+    retries, recovered = client.retry_stats()
+    if retries:
+        log.info(
+            "enrich_retry_stats retries=%d recovered=%d success_rate=%.0f%%",
+            retries, recovered, recovered / retries * 100,
+        )
+
     # -- Stage 4: Cluster ----------------------------------------------------
     # Cluster over a rolling 48h window of ALL enriched articles (not just this
     # run's batch) so a story breaking yesterday and corroborated today still

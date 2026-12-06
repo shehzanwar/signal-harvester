@@ -83,3 +83,26 @@ def test_to_storage_dict():
     assert d["editorial_tone"]["label"] == "negative"
     assert d["predicted_reaction"]["label"] == "negative"
     assert isinstance(d["tags"], list)
+
+
+def test_entities_over_limit_are_truncated_not_rejected():
+    entities = [f"Entity {i}" for i in range(12)]
+    r = EnrichmentResult.model_validate({**_VALID, "entities": entities})
+    assert r.entities == entities[:8]
+
+
+def test_tags_over_limit_are_truncated_not_rejected():
+    tags = [f"tag{i}" for i in range(9)]
+    r = EnrichmentResult.model_validate({**_VALID, "tags": tags})
+    assert r.tags == tags[:5]
+
+
+def test_truncation_keeps_per_item_length_check():
+    # Truncation only fixes list length; a leaked-reasoning item that survives it is still rejected.
+    with pytest.raises(ValidationError, match="Entity too long"):
+        EnrichmentResult.model_validate({**_VALID, "entities": ["x" * 81]})
+
+
+def test_empty_tags_still_rejected():
+    with pytest.raises(ValidationError):
+        EnrichmentResult.model_validate({**_VALID, "tags": []})

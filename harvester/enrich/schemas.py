@@ -19,19 +19,23 @@ class SentimentResult(BaseModel):
         return self
 
 
+MAX_TAGS = 5
+MAX_ENTITIES = 8
+
+
 class EnrichmentResult(BaseModel):
     summary: str = Field(min_length=10, max_length=600)
     tier: Literal["T1", "T2", "T3", "NOISE"]
     tier_rationale: str = Field(max_length=500)
     editorial_tone: SentimentResult
     predicted_reaction: SentimentResult
-    tags: list[str] = Field(min_length=1, max_length=5)
+    tags: list[str] = Field(min_length=1, max_length=MAX_TAGS)
     # Named entities (people/orgs/places mentioned by name) — distinct from
     # tags, which are topic buckets. Optional/defaults to [] rather than
     # required: older prompt revisions and the llamacpp backend (no grammar-
     # constrained decoding, see EnrichmentClient._call_llamacpp) shouldn't hard-fail
     # validation if the model omits it. Some articles genuinely name none.
-    entities: list[str] = Field(default_factory=list, max_length=8)
+    entities: list[str] = Field(default_factory=list, max_length=MAX_ENTITIES)
     # Personal niches (see NicheConfig in config.py) this article genuinely
     # serves — e.g. ["soccer"]. Free-text at the schema level (profile-
     # agnostic, like tags/entities); EnrichmentClient.enrich() filters this
@@ -45,6 +49,21 @@ class EnrichmentResult(BaseModel):
     # ever populated for entertainment-category articles with at least one
     # pre-filter candidate — see build_user_message's taste_candidates arg.
     taste_match: str | None = None
+
+    # Models often return a few more tags/entities than asked for (the llamacpp
+    # backend has no grammar to stop them). Over-long lists were ~100% of
+    # validation failures (1,207 of 1,209 in 2 days), and the extras are the
+    # least important items (models list the most relevant first), so truncate
+    # before the max_length check instead of failing the whole article.
+    @field_validator("tags", mode="before")
+    @classmethod
+    def truncate_tags(cls, v: Any) -> Any:
+        return v[:MAX_TAGS] if isinstance(v, list) else v
+
+    @field_validator("entities", mode="before")
+    @classmethod
+    def truncate_entities(cls, v: Any) -> Any:
+        return v[:MAX_ENTITIES] if isinstance(v, list) else v
 
     @field_validator("tags")
     @classmethod

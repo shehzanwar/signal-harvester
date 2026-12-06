@@ -61,7 +61,7 @@ Get-Process -Name "llama-server" -ErrorAction SilentlyContinue | Stop-Process -F
 Start-Sleep -Seconds 2
 
 Start-Process -FilePath "$llamaDir\llama-server.exe" `
-    -ArgumentList "-m `"$model`" -c 8192 -np 1 -ngl 999 --host 127.0.0.1 --port 11435 --flash-attn on" `
+    -ArgumentList "-m `"$model`" -c 16384 -np 1 -ngl 999 --host 127.0.0.1 --port 11435 --flash-attn on" `
     -WorkingDirectory $llamaDir `
     -RedirectStandardError $errLog `
     -NoNewWindow
