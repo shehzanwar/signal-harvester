@@ -1,9 +1,16 @@
-import { lazy, Suspense, useEffect, useRef, useState } from "react";
+import { useRef, useState } from "react";
 import { IS_STATIC_MODE } from "./api/client";
+import { AppFooter } from "./components/app/AppFooter";
+import { FilterSheet } from "./components/app/FilterSheet";
+import { LoadError, LoadingSkeleton, ReadingProgressBar } from "./components/app/FeedStatus";
+import { LazyDetailPanel, LazyPrefsPanel, LazyStatsPanel } from "./components/app/LazyPanels";
+import { ModeToolbar } from "./components/app/ModeToolbar";
+import { NicheFilterRow, TagFilterRow } from "./components/app/NicheTagFilters";
+import { PullIndicator } from "./components/app/PullIndicator";
+import { DesktopToolbar, MobileSearch } from "./components/app/SearchToolbars";
 import { BatchBar } from "./components/BatchBar";
 import { BottomNav } from "./components/BottomNav";
 import { Toast } from "./components/Toast";
-import { BottomSheet } from "./components/BottomSheet";
 import { BlindspotPanel } from "./components/BlindspotPanel";
 import { CategoryBar } from "./components/CategoryBar";
 import { KPIStrip } from "./components/KPIStrip";
@@ -17,6 +24,8 @@ import { useIsMobile, useIsTouch } from "./lib/hooks";
 import { isMuted, usePrefs } from "./lib/prefs";
 import { useArticlesData } from "./hooks/useArticlesData";
 import { useCategoryFilters } from "./hooks/useCategoryFilters";
+import { useDebouncedValue } from "./hooks/useDebouncedValue";
+import { useLastVisit } from "./hooks/useLastVisit";
 import { useToast } from "./hooks/useToast";
 import { useReadingStreak } from "./hooks/useReadingStreak";
 import { useReadSaveTracking } from "./hooks/useReadSaveTracking";
@@ -29,18 +38,9 @@ import { usePullToRefresh } from "./hooks/usePullToRefresh";
 import { useOnboarding } from "./hooks/useOnboarding";
 import type { Article } from "./types";
 
-// Split out of the initial bundle — each is only requested the first time
-// it's actually opened (detail panel, preferences sheet, stats sheet), not
-// on first paint. All three already return null internally when closed, so
-// gating the JSX on that same condition (see render below) means the lazy
-// import is only triggered on first open, not on mount.
-const DetailPanel = lazy(() => import("./components/DetailPanel").then((m) => ({ default: m.DetailPanel })));
-const PrefsPanel = lazy(() => import("./components/PrefsPanel").then((m) => ({ default: m.PrefsPanel })));
-const StatsPanel = lazy(() => import("./components/StatsPanel").then((m) => ({ default: m.StatsPanel })));
-
 export default function App() {
   const [search, setSearch] = useState("");
-  const [debouncedSearch, setDebouncedSearch] = useState("");
+  const debouncedSearch = useDebouncedValue(search, 300);
   // Static mode (GitHub Pages) defaults to today-only so the first paint
   // loads articles-today.json (a fraction of the size) instead of the full
   // export; live mode is already paginated server-side so it keeps the old
@@ -51,9 +51,7 @@ export default function App() {
   const [filterSheet, setFilterSheet] = useState(false);
   const [prefsOpen, setPrefsOpen] = useState(false);
   const [statsOpen, setStatsOpen] = useState(false);
-  const [lastVisit] = useState<Date | null>(() => {
-    try { const s = localStorage.getItem("signal-last-visit"); return s ? new Date(s) : null; } catch { return null; }
-  });
+  const lastVisit = useLastVisit();
   const searchRef = useRef<HTMLInputElement>(null);
   const searchMRef = useRef<HTMLInputElement>(null);
 
@@ -126,19 +124,12 @@ export default function App() {
   const isMutedFn = (a: Article) => isMuted(a, prefs);
   const lowInterestFn = (a: Article) => (prefs.categoryInterest[a.category ?? ""] ?? "normal") === "low";
 
-  useEffect(() => {
-    const id = setTimeout(() => setDebouncedSearch(search), 300);
-    return () => clearTimeout(id);
-  }, [search]);
-
-  // Save visit timestamp so the "NEW" badge shows on next session.
-  useEffect(() => {
-    const save = () => {
-      try { localStorage.setItem("signal-last-visit", new Date().toISOString()); } catch { /* storage unavailable (private mode) */ }
-    };
-    window.addEventListener("pagehide", save);
-    return () => { save(); window.removeEventListener("pagehide", save); };
-  }, []);
+  const countLabel = articlesData
+    ? truncated
+      ? `showing ${showing.toLocaleString()} of ${total.toLocaleString()} articles`
+      : `${total.toLocaleString()} articles`
+    : "";
+  const clearTags = () => setSelectedTags(new Set());
 
   return (
     <div
@@ -148,17 +139,8 @@ export default function App() {
       onPointerUp={endPull}
       onPointerCancel={endPull}
     >
-      {/* Pull-to-refresh indicator */}
       {pullDistance > 0 && (
-        <div
-          className="fixed top-0 left-0 right-0 z-50 flex justify-center items-center pointer-events-none"
-          style={{ height: pullDistance }}
-          aria-hidden
-        >
-          <span className={`text-2xl transition-transform ${pullDistance > PULL_THRESHOLD ? "rotate-180" : ""}`}>
-            {refreshing ? "⟳" : "↓"}
-          </span>
-        </div>
+        <PullIndicator pullDistance={pullDistance} threshold={PULL_THRESHOLD} refreshing={refreshing} />
       )}
 
       {/* Trends strip (collapsible) */}
@@ -186,150 +168,27 @@ export default function App() {
           />
         )}
 
-        {/* Niche filter row — the personal-interest lens (soccer, US
-            politics, economy, AI, screen, etc.). Visible on both mobile and
-            desktop, unlike the tag row below: this is the mechanism meant
-            to surface T2/T3 stories that matter to you specifically, not a
-            rarely-touched filter, so it stays above the fold everywhere. */}
-        {profile?.niches && Object.keys(profile.niches).length > 0 && (
-          <div className="flex gap-1.5 overflow-x-auto pb-1 mb-3 -mx-1 px-1">
-            {nicheFilter && (
-              <button
-                onClick={() => setNicheFilter(null)}
-                className="shrink-0 text-xs px-2.5 py-1.5 rounded-full border border-neutral-600
-                           text-neutral-400 hover:text-neutral-200 transition-colors whitespace-nowrap"
-              >
-                ✕ All
-              </button>
-            )}
-            {Object.entries(profile.niches).map(([key, n]) => (
-              <button
-                key={key}
-                onClick={() => setNicheFilter(nicheFilter === key ? null : key)}
-                className={`shrink-0 text-xs px-2.5 py-1.5 rounded-full border transition-colors whitespace-nowrap ${
-                  nicheFilter === key
-                    ? "bg-blue-600 border-blue-500 text-white"
-                    : "bg-neutral-800 border-neutral-700 text-neutral-300 hover:border-neutral-500 hover:text-neutral-100"
-                }`}
-              >
-                {n.emoji} {n.label}
-              </button>
-            ))}
-          </div>
-        )}
+        <NicheFilterRow niches={profile?.niches} nicheFilter={nicheFilter} onSelect={setNicheFilter} />
 
-        {/* Tag filter chips — desktop only. On mobile this is a filter
-            control, not content, so it moves into the Filters sheet
-            (below) instead of taking a full row above the feed. */}
-        {topTags.length > 0 && (
-          <div className="hidden sm:flex gap-1.5 overflow-x-auto pb-1 mb-4 -mx-1 px-1">
-            {selectedTags.size > 0 && (
-              <button
-                onClick={() => setSelectedTags(new Set())}
-                className="shrink-0 text-xs px-2.5 py-1 rounded-full border border-neutral-600
-                           text-neutral-400 hover:text-neutral-200 transition-colors whitespace-nowrap"
-              >
-                ✕ Clear
-              </button>
-            )}
-            {topTags.map((tag) => (
-              <button
-                key={tag}
-                onClick={() => toggleTag(tag)}
-                className={`shrink-0 text-xs px-2.5 py-1 rounded-full border transition-colors whitespace-nowrap ${
-                  selectedTags.has(tag)
-                    ? "bg-blue-600 border-blue-500 text-white"
-                    : "bg-neutral-800 border-neutral-700 text-neutral-400 hover:border-neutral-500 hover:text-neutral-200"
-                }`}
-              >
-                {tag}
-              </button>
-            ))}
-          </div>
-        )}
+        <TagFilterRow topTags={topTags} selectedTags={selectedTags} onClear={clearTags} onToggle={toggleTag} />
 
-        {/* Toolbar — desktop */}
-        <div className="hidden sm:flex items-center gap-3 mb-6 flex-wrap">
-          <div className="flex-1 min-w-48">
-            <label htmlFor="search" className="sr-only">Search articles</label>
-            <input
-              id="search"
-              ref={searchRef}
-              type="search"
-              placeholder="Search titles, summaries, tags… (press / to focus)"
-              value={search}
-              onChange={(e) => setSearch(e.target.value)}
-              className="w-full bg-neutral-800 border border-neutral-700 rounded-lg px-3 py-2
-                         text-sm text-neutral-100 placeholder-neutral-500
-                         focus:outline-none focus:border-neutral-500 transition-colors"
-            />
-          </div>
+        <DesktopToolbar
+          search={search}
+          onSearch={setSearch}
+          searchRef={searchRef}
+          todayOnly={todayOnly}
+          onTodayOnly={setTodayOnly}
+          compact={compact}
+          onCompact={setCompact}
+          hideRead={hideRead}
+          onHideRead={setHideRead}
+          showSavedOnly={showSavedOnly}
+          setShowSavedOnly={setShowSavedOnly}
+          savedCount={savedIds.size}
+          countLabel={countLabel}
+        />
 
-          <label className="flex items-center gap-2 text-sm text-neutral-400 cursor-pointer select-none">
-            <input
-              type="checkbox"
-              checked={todayOnly}
-              onChange={(e) => setTodayOnly(e.target.checked)}
-              className="rounded border-neutral-600 bg-neutral-800 text-blue-500"
-            />
-            Today
-          </label>
-
-          <label className="flex items-center gap-2 text-sm text-neutral-400 cursor-pointer select-none">
-            <input
-              type="checkbox"
-              checked={compact}
-              onChange={(e) => setCompact(e.target.checked)}
-              className="rounded border-neutral-600 bg-neutral-800 text-blue-500"
-            />
-            Compact
-          </label>
-
-          <label className="flex items-center gap-2 text-sm text-neutral-400 cursor-pointer select-none">
-            <input
-              type="checkbox"
-              checked={hideRead}
-              onChange={(e) => setHideRead(e.target.checked)}
-              className="rounded border-neutral-600 bg-neutral-800 text-blue-500"
-            />
-            Hide read
-          </label>
-
-          <button
-            onClick={() => setShowSavedOnly((v) => !v)}
-            className={`text-sm px-3 py-1.5 rounded-lg border transition-colors ${
-              showSavedOnly
-                ? "bg-amber-900/40 border-amber-700 text-amber-300"
-                : "border-neutral-700 text-neutral-400 hover:border-neutral-600"
-            }`}
-          >
-            ★ Saved{savedIds.size > 0 ? ` (${savedIds.size})` : ""}
-          </button>
-
-          <span className="text-xs text-neutral-600 ml-auto">
-            {articlesData
-              ? truncated
-                ? `showing ${showing.toLocaleString()} of ${total.toLocaleString()} articles`
-                : `${total.toLocaleString()} articles`
-              : ""}
-          </span>
-        </div>
-
-        {/* Toolbar — mobile: search only (filters/saved/today in BottomNav) */}
-        <div className="flex sm:hidden items-center mb-4">
-          <label htmlFor="search-m" className="sr-only">Search articles</label>
-          <input
-            id="search-m"
-            ref={searchMRef}
-            type="search"
-            placeholder="Search articles…"
-            value={search}
-            onChange={(e) => setSearch(e.target.value)}
-            className="w-full bg-neutral-800 border border-neutral-700 rounded-lg px-3 py-2.5
-                       text-sm text-neutral-100 placeholder-neutral-500
-                       focus:outline-none focus:border-neutral-500 transition-colors"
-          />
-        </div>
+        <MobileSearch search={search} onSearch={setSearch} searchRef={searchMRef} />
 
         {/* Keyboard hint — non-touch only */}
         {!isTouch && (
@@ -338,121 +197,27 @@ export default function App() {
           </p>
         )}
 
-        {/* Sort mode + preferences */}
-        <div className="flex items-center gap-2 mb-4">
-          <div className="inline-flex rounded-lg border border-neutral-700 overflow-hidden text-sm">
-            <button
-              onClick={() => { setSortMode("tiered"); setBriefMode(false); }}
-              className={`px-3 py-1.5 transition-colors ${
-                sortMode === "tiered" && !briefMode
-                  ? "bg-neutral-800 text-neutral-100"
-                  : "text-neutral-500 hover:text-neutral-300"
-              }`}
-            >
-              Tiered
-            </button>
-            <button
-              onClick={() => { setSortMode("tiered"); setBriefMode(true); }}
-              className={`px-3 py-1.5 transition-colors ${
-                briefMode
-                  ? "bg-emerald-900/50 text-emerald-200"
-                  : "text-neutral-500 hover:text-neutral-300"
-              }`}
-              title="5-minute briefing: all Critical + top 3 Notable articles"
-            >
-              ⚡ 5-min
-            </button>
-            <button
-              onClick={activateForYou}
-              className={`px-3 py-1.5 transition-colors ${
-                sortMode === "foryou"
-                  ? "bg-blue-900/50 text-blue-200"
-                  : "text-neutral-500 hover:text-neutral-300"
-              }`}
-            >
-              For You
-            </button>
-          </div>
-          {sortMode === "foryou" && (
-            <button
-              onClick={activateForYou}
-              className="text-xs px-2.5 py-1.5 rounded-lg border border-neutral-700 text-neutral-400 hover:text-neutral-200 hover:border-neutral-500"
-              title="Re-rank with your latest activity"
-            >
-              ↻ Re-rank
-            </button>
-          )}
-          <button
-            onClick={() => setBatchMode((v) => { if (v) setSelectedIds(new Set()); return !v; })}
-            className={`text-sm px-2.5 py-1.5 rounded-lg border transition-colors ${
-              batchMode
-                ? "bg-blue-900/40 border-blue-700 text-blue-300"
-                : "border-neutral-700 text-neutral-500 hover:text-neutral-300 hover:border-neutral-600"
-            }`}
-            title="Multi-select mode (x)"
-          >
-            ☐ Select
-          </button>
-          <button
-            onClick={() => setStatsOpen(true)}
-            className="flex items-center justify-center h-9 w-9 rounded-lg border border-neutral-700 text-neutral-400 hover:text-neutral-100 hover:border-neutral-500"
-            aria-label="Reading stats"
-            title="Reading stats"
-          >
-            📊
-          </button>
-          <button
-            onClick={() => setPrefsOpen(true)}
-            className="flex items-center justify-center h-9 w-9 rounded-lg border border-neutral-700 text-neutral-400 hover:text-neutral-100 hover:border-neutral-500"
-            aria-label="Preferences"
-            title="Preferences"
-          >
-            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden>
-              <circle cx="12" cy="12" r="3" />
-              <path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z" />
-            </svg>
-          </button>
-        </div>
+        <ModeToolbar
+          sortMode={sortMode}
+          setSortMode={setSortMode}
+          briefMode={briefMode}
+          setBriefMode={setBriefMode}
+          activateForYou={activateForYou}
+          batchMode={batchMode}
+          setBatchMode={setBatchMode}
+          clearSelection={() => setSelectedIds(new Set())}
+          onOpenStats={() => setStatsOpen(true)}
+          onOpenPrefs={() => setPrefsOpen(true)}
+        />
 
         {/* Feed */}
-        {isLoading && (
-          <div className="space-y-4">
-            {[...Array(6)].map((_, i) => (
-              <div
-                key={i}
-                className="h-28 rounded-lg bg-neutral-800 animate-pulse"
-                style={{ opacity: 1 - i * 0.12 }}
-              />
-            ))}
-          </div>
-        )}
+        {isLoading && <LoadingSkeleton />}
 
-        {error !== null && error !== undefined && (
-          <div className="text-center py-20">
-            <p className="text-red-400 mb-2">Failed to load articles</p>
-            <p className="text-neutral-500 text-sm">
-              Is the harvester server running?{" "}
-              <code className="text-neutral-400">python -m harvester serve</code>
-            </p>
-          </div>
-        )}
+        {error !== null && error !== undefined && <LoadError />}
 
         {/* Reading progress bar */}
         {articlesData && readProgress.total > 0 && (
-          <div className="mb-4">
-            <div className="flex items-center justify-between text-xs text-neutral-700 mb-1">
-              <span>{readProgress.read} / {readProgress.total} read</span>
-              {readProgress.read === readProgress.total && (
-                <span className="text-emerald-700">All caught up ✓</span>
-              )}
-            </div>
-            <div className="h-0.5 bg-neutral-800 rounded-full overflow-hidden">
-              <div
-                className="h-full bg-neutral-600 rounded-full transition-all duration-500"
-                style={{ width: `${(readProgress.read / readProgress.total) * 100}%` }}
-              />
-            </div>
-          </div>
+          <ReadingProgressBar read={readProgress.read} total={readProgress.total} />
         )}
 
         {/* On This Day: T1 memories from 7/30 days ago. Uses historicalArticles
@@ -510,123 +275,67 @@ export default function App() {
         )}
       </main>
 
-      <footer className="border-t border-neutral-800 mt-12 py-4 text-center text-xs text-neutral-700">
-        {profile && (
-          <>
-            Profile: <code className="text-neutral-600">{profile.profile}</code>
-            {" · "}Model: <code className="text-neutral-600">{profile.model}</code>
-            {" · "}
-          </>
-        )}
-        {!IS_STATIC_MODE && (
-          <a href="/api/docs" className="hover:text-neutral-500 underline underline-offset-2" target="_blank">
-            API docs
-          </a>
-        )}
-      </footer>
+      <AppFooter profile={profile} />
 
       {/* First-visit topic picker */}
       <OnboardingSheet open={showOnboarding} onComplete={completeOnboarding} />
 
-      {/* Mobile filter sheet — Settings lives here now (BottomNav dropped its
-          own tab for it, Task 2.6) rather than as a 5th nav icon. */}
-      <BottomSheet open={filterSheet} onClose={() => setFilterSheet(false)} title="Filters">
-        <div className="flex flex-col gap-1">
-          <SheetToggle label="Today only" checked={todayOnly} onChange={setTodayOnly} />
-          <SheetToggle label="Hide read" checked={hideRead} onChange={setHideRead} />
-          <SheetToggle
-            label={`Saved${savedIds.size > 0 ? ` (${savedIds.size})` : ""}`}
-            checked={showSavedOnly}
-            onChange={setShowSavedOnly}
-          />
-        </div>
-
-        {/* Tag chips — mobile-only home for the row hidden above. */}
-        {topTags.length > 0 && (
-          <div className="mt-3 pt-3 border-t border-neutral-800">
-            <div className="flex items-center justify-between mb-2">
-              <span className="text-xs font-medium text-neutral-400">Tags</span>
-              {selectedTags.size > 0 && (
-                <button
-                  onClick={() => setSelectedTags(new Set())}
-                  className="text-xs text-neutral-500 hover:text-neutral-300"
-                >
-                  ✕ Clear
-                </button>
-              )}
-            </div>
-            <div className="flex gap-1.5 flex-wrap">
-              {topTags.map((tag) => (
-                <button
-                  key={tag}
-                  onClick={() => toggleTag(tag)}
-                  className={`text-xs px-2.5 py-1.5 rounded-full border transition-colors ${
-                    selectedTags.has(tag)
-                      ? "bg-blue-600 border-blue-500 text-white"
-                      : "bg-neutral-800 border-neutral-700 text-neutral-400"
-                  }`}
-                >
-                  {tag}
-                </button>
-              ))}
-            </div>
-          </div>
-        )}
-
-        <button
-          onClick={() => {
-            setFilterSheet(false);
-            setPrefsOpen(true);
-          }}
-          className="mt-3 flex items-center justify-between w-full min-h-[48px] px-3 rounded-lg text-left text-sm text-neutral-300 border-t border-neutral-800 pt-3 active:bg-neutral-800"
-        >
-          <span>⚙ More settings</span>
-          <span className="text-neutral-600">→</span>
-        </button>
-      </BottomSheet>
+      <FilterSheet
+        open={filterSheet}
+        onClose={() => setFilterSheet(false)}
+        todayOnly={todayOnly}
+        onTodayOnly={setTodayOnly}
+        hideRead={hideRead}
+        onHideRead={setHideRead}
+        showSavedOnly={showSavedOnly}
+        onShowSavedOnly={setShowSavedOnly}
+        savedCount={savedIds.size}
+        topTags={topTags}
+        selectedTags={selectedTags}
+        onClearTags={clearTags}
+        onToggleTag={toggleTag}
+        onMoreSettings={() => {
+          setFilterSheet(false);
+          setPrefsOpen(true);
+        }}
+      />
 
       {/* Detail panel */}
       {detailArticle && (
-        <Suspense fallback={<div className="fixed inset-0 bg-black/50 z-40" aria-hidden />}>
-          <DetailPanel
-            article={detailArticle}
-            clusterMembers={clusterMembers}
-            whyRanked={whyRanked}
-            onClose={closeDetail}
-            isSaved={savedIds.has(detailArticle.id)}
-            isRead={readIds.has(detailArticle.id)}
-            onToggleSave={toggleSaveTracked}
-            onToggleRead={toggleReadTracked}
-            onMute={muteArticle}
-          />
-        </Suspense>
+        <LazyDetailPanel
+          article={detailArticle}
+          clusterMembers={clusterMembers}
+          whyRanked={whyRanked}
+          onClose={closeDetail}
+          isSaved={savedIds.has(detailArticle.id)}
+          isRead={readIds.has(detailArticle.id)}
+          onToggleSave={toggleSaveTracked}
+          onToggleRead={toggleReadTracked}
+          onMute={muteArticle}
+        />
       )}
 
       {/* Preferences */}
       {prefsOpen && (
-        <Suspense fallback={<div className="fixed inset-0 bg-black/50 z-40" aria-hidden />}>
-          <PrefsPanel
-            open={prefsOpen}
-            onClose={() => setPrefsOpen(false)}
-            prefs={prefs}
-            onUpdate={updatePrefs}
-            onReplacePrefs={replacePrefs}
-          />
-        </Suspense>
+        <LazyPrefsPanel
+          open={prefsOpen}
+          onClose={() => setPrefsOpen(false)}
+          prefs={prefs}
+          onUpdate={updatePrefs}
+          onReplacePrefs={replacePrefs}
+        />
       )}
 
       {/* Stats panel */}
       {statsOpen && (
-        <Suspense fallback={<div className="fixed inset-0 bg-black/50 z-40" aria-hidden />}>
-          <StatsPanel
-            open={statsOpen}
-            articles={historicalArticles}
-            readIds={readIds}
-            savedIds={savedIds}
-            prefs={prefs}
-            onClose={() => setStatsOpen(false)}
-          />
-        </Suspense>
+        <LazyStatsPanel
+          open={statsOpen}
+          articles={historicalArticles}
+          readIds={readIds}
+          savedIds={savedIds}
+          prefs={prefs}
+          onClose={() => setStatsOpen(false)}
+        />
       )}
 
       {/* Batch action bar */}
@@ -673,36 +382,5 @@ export default function App() {
         onFilterSheet={() => setFilterSheet(true)}
       />
     </div>
-  );
-}
-
-function SheetToggle({
-  label,
-  checked,
-  onChange,
-}: {
-  label: string;
-  checked: boolean;
-  onChange: (v: boolean) => void;
-}) {
-  return (
-    <button
-      onClick={() => onChange(!checked)}
-      className="flex items-center justify-between w-full min-h-[48px] px-3 rounded-lg text-left text-sm text-neutral-200 active:bg-neutral-800"
-      aria-pressed={checked}
-    >
-      <span>{label}</span>
-      <span
-        className={`relative inline-flex h-6 w-11 rounded-full transition-colors ${
-          checked ? "bg-blue-600" : "bg-neutral-700"
-        }`}
-      >
-        <span
-          className={`absolute top-0.5 h-5 w-5 rounded-full bg-white transition-transform ${
-            checked ? "translate-x-[22px]" : "translate-x-0.5"
-          }`}
-        />
-      </span>
-    </button>
   );
 }

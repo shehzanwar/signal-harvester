@@ -1,19 +1,17 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect } from "react";
+import { MAX_DRAG, usePanelSwipeDismiss } from "../hooks/usePanelSwipeDismiss";
 import { recordEngagement } from "../lib/affinity";
 import { clusterSiblings } from "../lib/clusters";
 import { formatRelative } from "../lib/format";
-import { useFocusTrap, useIsMobile } from "../lib/hooks";
+import { useFocusTrap } from "../lib/hooks";
 import type { Article } from "../types";
-import { SentimentBadge } from "./SentimentBadge";
-import { TierBadge } from "./TierBadge";
-
-const DISMISS_THRESHOLD = 150;
-const MAX_DRAG = 300;
-
-function sourceSearchUrl(source: string, title: string): string {
-  const q = encodeURIComponent(title);
-  return source === "hn" ? `https://hn.algolia.com/?q=${q}` : "#";
-}
+import { DetailHeader } from "./detail/DetailHeader";
+import { SectionHeading } from "./detail/SectionHeading";
+import { SentimentSection } from "./detail/SentimentSection";
+import { SocialSection } from "./detail/SocialSection";
+import { StoryTimeline } from "./detail/StoryTimeline";
+import { EntitiesSection, TagsSection } from "./detail/TagChips";
+import { WhyRankedSection } from "./detail/WhyRankedSection";
 
 interface Props {
   article: Article | null;
@@ -47,54 +45,8 @@ export function DetailPanel({
     return () => document.removeEventListener("keydown", handler);
   }, [onClose]);
 
-  // Swipe-down-to-dismiss (mobile only — see onPointerDown's isMobile guard).
-  // Only arms when the panel is scrolled to the very top: a downward drag
-  // there is otherwise a dead gesture (can't scroll further up anyway), so
-  // repurposing it for dismiss doesn't fight the panel's own scrolling.
-  const isMobile = useIsMobile();
-  const panelRef = useRef<HTMLElement>(null);
+  const { panelRef, dragY, dragging, handlers } = usePanelSwipeDismiss(onClose);
   useFocusTrap(!!article, panelRef);
-  const [dragY, setDragY] = useState(0);
-  const [dragging, setDragging] = useState(false);
-  const dragStartY = useRef(0);
-  const dragArmed = useRef(false);
-  const activePointerId = useRef<number | null>(null);
-
-  const onPanelPointerDown = (e: React.PointerEvent) => {
-    if (!isMobile) return;
-    if (!panelRef.current || panelRef.current.scrollTop > 0) return;
-    dragStartY.current = e.clientY;
-    dragArmed.current = true;
-    activePointerId.current = e.pointerId;
-  };
-
-  const onPanelPointerMove = (e: React.PointerEvent) => {
-    if (!dragArmed.current || activePointerId.current !== e.pointerId) return;
-    const dy = e.clientY - dragStartY.current;
-    if (dy <= 0) return; // upward/no movement — leave native scroll alone
-    // The panel is a modal overlay mounted alongside the page's own
-    // pull-to-refresh handler (App.tsx) — without this, dragging the panel
-    // down to dismiss would also bubble up and open the pull-to-refresh
-    // indicator behind it.
-    e.stopPropagation();
-    try {
-      e.currentTarget.setPointerCapture(e.pointerId);
-    } catch {
-      // best-effort only, see SwipeableCard's identical guard
-    }
-    setDragging(true);
-    setDragY(Math.min(dy, MAX_DRAG));
-  };
-
-  const endPanelDrag = () => {
-    if (dragY > DISMISS_THRESHOLD) {
-      onClose();
-    }
-    setDragY(0);
-    setDragging(false);
-    dragArmed.current = false;
-    activePointerId.current = null;
-  };
 
   if (!article) return null;
 
@@ -117,10 +69,7 @@ export function DetailPanel({
       {/* Panel */}
       <aside
         ref={panelRef}
-        onPointerDown={onPanelPointerDown}
-        onPointerMove={onPanelPointerMove}
-        onPointerUp={endPanelDrag}
-        onPointerCancel={endPanelDrag}
+        {...handlers}
         style={{
           transform: dragY > 0 ? `translateY(${dragY}px)` : undefined,
           transition: dragging ? "none" : "transform 0.3s ease-out",
@@ -136,50 +85,14 @@ export function DetailPanel({
           <div className="h-1 w-10 rounded-full bg-neutral-600" />
         </div>
 
-        {/* Header */}
-        <div className="flex items-start justify-between gap-3 p-4 border-b border-neutral-800 sticky top-0 bg-neutral-900">
-          <div className="flex items-center gap-2 flex-wrap">
-            <TierBadge tier={article.tier} />
-            <SentimentBadge
-              label={article.sentiment_label}
-              score={article.sentiment_score}
-              rationale={article.sentiment_rationale}
-              compact
-            />
-            {article.predicted_reaction_label && article.predicted_reaction_score != null && (
-              <SentimentBadge
-                label={article.predicted_reaction_label}
-                score={article.predicted_reaction_score}
-                rationale={article.predicted_reaction_rationale}
-                compact
-              />
-            )}
-          </div>
-          <div className="flex items-center gap-2 shrink-0">
-            <button
-              onClick={() => onToggleSave(article.id)}
-              title={isSaved ? "Unsave" : "Save"}
-              className="flex items-center justify-center text-lg leading-none p-1 [@media(pointer:coarse)]:h-11 [@media(pointer:coarse)]:w-11 rounded hover:bg-neutral-800 transition-colors"
-              aria-pressed={isSaved}
-            >
-              {isSaved ? "★" : "☆"}
-            </button>
-            <button
-              onClick={() => onToggleRead(article.id)}
-              title={isRead ? "Mark unread" : "Mark read"}
-              className="text-xs px-2 py-1 [@media(pointer:coarse)]:min-h-[40px] rounded border border-neutral-700 hover:bg-neutral-800 transition-colors text-neutral-400"
-            >
-              {isRead ? "Unread" : "Read"}
-            </button>
-            <button
-              onClick={onClose}
-              aria-label="Close detail panel"
-              className="flex items-center justify-center text-neutral-500 hover:text-neutral-200 text-xl leading-none p-1 [@media(pointer:coarse)]:h-11 [@media(pointer:coarse)]:w-11 rounded hover:bg-neutral-800 transition-colors"
-            >
-              ×
-            </button>
-          </div>
-        </div>
+        <DetailHeader
+          article={article}
+          isSaved={isSaved}
+          isRead={isRead}
+          onToggleSave={onToggleSave}
+          onToggleRead={onToggleRead}
+          onClose={onClose}
+        />
 
         {/* Body */}
         <div className="p-4 flex-1 space-y-5">
@@ -206,32 +119,7 @@ export function DetailPanel({
           </p>
 
           {/* Why ranked here (For You mode) */}
-          {whyRanked && whyRanked.length > 0 && (
-            <section>
-              <h3 className="text-xs font-semibold uppercase tracking-wider text-neutral-500 mb-2">
-                Why ranked here
-              </h3>
-              <div className="flex flex-col gap-1">
-                {whyRanked.map((r) => (
-                  <div key={r.label} className="flex items-center gap-2 text-xs">
-                    <span className="w-32 text-neutral-400">{r.label}</span>
-                    <div className="flex-1 h-1.5 rounded-full bg-neutral-800 overflow-hidden">
-                      <div
-                        className={`h-full rounded-full ${r.value >= 0 ? "bg-green-500" : "bg-red-500"}`}
-                        style={{ width: `${Math.min(100, (Math.abs(r.value) / 3) * 100)}%` }}
-                      />
-                    </div>
-                    <span
-                      className={`tabular-nums w-10 text-right ${r.value >= 0 ? "text-green-400" : "text-red-400"}`}
-                    >
-                      {r.value >= 0 ? "+" : ""}
-                      {r.value.toFixed(1)}
-                    </span>
-                  </div>
-                ))}
-              </div>
-            </section>
-          )}
+          {whyRanked && whyRanked.length > 0 && <WhyRankedSection rows={whyRanked} />}
 
           {/* Less like this — mute this story's tags */}
           {onMute && article.tags.length > 0 && (
@@ -246,9 +134,7 @@ export function DetailPanel({
           {/* Summary */}
           {article.enrich_summary && (
             <section>
-              <h3 className="text-xs font-semibold uppercase tracking-wider text-neutral-500 mb-1">
-                Summary
-              </h3>
+              <SectionHeading mb={1}>Summary</SectionHeading>
               <p className="text-sm text-neutral-200 leading-relaxed">
                 {article.enrich_summary}
               </p>
@@ -258,50 +144,13 @@ export function DetailPanel({
           {/* Tier rationale */}
           {article.tier_rationale && (
             <section>
-              <h3 className="text-xs font-semibold uppercase tracking-wider text-neutral-500 mb-1">
-                Tier Rationale
-              </h3>
+              <SectionHeading mb={1}>Tier Rationale</SectionHeading>
               <p className="text-sm text-neutral-400 italic">{article.tier_rationale}</p>
             </section>
           )}
 
-          {/* Sentiment: editorial tone + predicted public reaction */}
           {(article.sentiment_rationale || article.predicted_reaction_label) && (
-            <section>
-              <h3 className="text-xs font-semibold uppercase tracking-wider text-neutral-500 mb-2">
-                Sentiment
-              </h3>
-              <div className="space-y-2">
-                {article.sentiment_rationale && (
-                  <div className="flex items-start gap-2">
-                    <span className="text-xs text-neutral-600 w-20 shrink-0 pt-0.5">Editorial</span>
-                    <div className="flex-1 min-w-0">
-                      <SentimentBadge
-                        label={article.sentiment_label}
-                        score={article.sentiment_score}
-                        compact
-                      />
-                      <p className="text-xs text-neutral-500 mt-0.5">{article.sentiment_rationale}</p>
-                    </div>
-                  </div>
-                )}
-                {article.predicted_reaction_label && (
-                  <div className="flex items-start gap-2">
-                    <span className="text-xs text-neutral-600 w-20 shrink-0 pt-0.5">Predicted</span>
-                    <div className="flex-1 min-w-0">
-                      <SentimentBadge
-                        label={article.predicted_reaction_label}
-                        score={article.predicted_reaction_score ?? 0}
-                        compact
-                      />
-                      {article.predicted_reaction_rationale && (
-                        <p className="text-xs text-neutral-500 mt-0.5">{article.predicted_reaction_rationale}</p>
-                      )}
-                    </div>
-                  </div>
-                )}
-              </div>
-            </section>
+            <SentimentSection article={article} />
           )}
 
           {/* Taste match — Letterboxd/Trakt watch history (Part 2 of the
@@ -318,138 +167,14 @@ export function DetailPanel({
             </div>
           )}
 
-          {/* Entities — named people/orgs/places, distinct from the topic
-              tags below. Absent on pre-v11 enrichments, so guarded the same
-              way tags is. */}
-          {article.entities && article.entities.length > 0 && (
-            <section>
-              <h3 className="text-xs font-semibold uppercase tracking-wider text-neutral-500 mb-2">
-                Entities
-              </h3>
-              <div className="flex flex-wrap gap-1.5">
-                {article.entities.map((entity) => (
-                  <span
-                    key={entity}
-                    className="text-xs px-2 py-0.5 rounded bg-blue-950/40 text-blue-300 border border-blue-900/60"
-                  >
-                    {entity}
-                  </span>
-                ))}
-              </div>
-            </section>
-          )}
+          {/* Entities — absent on pre-v11 enrichments, so guarded the same way tags is. */}
+          {article.entities && article.entities.length > 0 && <EntitiesSection entities={article.entities} />}
 
-          {/* Tags */}
-          {article.tags.length > 0 && (
-            <section>
-              <h3 className="text-xs font-semibold uppercase tracking-wider text-neutral-500 mb-2">
-                Tags
-              </h3>
-              <div className="flex flex-wrap gap-1.5">
-                {article.tags.map((tag) => (
-                  <span
-                    key={tag}
-                    className="text-xs px-2 py-0.5 rounded bg-neutral-800 text-neutral-300 border border-neutral-700"
-                  >
-                    {tag}
-                  </span>
-                ))}
-              </div>
-            </section>
-          )}
+          {article.tags.length > 0 && <TagsSection tags={article.tags} />}
 
-          {/* Cluster corroboration — a chronological timeline when the
-              actual sibling article data is loaded (has titles/urls/dates
-              to sequence); falls back to a bare list of source names
-              (article.cluster_sources) when clusterMembers wasn't passed in
-              or none of the siblings are in the currently loaded dataset —
-              in that case there's nothing to build a real timeline from. */}
-          {hasCluster && (
-            <section>
-              <h3 className="text-xs font-semibold uppercase tracking-wider text-neutral-500 mb-3">
-                📡 Story Timeline ({article.cluster_size} sources)
-              </h3>
-              {siblings.length > 0 ? (
-                <div className="relative pl-4 border-l border-neutral-700 space-y-4">
-                  {[article, ...siblings]
-                    .slice()
-                    .sort((a, b) => (a.published_at ?? "").localeCompare(b.published_at ?? ""))
-                    .map((m, i) => (
-                      <div key={m.id} className="relative">
-                        <span
-                          className={`absolute -left-[21px] top-1 h-3 w-3 rounded-full border-2 border-neutral-900 ${
-                            i === 0 ? "bg-emerald-500" : "bg-neutral-600"
-                          }`}
-                          aria-hidden
-                        />
-                        <div className="text-xs text-neutral-500">
-                          {formatRelative(m.published_at)}
-                          {i === 0 && <span className="ml-2 text-emerald-400">First reported</span>}
-                        </div>
-                        {m.id === article.id ? (
-                          <span className="text-sm text-neutral-100 line-clamp-1">
-                            {m.feed_name}: {m.title} <span className="text-neutral-600">(this article)</span>
-                          </span>
-                        ) : (
-                          <a
-                            href={m.url}
-                            target="_blank"
-                            rel="noopener noreferrer"
-                            className="group flex flex-col gap-0.5"
-                          >
-                            <span className="text-sm text-neutral-300 group-hover:text-blue-300 transition-colors line-clamp-1">
-                              {m.feed_name}: {m.title}
-                            </span>
-                          </a>
-                        )}
-                        {(m.social_score ?? 0) > 0 && (
-                          <span className="text-xs text-neutral-600 ml-0">{m.social_score}pts</span>
-                        )}
-                      </div>
-                    ))}
-                </div>
-              ) : (
-                <div className="flex flex-wrap gap-1.5">
-                  {(article.cluster_sources ?? []).map((src) => (
-                    <span
-                      key={src}
-                      className="text-xs px-2 py-0.5 rounded bg-blue-950 text-blue-300 border border-blue-800"
-                    >
-                      {src}
-                    </span>
-                  ))}
-                </div>
-              )}
-            </section>
-          )}
+          {hasCluster && <StoryTimeline article={article} siblings={siblings} />}
 
-          {/* Social signals — one row per source */}
-          {hasSocial && (
-            <section>
-              <h3 className="text-xs font-semibold uppercase tracking-wider text-neutral-500 mb-2">
-                Social
-              </h3>
-              <div className="flex flex-col gap-2">
-                {social.map((s) => (
-                  <a
-                    key={s.source}
-                    href={s.permalink ?? sourceSearchUrl(s.source, article.title)}
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    className="flex items-center gap-2 text-sm text-orange-400 hover:text-orange-300 transition-colors"
-                  >
-                    <span className="font-semibold capitalize w-16">{s.source}</span>
-                    <span>
-                      {s.score.toLocaleString()} pts
-                      {s.comments > 0 && <> · {s.comments.toLocaleString()} comments</>}
-                    </span>
-                    <span className="text-neutral-600 text-xs">→</span>
-                  </a>
-                ))}
-              </div>
-            </section>
-          )}
-
+          {hasSocial && <SocialSection signals={social} title={article.title} />}
         </div>
 
         {/* Footer */}
