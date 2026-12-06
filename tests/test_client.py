@@ -5,6 +5,7 @@ import json
 
 import httpx
 import pytest
+from pydantic import ValidationError
 
 from harvester.config import ProfileConfig
 from harvester.enrich.client import EnrichmentClient
@@ -104,93 +105,6 @@ def test_llamacpp_raises_after_persistent_failure(monkeypatch):
         EnrichmentClient(cfg).enrich(_ARTICLE, cfg)
 
 
-def test_ollama_backend_does_not_hit_chat_endpoint(monkeypatch):
-    """Default backend stays on /api/generate (httpx.stream), not /chat/completions."""
-    def guard_post(*a, **k):
-        raise AssertionError("ollama backend must not call httpx.post")
-
-    monkeypatch.setattr("harvester.enrich.client.httpx.post", guard_post)
-
-    class FakeStream:
-        def __enter__(self):
-            return self
-
-        def __exit__(self, *a):
-            return False
-
-        def raise_for_status(self):
-            pass
-
-        def iter_lines(self):
-            yield json.dumps({"response": _VALID_JSON, "done": True})
-
-    monkeypatch.setattr("harvester.enrich.client.httpx.stream", lambda *a, **k: FakeStream())
-
-    cfg = ProfileConfig.model_validate({**_CFG, "llm": {"base_url": "http://localhost:11434/v1", "model": "q"}})
-    assert cfg.llm.backend == "ollama"
-    result = EnrichmentClient(cfg).enrich(_ARTICLE, cfg)
-    assert result["tier"] == "T1"
-
-
-def test_ollama_context_budget_warning_fires_near_num_ctx(monkeypatch, caplog):
-    """Ollama's streaming response carries prompt_eval_count/eval_count only
-    on the final (done=True) chunk — previously discarded entirely, so this
-    backend had zero context-usage visibility. num_ctx=100 makes the 90%
-    budget (90 tokens) easy to exceed without a huge fixture."""
-    class FakeStream:
-        def __enter__(self):
-            return self
-
-        def __exit__(self, *a):
-            return False
-
-        def raise_for_status(self):
-            pass
-
-        def iter_lines(self):
-            yield json.dumps({
-                "response": _VALID_JSON, "done": True,
-                "prompt_eval_count": 80, "eval_count": 20,  # total 100 > 90% of num_ctx=100
-            })
-
-    monkeypatch.setattr("harvester.enrich.client.httpx.stream", lambda *a, **k: FakeStream())
-
-    cfg = ProfileConfig.model_validate({
-        **_CFG, "llm": {"base_url": "http://localhost:11434/v1", "model": "q", "num_ctx": 100},
-    })
-    with caplog.at_level("WARNING", logger="harvester.enrich.client"):
-        EnrichmentClient(cfg).enrich(_ARTICLE, cfg)
-
-    assert any("context_budget_warning" in r.message for r in caplog.records)
-    assert any("backend=ollama" in r.message for r in caplog.records)
-
-
-def test_ollama_context_budget_no_warning_when_within_budget(monkeypatch, caplog):
-    class FakeStream:
-        def __enter__(self):
-            return self
-
-        def __exit__(self, *a):
-            return False
-
-        def raise_for_status(self):
-            pass
-
-        def iter_lines(self):
-            yield json.dumps({
-                "response": _VALID_JSON, "done": True,
-                "prompt_eval_count": 10, "eval_count": 5,  # total 15, well under 90% of 8192
-            })
-
-    monkeypatch.setattr("harvester.enrich.client.httpx.stream", lambda *a, **k: FakeStream())
-
-    cfg = ProfileConfig.model_validate({**_CFG, "llm": {"base_url": "http://localhost:11434/v1", "model": "q"}})
-    with caplog.at_level("WARNING", logger="harvester.enrich.client"):
-        EnrichmentClient(cfg).enrich(_ARTICLE, cfg)
-
-    assert not any("context_budget_warning" in r.message for r in caplog.records)
-
-
 def test_llamacpp_context_budget_threshold_derives_from_num_ctx(monkeypatch, caplog):
     """Regression guard: the threshold used to be hardcoded at 7500 regardless
     of the profile's num_ctx. A small num_ctx must produce a warning well
@@ -263,24 +177,6 @@ def test_health_check_false_on_server_error(monkeypatch):
     assert EnrichmentClient(cfg).health_check() is False
 
 
-def test_health_check_uses_ollama_tags_endpoint(monkeypatch):
-    calls = {}
-
-    def fake_get(url, timeout=None):
-        calls["url"] = url
-
-        class R:
-            status_code = 200
-
-        return R()
-
-    monkeypatch.setattr("harvester.enrich.client.httpx.get", fake_get)
-    cfg = ProfileConfig.model_validate({**_CFG, "llm": {"base_url": "http://localhost:11434/v1", "model": "q"}})
-
-    assert EnrichmentClient(cfg).health_check() is True
-    assert calls["url"] == "http://localhost:11434/api/tags"
-
-
 _BAD_JSON = json.dumps({**json.loads(_VALID_JSON), "tier": "T9"})
 
 
@@ -349,3 +245,28 @@ def test_llamacpp_over_limit_entities_need_no_retry(monkeypatch):
     result = EnrichmentClient(cfg).enrich(_ARTICLE, cfg)
     assert calls["n"] == 1
     assert len(result["entities"]) == 8
+
+
+def test_llamacpp_context_budget_no_warning_when_within_budget(monkeypatch, caplog):
+    body = {
+        "choices": [{"message": {"content": _VALID_JSON}}],
+        "usage": {"prompt_tokens": 7400, "completion_tokens": 300, "total_tokens": 7700},
+    }
+
+    class R:
+        def raise_for_status(self):
+            pass
+
+        def json(self):
+            return body
+
+    monkeypatch.setattr("harvester.enrich.client.httpx.post", lambda *a, **k: R())
+    cfg = ProfileConfig.model_validate(_CFG)  # default num_ctx 16384 -> budget ~14.7k
+    with caplog.at_level("WARNING", logger="harvester.enrich.client"):
+        EnrichmentClient(cfg).enrich(_ARTICLE, cfg)
+    assert not any("context_budget_warning" in r.message for r in caplog.records)
+
+
+def test_ollama_backend_is_no_longer_accepted():
+    with pytest.raises(ValidationError):
+        ProfileConfig.model_validate({**_CFG, "llm": {**_CFG["llm"], "backend": "ollama"}})

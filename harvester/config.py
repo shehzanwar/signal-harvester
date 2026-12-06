@@ -32,14 +32,11 @@ class TierCriteria(BaseModel):
 
 
 class LLMConfig(BaseModel):
-    # "ollama": /api/generate with the raw-ChatML + stream-salvage workarounds for
-    # the Ollama 0.32/Windows wsarecv crash. "llamacpp": clean OpenAI-compatible
-    # /v1/chat/completions against a standalone llama-server with native
-    # json_schema grammar — no workarounds. See EnrichmentClient.
-    backend: Literal["ollama", "llamacpp"] = "ollama"
+    # llama-server (llama.cpp) is the only supported backend: OpenAI-compatible
+    # /v1/chat/completions. See EnrichmentClient.
+    backend: Literal["llamacpp"] = "llamacpp"
     model: str = "qwen3:8b"
-    base_url: str = "http://localhost:11434/v1"
-    api_key: str = "ollama"  # Ollama ignores this; the openai client requires a non-empty value
+    base_url: str = "http://localhost:11435/v1"
     num_ctx: int = 16384
     max_article_tokens: int = 3500
     temperature: float = 0.2
@@ -48,7 +45,6 @@ class LLMConfig(BaseModel):
     repeat_penalty: float = 1.05
     seed: int | None = None
     # Parallel enrichment workers. Requires -np N on llama-server to match.
-    # llamacpp only — Ollama path always runs sequentially (crash/respawn cycle).
     concurrency: int = 1
 
 
@@ -86,43 +82,6 @@ class RetentionConfig(BaseModel):
     health_days: int = 30
 
 
-class YouTubeConfig(BaseModel):
-    # Channel names to boost to the top of YouTube search results.
-    # Case-insensitive match against the video's channelTitle field.
-    # Channels not in this list are still fetched — they're just deprioritized.
-    preferred_channels: list[str] = [
-        "BBC News",
-        "Reuters",
-        "Associated Press",
-        "Al Jazeera English",
-        "CNN",
-        "Sky News",
-        "NBC News",
-        "ABC News",
-        "CBS News",
-        "The Guardian",
-        "France 24 English",
-        "DW News",
-        "CNBC",
-        "Bloomberg Television",
-    ]
-
-
-class TwitterConfig(BaseModel):
-    # Path to the twscrape accounts SQLite database. Create and populate it once
-    # via the twscrape CLI before running the pipeline. If the file is absent,
-    # Twitter comments are silently skipped — no errors, no pipeline impact.
-    db_path: str = "data/twscrape_accounts.db"
-    # Cap per pipeline run. twscrape burns one search per article; keep this low
-    # to avoid rate-limit pressure on a single-account pool.
-    max_articles: int = 20
-
-
-class SocialConfig(BaseModel):
-    youtube: YouTubeConfig = Field(default_factory=YouTubeConfig)
-    twitter: TwitterConfig = Field(default_factory=TwitterConfig)
-
-
 class NicheConfig(BaseModel):
     """A personal interest lens layered on top of the generic category
     taxonomy — a named group of tags/titles the reader actually follows,
@@ -140,8 +99,7 @@ class TasteConfig(BaseModel):
     (see harvester/taste.py). Both optional and independent — either can be
     set alone. Letterboxd uses its public diary RSS (no key); Trakt needs
     a TRAKT_CLIENT_ID env var (a free app registration at
-    https://trakt.tv/oauth/applications) — silently skipped if absent, same
-    pattern as YOUTUBE_API_KEY."""
+    https://trakt.tv/oauth/applications) — silently skipped if absent."""
     letterboxd_username: str | None = None
     trakt_username: str | None = None
 
@@ -159,7 +117,6 @@ class ProfileConfig(BaseModel):
     output: OutputConfig = Field(default_factory=OutputConfig)
     schedule: ScheduleConfig = Field(default_factory=ScheduleConfig)
     retention: RetentionConfig = Field(default_factory=RetentionConfig)
-    social: SocialConfig = Field(default_factory=SocialConfig)
     # {niche_key: NicheConfig} — empty dict (no niches configured) is the
     # default so this is opt-in per profile, not a breaking change to
     # profiles that don't want it.

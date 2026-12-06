@@ -18,7 +18,6 @@ export interface ScoreBreakdown {
   recency: number;
   read: number;
   affinity: number;
-  perceptionGap: number;
   fatigue: number;
 }
 
@@ -58,18 +57,12 @@ export function scoreArticle(
   let affinity = Math.tanh(raw / 4) * 2;
   if (a.tier === "T1") affinity = Math.max(-1.0, affinity);
 
-  // Perception gap bonus: surprising sentiment gap rewards discovery.
-  const perceptionGap =
-    a.perception_gap != null && (a.sentiment_confidence === "high" || a.sentiment_confidence === "medium")
-      ? Math.abs(a.perception_gap) * 0.8
-      : 0;
-
   // Story fatigue: penalise if you've already read other articles in this cluster.
   const readClusterCount = opts.readClusterCount ?? 0;
   const fatigue = readClusterCount > 0 ? -Math.min(0.5 * readClusterCount, 2.0) : 0;
 
-  const total = tier + interest + cluster + social + recency + read + affinity + perceptionGap + fatigue;
-  return { total, tier, interest, cluster, social, recency, read, affinity, perceptionGap, fatigue };
+  const total = tier + interest + cluster + social + recency + read + affinity + fatigue;
+  return { total, tier, interest, cluster, social, recency, read, affinity, fatigue };
 }
 
 // Jaccard + source/category/cluster overlap — cheap proxy for semantic similarity.
@@ -145,7 +138,6 @@ const BREAKDOWN_LABELS: { key: keyof Omit<ScoreBreakdown, "total">; label: strin
   { key: "recency", label: "Recency" },
   { key: "cluster", label: "Corroboration" },
   { key: "social", label: "Social" },
-  { key: "perceptionGap", label: "Perception gap" },
   { key: "read", label: "Already read" },
   { key: "fatigue", label: "Story fatigue" },
 ];

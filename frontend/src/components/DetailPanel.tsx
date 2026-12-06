@@ -1,31 +1,18 @@
 import { useEffect, useRef, useState } from "react";
-import { api } from "../api/client";
 import { recordEngagement } from "../lib/affinity";
 import { clusterSiblings } from "../lib/clusters";
 import { formatRelative } from "../lib/format";
 import { useFocusTrap, useIsMobile } from "../lib/hooks";
-import type { Article, Comment } from "../types";
+import type { Article } from "../types";
 import { SentimentBadge } from "./SentimentBadge";
 import { TierBadge } from "./TierBadge";
 
 const DISMISS_THRESHOLD = 150;
 const MAX_DRAG = 300;
 
-const SOURCE_LABEL: Record<string, string> = {
-  hn: "Hacker News", reddit: "Reddit", bluesky: "Bluesky",
-  lemmy: "Lemmy", mastodon: "Mastodon", twitter: "Twitter/X", youtube: "YouTube",
-};
-
 function sourceSearchUrl(source: string, title: string): string {
   const q = encodeURIComponent(title);
-  switch (source) {
-    case "twitter": return `https://x.com/search?q=${q}`;
-    case "youtube": return `https://www.youtube.com/results?search_query=${q}`;
-    case "hn": return `https://hn.algolia.com/?q=${q}`;
-    case "reddit": return `https://www.reddit.com/search/?q=${q}`;
-    case "bluesky": return `https://bsky.app/search?q=${q}`;
-    default: return "#";
-  }
+  return source === "hn" ? `https://hn.algolia.com/?q=${q}` : "#";
 }
 
 interface Props {
@@ -59,24 +46,6 @@ export function DetailPanel({
     document.addEventListener("keydown", handler);
     return () => document.removeEventListener("keydown", handler);
   }, [onClose]);
-
-  const [comments, setComments] = useState<Comment[]>([]);
-  useEffect(() => {
-    if (!article) {
-      setComments([]);
-      return;
-    }
-    let cancelled = false;
-    api.comments(article.id).then((c) => {
-      if (!cancelled) setComments(c);
-    }).catch(() => {
-      if (!cancelled) setComments([]);
-    });
-    return () => {
-      cancelled = true;
-    };
-    // eslint-disable-next-line react-hooks/exhaustive-deps -- refetch only when the article id changes, not on every object identity change
-  }, [article?.id]);
 
   // Swipe-down-to-dismiss (mobile only — see onPointerDown's isMobile guard).
   // Only arms when the panel is scrolled to the very top: a downward drag
@@ -134,11 +103,6 @@ export function DetailPanel({
   const social = (article.social ?? []).slice().sort((a, b) => b.score - a.score);
   const hasSocial = social.length > 0;
 
-  const commentsBySource = new Map<string, Comment[]>();
-  for (const c of comments) {
-    (commentsBySource.get(c.source) ?? commentsBySource.set(c.source, []).get(c.source)!).push(c);
-  }
-
   return (
     <>
       {/* Backdrop — fades out as the panel is dragged away, so the dismiss
@@ -182,24 +146,13 @@ export function DetailPanel({
               rationale={article.sentiment_rationale}
               compact
             />
-            {article.public_sentiment_label != null &&
-            article.public_sentiment_score != null &&
-            article.sentiment_confidence !== "predicted" ? (
+            {article.predicted_reaction_label && article.predicted_reaction_score != null && (
               <SentimentBadge
-                label={article.public_sentiment_label}
-                score={article.public_sentiment_score}
-                rationale={article.dominant_emotion ? `Dominant emotion: ${article.dominant_emotion}` : undefined}
+                label={article.predicted_reaction_label}
+                score={article.predicted_reaction_score}
+                rationale={article.predicted_reaction_rationale}
                 compact
               />
-            ) : (
-              article.predicted_reaction_label && article.predicted_reaction_score != null && (
-                <SentimentBadge
-                  label={article.predicted_reaction_label}
-                  score={article.predicted_reaction_score}
-                  rationale={article.predicted_reaction_rationale}
-                  compact
-                />
-              )
             )}
           </div>
           <div className="flex items-center gap-2 shrink-0">
@@ -312,11 +265,11 @@ export function DetailPanel({
             </section>
           )}
 
-          {/* Perception: editorial tone + predicted/actual public reaction + gap */}
-          {(article.sentiment_rationale || article.predicted_reaction_label || article.perception_gap != null) && (
+          {/* Sentiment: editorial tone + predicted public reaction */}
+          {(article.sentiment_rationale || article.predicted_reaction_label) && (
             <section>
               <h3 className="text-xs font-semibold uppercase tracking-wider text-neutral-500 mb-2">
-                Perception
+                Sentiment
               </h3>
               <div className="space-y-2">
                 {article.sentiment_rationale && (
@@ -332,65 +285,19 @@ export function DetailPanel({
                     </div>
                   </div>
                 )}
-                {/* Show comment-informed public sentiment if available, else predicted */}
-                {(article.public_sentiment_label ?? article.predicted_reaction_label) && (
+                {article.predicted_reaction_label && (
                   <div className="flex items-start gap-2">
-                    <span className="text-xs text-neutral-600 w-20 shrink-0 pt-0.5">
-                      {article.public_sentiment_label ? "Public" : "Predicted"}
-                    </span>
+                    <span className="text-xs text-neutral-600 w-20 shrink-0 pt-0.5">Predicted</span>
                     <div className="flex-1 min-w-0">
                       <SentimentBadge
-                        label={(article.public_sentiment_label ?? article.predicted_reaction_label)!}
-                        score={(article.public_sentiment_score ?? article.predicted_reaction_score)!}
+                        label={article.predicted_reaction_label}
+                        score={article.predicted_reaction_score ?? 0}
                         compact
                       />
-                      {article.dominant_emotion && (
-                        <span className="ml-2 text-xs text-neutral-500 italic">{article.dominant_emotion}</span>
-                      )}
-                      {!article.public_sentiment_label && article.predicted_reaction_rationale && (
+                      {article.predicted_reaction_rationale && (
                         <p className="text-xs text-neutral-500 mt-0.5">{article.predicted_reaction_rationale}</p>
                       )}
-                      {/* Source attribution — only when real comments drove the score */}
-                      {article.public_sentiment_label && (() => {
-                        const sources = (article.social ?? []).filter(s => s.comments > 0);
-                        const total = sources.reduce((n, s) => n + s.comments, 0);
-                        if (total === 0) return null;
-                        const SOURCE_LABEL: Record<string, string> = { hn: "HN", reddit: "Reddit", bluesky: "Bluesky", lemmy: "Lemmy", mastodon: "Mastodon", twitter: "Twitter/X", youtube: "YouTube" };
-                        const parts = sources.map(s => `${SOURCE_LABEL[s.source] ?? s.source} ${s.comments}`).join(" · ");
-                        return (
-                          <p className="text-[11px] text-neutral-600 mt-1">
-                            {total} comment{total !== 1 ? "s" : ""} · {parts}
-                          </p>
-                        );
-                      })()}
                     </div>
-                  </div>
-                )}
-                {/* Perception gap */}
-                {article.perception_gap != null && (
-                  <div className="flex items-center gap-2 pt-1 border-t border-neutral-800 mt-1">
-                    <span className="text-xs text-neutral-600 w-20 shrink-0">Gap</span>
-                    <span
-                      className={`text-sm font-semibold tabular-nums ${
-                        article.perception_gap < -0.2 ? "text-red-400"
-                        : article.perception_gap > 0.2 ? "text-emerald-400"
-                        : "text-neutral-400"
-                      }`}
-                    >
-                      {article.perception_gap > 0 ? "+" : ""}{article.perception_gap.toFixed(2)}
-                    </span>
-                    <span className="text-xs text-neutral-600">
-                      {article.perception_gap < -0.2
-                        ? "public angrier than press"
-                        : article.perception_gap > 0.2
-                        ? "public more positive than press"
-                        : "press and public broadly agree"}
-                    </span>
-                    {article.sentiment_confidence && article.sentiment_confidence !== "predicted" && (
-                      <span className="ml-auto text-[10px] px-1.5 py-0.5 rounded bg-neutral-800 text-neutral-500 border border-neutral-700">
-                        {article.sentiment_confidence}
-                      </span>
-                    )}
                   </div>
                 )}
               </div>
@@ -543,60 +450,6 @@ export function DetailPanel({
             </section>
           )}
 
-          {/* Public reaction — actual comment excerpts, top 3 per source */}
-          {commentsBySource.size > 0 && (
-            <section>
-              <h3 className="text-xs font-semibold uppercase tracking-wider text-neutral-500 mb-2">
-                Public Reaction
-              </h3>
-              <div className="flex flex-col gap-4">
-                {[...commentsBySource.entries()].map(([source, srcComments]) => (
-                  <div key={source}>
-                    <div className="flex items-center justify-between mb-1.5">
-                      <span className="text-xs font-semibold text-neutral-400">
-                        {SOURCE_LABEL[source] ?? source}
-                      </span>
-                      <a
-                        href={sourceSearchUrl(source, article.title)}
-                        target="_blank"
-                        rel="noopener noreferrer"
-                        className="text-[11px] text-neutral-600 hover:text-neutral-400 transition-colors"
-                      >
-                        View all →
-                      </a>
-                    </div>
-                    <div className="flex flex-col gap-2">
-                      {srcComments.slice(0, 3).map((c, i) => (
-                        <blockquote
-                          key={i}
-                          className="border-l-2 border-neutral-800 pl-3 py-0.5"
-                        >
-                          <p className="text-sm text-neutral-300 leading-relaxed line-clamp-4">
-                            {c.text}
-                          </p>
-                          <footer className="flex items-center gap-2 mt-1 text-[11px] text-neutral-600">
-                            {c.author && <span>@{c.author}</span>}
-                            {c.score != null && <span>▲ {c.score}</span>}
-                            {c.url && (
-                              <a
-                                href={c.url}
-                                target="_blank"
-                                rel="noopener noreferrer"
-                                className="hover:text-neutral-400 transition-colors"
-                                title="Open this comment"
-                              >
-                                ↗
-                              </a>
-                            )}
-                          </footer>
-                        </blockquote>
-                      ))}
-                    </div>
-                  </div>
-                ))}
-              </div>
-            </section>
-          )}
         </div>
 
         {/* Footer */}

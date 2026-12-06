@@ -10,7 +10,6 @@ const CONFIG: Record<SentimentLabel, { label: string; icon: string; className: s
 const KIND_META: Record<string, { prefix: string; borderStyle: string; title: string }> = {
   editorial: { prefix: "Ed",  borderStyle: "border-solid",  title: "Editorial tone — how the press framed this story" },
   predicted: { prefix: "Est", borderStyle: "border-dashed", title: "Estimated public reaction — model prediction" },
-  public:    { prefix: "Pub", borderStyle: "border-dotted", title: "Actual public sentiment from comments" },
 };
 
 interface Props {
@@ -18,7 +17,7 @@ interface Props {
   score: number;
   rationale?: string;
   compact?: boolean;
-  kind?: "editorial" | "predicted" | "public";
+  kind?: "editorial" | "predicted";
 }
 
 export function SentimentBadge({ label, score, rationale, compact = false, kind }: Props) {

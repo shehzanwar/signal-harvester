@@ -79,7 +79,7 @@ def main() -> None:
 
     print(f"\n{'='*70}")
     print(f"Repairs needed: {repair_total}/{N}")
-    print("FORMAT OK: clean JSON on first try" if repair_total == 0 else "REPAIRS NEEDED: check Ollama format support")
+    print("FORMAT OK: clean JSON on first try" if repair_total == 0 else "REPAIRS NEEDED: check llama-server output")
 
 
 if __name__ == "__main__":

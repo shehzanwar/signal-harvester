@@ -23,12 +23,6 @@ export interface Article {
   predicted_reaction_label?: SentimentLabel;
   predicted_reaction_score?: number;
   predicted_reaction_rationale?: string;
-  // Phase 3: comment-informed public sentiment + perception gap
-  public_sentiment_label?: SentimentLabel;
-  public_sentiment_score?: number;
-  dominant_emotion?: string;
-  sentiment_confidence?: "high" | "medium" | "low" | "predicted";
-  perception_gap?: number;
   tags: string[];
   // Named people/orgs/places mentioned by name (v11+ enrichments) — absent
   // or empty on older rows enriched before this field existed.
@@ -60,7 +54,7 @@ export interface Article {
   cluster_id?: string;
   cluster_size?: number;
   cluster_sources?: string[];
-  // social signals — aggregated across providers (hn, lemmy, mastodon, bluesky, reddit, twitter, youtube)
+  // social signals — aggregated across providers (hn, lemmy, mastodon)
   social?: SocialSignal[];
   social_score?: number;
 }
@@ -70,14 +64,6 @@ export interface SocialSignal {
   score: number;
   comments: number;
   permalink?: string | null;
-}
-
-export interface Comment {
-  source: string;
-  text: string;
-  score: number | null;
-  author: string | null;
-  url: string | null;
 }
 
 export interface Stats {

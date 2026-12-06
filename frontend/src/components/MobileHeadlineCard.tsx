@@ -125,15 +125,6 @@ export const MobileHeadlineCard = memo(function MobileHeadlineCard({
             🎬
           </span>
         )}
-
-        {article.perception_gap != null && Math.abs(article.perception_gap) >= 0.8 && (
-          <span
-            className={`shrink-0 ${article.perception_gap < 0 ? "text-red-400" : "text-emerald-400"}`}
-            title={`Perception gap ${article.perception_gap > 0 ? "+" : ""}${article.perception_gap.toFixed(2)}`}
-          >
-            {article.perception_gap > 0 ? "↑" : "↓"}{Math.abs(article.perception_gap).toFixed(1)}
-          </span>
-        )}
       </div>
     </article>
   );

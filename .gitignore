@@ -41,9 +41,6 @@ frontend/.vite/
 # Claude Code project settings
 .claude/
 
-# Ollama model config (contains machine-specific absolute paths)
-ollama/
-
 # OS
 .DS_Store
 Thumbs.db

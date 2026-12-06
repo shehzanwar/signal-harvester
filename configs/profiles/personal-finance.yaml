@@ -132,15 +132,3 @@ schedule:
 retention:
   article_days: 90
   health_days: 30
-
-social:
-  twitter:
-    db_path: "data/twscrape_accounts.db"
-    max_articles: 20
-  youtube:
-    preferred_channels:
-      - "CNBC"
-      - "Bloomberg Television"
-      - "The Ramsey Show"
-      - "Graham Stephan"
-      - "The Financial Diet"

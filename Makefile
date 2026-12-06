@@ -1,4 +1,4 @@
-.PHONY: setup model model-primary run serve eval validate test lint fmt clean frontend docker-build docker-up docker-run docker-down help
+.PHONY: setup run serve eval validate test lint fmt clean frontend docker-build docker-up docker-run docker-down help
 
 PROFILE ?= configs/profiles/daily-briefing.yaml
 PYTHON   := python
@@ -6,13 +6,11 @@ PYTHON   := python
 help:
 	@echo "Signal Harvester — available targets:"
 	@echo "  setup          Install Python dependencies (pip install -e .[dev])"
-	@echo "  model          Pull qwen3:8b (fast default model)"
-	@echo "  model-primary  Register harvester-enrich (Qwen3-8B-Q5_K_M, already local)"
 	@echo "  run            Run the pipeline (PROFILE=... to override)"
 	@echo "  serve          Start dashboard on http://localhost:8000"
 	@echo "  validate       Validate profile YAML"
 	@echo "  eval           Run golden-set evaluation"
-	@echo "  test           Run unit tests (no live Ollama required)"
+	@echo "  test           Run unit tests (no live llama-server required)"
 	@echo "  lint           Run ruff linter"
 	@echo "  fmt            Auto-format with ruff"
 	@echo "  frontend       Build React dashboard"
@@ -24,14 +22,6 @@ help:
 
 setup:
 	pip install -e ".[dev]"
-
-model:
-	ollama pull qwen3:8b
-
-model-primary:
-	@echo "Registering Qwen3-8B-Q5_K_M (already downloaded, no network needed)..."
-	ollama create harvester-enrich -f ollama/Modelfile
-	@echo "Done. Profile already set to: model: harvester-enrich"
 
 run:
 	$(PYTHON) -m harvester --profile $(PROFILE) run

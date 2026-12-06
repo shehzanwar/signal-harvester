@@ -44,9 +44,6 @@ def _frontmatter(art: dict[str, Any]) -> str:
     tier = art.get("tier", "")
     sentiment = art.get("sentiment_label", "neutral")
     score = art.get("sentiment_score")
-    composite = art.get("composite_sentiment_score")
-    gap = art.get("perception_gap")
-    confidence = art.get("sentiment_confidence", "")
     social = art.get("social_score", 0) or 0
 
     lines = [
@@ -63,12 +60,6 @@ def _frontmatter(art: dict[str, Any]) -> str:
     ]
     if score is not None:
         lines.append(f"sentiment_score: {score:.2f}")
-    if composite is not None:
-        lines.append(f"composite_score: {composite:.2f}")
-    if gap is not None:
-        lines.append(f"perception_gap: {gap:.2f}")
-    if confidence:
-        lines.append(f"sentiment_confidence: {confidence}")
     if social:
         lines.append(f"social_score: {social}")
     lines.append("---")
@@ -89,8 +80,6 @@ def _article_note(art: dict[str, Any]) -> str:
     tags = art.get("tags") or []
     feed = art.get("feed_name", "")
     pub = (art.get("published_at") or "")[:10] or "unknown"
-    gap = art.get("perception_gap")
-    confidence = art.get("sentiment_confidence", "")
 
     tag_links = " · ".join(f"[[{t}]]" for t in tags)
 
@@ -112,10 +101,6 @@ def _article_note(art: dict[str, Any]) -> str:
     if sent_rationale:
         sent_line += f" — {sent_rationale}"
     lines.append(sent_line)
-
-    if gap is not None and confidence and confidence != "predicted":
-        gap_desc = "public more positive than press" if gap > 0 else "public more negative than press"
-        lines.append(f"**Perception gap:** {gap:+.2f} ({gap_desc}, confidence: {confidence})")
 
     lines.append("")
 

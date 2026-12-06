@@ -192,7 +192,7 @@ feeds:
     category: world
     subcategory: health
 
-  # ── Reddit (RSS, no API access — see the social: block below) ──────────────
+  # ── Reddit (RSS only: reddit.com blocks API access, so no comment text or upvotes) ──
   # Community-curated, not editorially vetted like the sources above — trust:
   # medium. Caps kept low (5, vs 10-20 elsewhere): Reddit's Atom feeds carry
   # no score/upvote data, so the LLM can't distinguish "genuinely important"
@@ -401,43 +401,3 @@ niches:
 taste:
   letterboxd_username: torque1
   trakt_username: shehzanwar
-
-# Social enrichment settings. Requires YOUTUBE_API_KEY env var to activate.
-# preferred_channels: case-insensitive channel name match — these are boosted
-# to the top of search results before comment fetching. Channels not on the
-# list are still fetched if they appear in the top 5 results; they're just
-# deprioritized. Add or remove channels to tune comment source quality.
-social:
-  # Twitter/X comments via twscrape (cookie-based, no API key).
-  # Setup (one-time):
-  #   pip install "signal-harvester[twitter]"
-  #   twscrape add_accounts --json '[{"username":"<handle>","cookies":"auth_token=<tok>;ct0=<ct0>"}]'
-  #   twscrape login_accounts
-  # The pipeline auto-skips this block if the DB file doesn't exist.
-  twitter:
-    db_path: "data/twscrape_accounts.db"
-    max_articles: 20
-  youtube:
-    preferred_channels:
-      - "BBC News"
-      - "Reuters"
-      - "Associated Press"
-      - "Al Jazeera English"
-      - "CNN"
-      - "Sky News"
-      - "NBC News"
-      - "ABC News"
-      - "CBS News"
-      - "The Guardian"
-      - "France 24 English"
-      - "DW News"
-      - "CNBC"
-      - "Bloomberg Television"
-  # Reddit is NOT here — reddit.com blocks unauthenticated API access
-  # outright (403 regardless of User-Agent) and OAuth app registration for
-  # new/personal projects has been locked down since mid-2026. There is no
-  # credentialed path either. Reddit content is ingested as regular RSS
-  # feeds instead — see the "Reddit r/..." entries in the feeds list above.
-  # This means no comment text or upvote counts (Reddit's Atom feeds have
-  # never included either — verified, not a recent removal); the LLM tiers
-  # these posts on title/content alone, same as any other feed.

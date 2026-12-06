@@ -14,8 +14,13 @@ from typing import Any
 
 from harvester.config import ProfileConfig
 from harvester.enrich.prompts import PROMPT_VERSION
+from harvester.social import ACTIVE_SOURCES
 
 log = logging.getLogger(__name__)
+
+# SQL literal list of social sources still written by the pipeline; rows from removed
+# sources (twitter/youtube/bluesky) may linger until pruned and must not be shown.
+_ACTIVE_SOURCES_SQL = "(" + ",".join(f"'{src}'" for src in ACTIVE_SOURCES) + ")"
 
 # Tags too broad to carry a "trending" signal. Both singular and plural forms
 # are listed so the check survives the plural->singular folding in get_trends.
@@ -451,215 +456,6 @@ class Database:
                 [{**s, "fetched_at": _now_utc()} for s in signals],
             )
 
-    def has_comments(self, article_id: str, source: str) -> bool:
-        """Return True if we already have comments for this article from this source."""
-        with self._conn() as con:
-            row = con.execute(
-                "SELECT 1 FROM article_comments WHERE article_id=? AND source=? LIMIT 1",
-                (article_id, source),
-            ).fetchone()
-        return row is not None
-
-    def get_comment_source_staleness_days(self) -> dict[str, float | None]:
-        """Days since the most recent article_comments row per source
-        (twitter, youtube, hn, bluesky). None if a source has never produced
-        a single row. fetch_twitter_comments/fetch_youtube_comments in
-        social.py swallow all errors internally and log at DEBUG (best-effort
-        by design), so a broken credential (expired twscrape cookies, a
-        revoked/quota-exhausted YouTube key) produces zero visible errors —
-        this is the only way to notice from outside. Called once per pipeline
-        run in _finalize() to drive the staleness notification."""
-        now = datetime.now(UTC)
-        result: dict[str, float | None] = {}
-        with self._conn() as con:
-            for source in ("twitter", "youtube", "hn", "bluesky"):
-                row = con.execute(
-                    "SELECT MAX(fetched_at) FROM article_comments WHERE source=?", (source,)
-                ).fetchone()
-                if row and row[0]:
-                    last = datetime.fromisoformat(row[0].replace("Z", "+00:00"))
-                    result[source] = (now - last).total_seconds() / 86400
-                else:
-                    result[source] = None
-        return result
-
-    def backfill_social_signals_from_comments(self, source: str) -> int:
-        """Create missing social_signals rows for articles that already have
-        stored comments from `source` but no aggregated signal row.
-
-        Twitter/YouTube fetching skips any article that already has comments
-        from a prior run (has_comments() == True) to avoid re-fetching — but
-        that skip happens before save_social_signals() is ever called, so an
-        article whose comments were fetched before the "write social_signals
-        too" behavior existed (or whose write was interrupted) is left with
-        comments the LLM can see but the UI's source-attribution badges never
-        show. This aggregates score/comment-count directly from the stored
-        comments — no network call — and is safe to run every pipeline run
-        since it only inserts rows that don't already exist. Returns the
-        number of articles backfilled.
-        """
-        with self._conn() as con:
-            missing = con.execute(
-                """SELECT article_id FROM article_comments ac
-                   WHERE ac.source = ?
-                     AND NOT EXISTS (
-                       SELECT 1 FROM social_signals ss
-                       WHERE ss.article_id = ac.article_id AND ss.source = ?
-                     )
-                   GROUP BY article_id""",
-                (source, source),
-            ).fetchall()
-            if not missing:
-                return 0
-            now = _now_utc()
-            for (article_id,) in missing:
-                agg = con.execute(
-                    """SELECT COALESCE(SUM(comment_score), 0), COUNT(*)
-                       FROM article_comments WHERE article_id = ? AND source = ?""",
-                    (article_id, source),
-                ).fetchone()
-                # Best-scored comment's URL represents this signal's "view discussion"
-                # link; NULL (pre-comment_url-column rows) falls back to a search
-                # link client-side.
-                top_url_row = con.execute(
-                    """SELECT comment_url FROM article_comments
-                       WHERE article_id = ? AND source = ? AND comment_url IS NOT NULL
-                       ORDER BY CASE WHEN comment_score IS NULL THEN 0 ELSE comment_score END DESC
-                       LIMIT 1""",
-                    (article_id, source),
-                ).fetchone()
-                top_url = top_url_row[0] if top_url_row else None
-                con.execute(
-                    """INSERT INTO social_signals (article_id, source, score, comments, permalink, fetched_at)
-                       VALUES (?, ?, ?, ?, ?, ?)""",
-                    (article_id, source, agg[0] or 0, agg[1], top_url, now),
-                )
-        return len(missing)
-
-    def save_comments(
-        self,
-        article_id: str,
-        source: str,
-        comments: list[dict[str, Any]],
-    ) -> int:
-        """Insert comments, skipping exact duplicates. Returns count inserted.
-
-        Each comment dict may include an optional "url" pointing to the exact
-        post/comment (not just the article) — used by the frontend to link out
-        from comment excerpts. Comments without a derivable per-item URL
-        (e.g. HN top-level replies before that support existed) store NULL.
-        """
-        if not comments:
-            return 0
-        now = _now_utc()
-        inserted = 0
-        with self._conn() as con:
-            for c in comments:
-                try:
-                    con.execute(
-                        """INSERT OR IGNORE INTO article_comments
-                           (article_id, source, comment_text, comment_score, comment_author, comment_url, fetched_at)
-                           VALUES (?, ?, ?, ?, ?, ?, ?)""",
-                        (article_id, source, c["text"], c.get("score"), c.get("author"), c.get("url"), now),
-                    )
-                    inserted += con.execute("SELECT changes()").fetchone()[0]
-                except Exception:
-                    pass
-        return inserted
-
-    def get_comments(self, article_id: str) -> list[dict[str, Any]]:
-        """Return all comments for an article across all sources, best-score first."""
-        with self._conn() as con:
-            rows = con.execute(
-                """SELECT source, comment_text AS text, comment_score AS score,
-                          comment_author AS author, comment_url AS url
-                   FROM article_comments WHERE article_id = ?
-                   ORDER BY CASE WHEN comment_score IS NULL THEN 0 ELSE comment_score END DESC""",
-                (article_id,),
-            ).fetchall()
-        return [dict(r) for r in rows]
-
-    def get_all_comments_by_article(self) -> dict[str, list[dict[str, Any]]]:
-        """Bulk-fetch every comment, grouped by article_id, for the static site export.
-
-        One query instead of one-per-article — the static export has no live
-        API to call get_comments() per article on demand.
-        """
-        with self._conn() as con:
-            rows = con.execute(
-                """SELECT article_id, source, comment_text AS text, comment_score AS score,
-                          comment_author AS author, comment_url AS url
-                   FROM article_comments
-                   ORDER BY CASE WHEN comment_score IS NULL THEN 0 ELSE comment_score END DESC"""
-            ).fetchall()
-        grouped: dict[str, list[dict[str, Any]]] = {}
-        for r in rows:
-            d = dict(r)
-            article_id = d.pop("article_id")
-            grouped.setdefault(article_id, []).append(d)
-        return grouped
-
-    def get_articles_needing_perception(self) -> list[dict[str, Any]]:
-        """Return v5+ enriched articles that need perception scoring.
-
-        Includes:
-        - Articles never scored (perception_gap IS NULL)
-        - Articles scored on predicted fallback (public_sentiment_label IS NULL) that
-          now have ≥2 comments — comment fetching may have run after a prior scoring pass.
-        - Articles with confidence='predicted' that have since accumulated ≥5 comments —
-          enough signal to upgrade from LLM-predicted to comment-informed scoring.
-        """
-        with self._conn() as con:
-            rows = con.execute(
-                """SELECT a.id, a.status,
-                          e.summary AS enrich_summary,
-                          e.sentiment_score,
-                          e.predicted_reaction_score,
-                          e.predicted_reaction_label
-                   FROM articles a
-                   JOIN enrichments e ON a.id = e.article_id
-                   WHERE a.status = 'enriched'
-                     AND e.predicted_reaction_score IS NOT NULL
-                     AND (
-                       e.perception_gap IS NULL
-                       OR (
-                         e.public_sentiment_label IS NULL
-                         AND (SELECT count(*) FROM article_comments ac
-                              WHERE ac.article_id = a.id) >= 2
-                       )
-                       OR (
-                         e.sentiment_confidence = 'predicted'
-                         AND (SELECT count(*) FROM article_comments ac
-                              WHERE ac.article_id = a.id) >= 5
-                       )
-                     )
-                   ORDER BY a.fetched_at DESC"""
-            ).fetchall()
-        return [dict(r) for r in rows]
-
-    def save_perception(self, article_id: str, perception: dict[str, Any]) -> None:
-        """Write public sentiment and perception gap back to the enrichment row."""
-        with self._conn() as con:
-            con.execute(
-                """UPDATE enrichments SET
-                       public_sentiment_label    = ?,
-                       public_sentiment_score    = ?,
-                       dominant_emotion          = ?,
-                       sentiment_confidence      = ?,
-                       perception_gap            = ?,
-                       composite_sentiment_score = ?
-                   WHERE article_id = ?""",
-                (
-                    perception.get("public_sentiment_label"),
-                    perception.get("public_sentiment_score"),
-                    perception.get("dominant_emotion"),
-                    perception.get("sentiment_confidence"),
-                    perception.get("perception_gap"),
-                    perception.get("composite_sentiment_score"),
-                    article_id,
-                ),
-            )
-
     def get_enriched_articles(
         self,
         today_only: bool = False,
@@ -685,8 +481,6 @@ class Database:
                            e.sentiment_label, e.sentiment_score, e.sentiment_rationale,
                            e.predicted_reaction_label, e.predicted_reaction_score,
                            e.predicted_reaction_rationale,
-                           e.public_sentiment_label, e.public_sentiment_score,
-                           e.dominant_emotion, e.sentiment_confidence, e.perception_gap,
                            e.tags, e.entities, e.niches, e.demoted_from_t1, e.taste_match, e.model, e.enriched_at, e.latency_ms, e.prompt_version
                     FROM articles a
                     JOIN enrichments e ON a.id = e.article_id
@@ -715,6 +509,7 @@ class Database:
             if by_id:
                 for s in con.execute(
                     "SELECT article_id, source, score, comments, permalink FROM social_signals"
+                    f" WHERE source IN {_ACTIVE_SOURCES_SQL}"
                 ).fetchall():
                     art = by_id.get(s["article_id"])
                     if art is None:
@@ -784,8 +579,6 @@ class Database:
                            e.sentiment_label, e.sentiment_score, e.sentiment_rationale,
                            e.predicted_reaction_label, e.predicted_reaction_score,
                            e.predicted_reaction_rationale,
-                           e.public_sentiment_label, e.public_sentiment_score,
-                           e.dominant_emotion, e.sentiment_confidence, e.perception_gap,
                            e.tags, e.entities, e.niches, e.demoted_from_t1, e.taste_match, e.model, e.enriched_at, e.latency_ms, e.prompt_version
                     FROM articles a
                     JOIN enrichments e ON a.id = e.article_id
@@ -813,7 +606,8 @@ class Database:
                 placeholders = ",".join("?" * len(by_id))
                 for s in con.execute(
                     f"SELECT article_id, source, score, comments, permalink"
-                    f" FROM social_signals WHERE article_id IN ({placeholders})",
+                    f" FROM social_signals WHERE article_id IN ({placeholders})"
+                    f" AND source IN {_ACTIVE_SOURCES_SQL}",
                     list(by_id.keys()),
                 ).fetchall():
                     art = by_id.get(s["article_id"])
@@ -949,7 +743,7 @@ class Database:
                 (seven_days_ago, PROMPT_VERSION),
             ).fetchone()[0]
             avg_sentiment_7d_row = con.execute(
-                """SELECT AVG(COALESCE(e.composite_sentiment_score, e.sentiment_score))
+                """SELECT AVG(e.sentiment_score)
                    FROM enrichments e
                    JOIN articles a ON e.article_id=a.id
                    WHERE e.tier != 'NOISE' AND a.fetched_at >= ?
@@ -993,7 +787,7 @@ class Database:
         with self._conn() as con:
             rows = con.execute(
                 """SELECT date(a.fetched_at) AS d, e.tier,
-                          COALESCE(e.composite_sentiment_score, e.sentiment_score) AS sentiment_score,
+                          e.sentiment_score AS sentiment_score,
                           e.tags
                    FROM articles a
                    JOIN enrichments e ON a.id = e.article_id

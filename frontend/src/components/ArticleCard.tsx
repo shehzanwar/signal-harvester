@@ -231,34 +231,13 @@ export const ArticleCard = memo(function ArticleCard({
             rationale={article.sentiment_rationale}
             kind="editorial"
           />
-          {article.public_sentiment_label != null &&
-          article.public_sentiment_score != null &&
-          article.sentiment_confidence !== "predicted" ? (
+          {article.predicted_reaction_label && article.predicted_reaction_score != null && (
             <SentimentBadge
-              label={article.public_sentiment_label}
-              score={article.public_sentiment_score}
-              rationale={article.dominant_emotion ? `Dominant emotion: ${article.dominant_emotion}` : undefined}
-              kind="public"
+              label={article.predicted_reaction_label}
+              score={article.predicted_reaction_score}
+              rationale={article.predicted_reaction_rationale}
+              kind="predicted"
             />
-          ) : (
-            article.predicted_reaction_label && article.predicted_reaction_score != null && (
-              <SentimentBadge
-                label={article.predicted_reaction_label}
-                score={article.predicted_reaction_score}
-                rationale={article.predicted_reaction_rationale}
-                kind="predicted"
-              />
-            )
-          )}
-          {article.perception_gap != null && Math.abs(article.perception_gap) >= 0.2 && (
-            <span
-              className={`text-xs tabular-nums font-medium ${
-                article.perception_gap < 0 ? "text-red-400" : "text-emerald-400"
-              }`}
-              title={`Perception gap ${article.perception_gap > 0 ? "+" : ""}${article.perception_gap.toFixed(2)}: public ${article.perception_gap < 0 ? "angrier" : "more positive"} than press`}
-            >
-              {article.perception_gap > 0 ? "↑" : "↓"}{Math.abs(article.perception_gap).toFixed(1)}
-            </span>
           )}
           <CorroborationBadge count={article.cluster_size ?? 1} />
           <TasteBadge article={article} />

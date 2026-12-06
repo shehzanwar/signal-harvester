@@ -2,7 +2,6 @@ from __future__ import annotations
 
 import logging
 import math
-import os
 import re
 import time
 import uuid
@@ -13,29 +12,16 @@ from typing import Any
 from harvester.cluster import attach_cluster_metadata, cluster_articles
 from harvester.config import ProfileConfig
 from harvester.enrich.client import EnrichmentClient
-from harvester.enrich.perception import compute_perception
 from harvester.enrich.prompts import PROMPT_VERSION, prompt_template_hash
 from harvester.extract import extract_text
 from harvester.notify import notify, notify_discord
-from harvester.social import (
-    SocialFetcher,
-    fetch_bluesky_replies,
-    fetch_hn_comments,
-    fetch_twitter_comments,
-    fetch_youtube_comments,
-    twscrape_account_status,
-)
+from harvester.social import SocialFetcher
 from harvester.sources.rss import RSSSource
 from harvester.store.db import Database
 from harvester.store.writers import write_json_article, write_markdown_digest, write_weekly_digest
 from harvester.taste import build_taste_profile, match_taste_candidates
 
 log = logging.getLogger(__name__)
-
-# llama-server on Ollama 0.32.0/Windows crashes ~2s after generating a response.
-# It respawns in ~1.77s. 5s gives a comfortable margin; the retry loop in
-# client.py (35s wait x 2 = 70s total) backstops any remaining mid-respawn hits.
-_INTER_ARTICLE_SLEEP = 5
 
 # Title patterns that reliably identify schedule/preview/live-update noise without
 # needing an LLM call. Keep this list conservative — false positives kill useful
@@ -294,10 +280,8 @@ def run_pipeline(cfg: ProfileConfig) -> dict[str, int]:
             db.mark_failed(art["id"], "failed_llm")
             return "failed"
 
-    # llamacpp supports concurrent slots (-np N on llama-server must match concurrency).
-    # Ollama always runs sequentially — it needs the inter-article sleep to survive
-    # the crash/respawn cycle, and parallelism would amplify those crashes.
-    concurrency = cfg.llm.concurrency if cfg.llm.backend == "llamacpp" else 1
+    # Concurrent slots: -np N on llama-server must match llm.concurrency.
+    concurrency = cfg.llm.concurrency
 
     if concurrency > 1:
         with ThreadPoolExecutor(max_workers=concurrency) as pool:
@@ -323,11 +307,6 @@ def run_pipeline(cfg: ProfileConfig) -> dict[str, int]:
             else:
                 counts["failed"] += 1
                 counts["failed_llm"] += 1
-            # The inter-article pause exists only to let Ollama's llama-server crash and
-            # respawn between requests. A standalone llama-server doesn't crash, so the
-            # llamacpp backend skips the wait entirely (this is most of a run's wall time).
-            if cfg.llm.backend == "ollama":
-                time.sleep(_INTER_ARTICLE_SLEEP)
 
     retries, recovered = client.retry_stats()
     if retries:
@@ -364,8 +343,8 @@ def run_pipeline(cfg: ProfileConfig) -> dict[str, int]:
     enriched_today = [a for a in today_articles if a.get("tier") not in ("NOISE",)]
     all_signals: list[dict[str, Any]] = []
     if enriched_today:
-        # One fetcher per run: it does the Mastodon batch prefetch + any gated
-        # auth (Bluesky/Reddit) once, then reuses them across articles.
+        # One fetcher per run: it does the Mastodon batch prefetch once, then
+        # reuses it across articles.
         fetcher = SocialFetcher()
 
         def _fetch_social(art: dict[str, Any]) -> list[dict[str, Any]]:
@@ -415,167 +394,6 @@ def run_pipeline(cfg: ProfileConfig) -> dict[str, int]:
                     url=art.get("url"),
                     level="critical",
                 )
-
-    # -- Stage 5.5: Comment fetching (best-effort, sequential to respect rate limits) --
-    # For each HN signal fetched this run, pull the top 10 comments and store
-    # them for use in Phase 3 composite-sentiment scoring. Skip articles that
-    # already have comments from a previous run. (Reddit comment fetching was
-    # removed — reddit.com blocks unauthenticated API access outright and
-    # OAuth app registration is locked down for new/personal projects as of
-    # mid-2026. Reddit is instead ingested as regular RSS feeds — see the
-    # "Reddit r/..." entries in daily-briefing.yaml's feeds list.)
-    if all_signals:
-        hn_signals = {s["article_id"]: s for s in all_signals if s["source"] == "hn"}
-        comment_count = 0
-        for article_id, sig in hn_signals.items():
-            if db.has_comments(article_id, "hn"):
-                continue
-            permalink = sig.get("permalink", "")
-            story_id = permalink.split("id=")[-1] if "id=" in permalink else ""
-            if not story_id:
-                continue
-            comments = fetch_hn_comments(story_id)
-            if comments:
-                comment_count += db.save_comments(article_id, "hn", comments)
-
-        # Bluesky: public API (no auth required, no rate-limit concern) for any
-        # article with social engagement. Cap raised 30->60: unlike Twitter/YouTube
-        # this has no ban/quota risk, so there's no reason to hold it back.
-        art_url_map = {art["id"]: art["url"] for art in enriched_today}
-        bsky_candidates = sorted({s["article_id"] for s in all_signals})[:60]
-        for article_id in bsky_candidates:
-            if db.has_comments(article_id, "bluesky"):
-                continue
-            url = art_url_map.get(article_id)
-            if not url:
-                continue
-            comments = fetch_bluesky_replies(url)
-            if comments:
-                comment_count += db.save_comments(article_id, "bluesky", comments)
-
-        if comment_count:
-            log.info("comments_done inserted=%d", comment_count)
-
-    # -- Stage 5.5a: Twitter comments (best-effort) --------------------------------
-    # twscrape cookie-based search — targets T1/T2 articles by URL then title.
-    # Silently skipped if twscrape is not installed or accounts DB is absent.
-    # Results written to both article_comments (for LLM) and social_signals (for UI).
-    tw_cfg = cfg.social.twitter
-    tw_db = tw_cfg.db_path
-    if enriched_today and os.path.exists(tw_db):
-        tw_art_map = {art["id"]: art for art in enriched_today}
-        tw_candidates = [
-            art["id"] for art in enriched_today
-            if art.get("tier") in ("T1", "T2")
-        ][:tw_cfg.max_articles]
-        tw_count = 0
-        for article_id in tw_candidates:
-            if db.has_comments(article_id, "twitter"):
-                continue
-            tw_art = tw_art_map.get(article_id)
-            if not tw_art:
-                continue
-            comments = fetch_twitter_comments(
-                tw_art.get("url", ""),
-                tw_art.get("title", ""),
-                db_path=tw_db,
-            )
-            if comments:
-                tw_count += db.save_comments(article_id, "twitter", comments)
-                # comments are sorted by score descending, so [0] is the best one
-                # to represent this signal's "view discussion" link.
-                db.save_social_signals([{
-                    "article_id": article_id,
-                    "source": "twitter",
-                    "score": sum(c.get("score", 0) for c in comments),
-                    "comments": len(comments),
-                    "permalink": comments[0].get("url"),
-                }])
-        if tw_count:
-            log.info("twitter_comments_done inserted=%d", tw_count)
-
-    # Self-heal: articles whose twitter comments were stored before the
-    # save_social_signals() write existed (or from an interrupted run) never
-    # get fetched again — has_comments() skips them — so their comments are
-    # invisible to the UI's source-attribution badges without this.
-    tw_backfilled = db.backfill_social_signals_from_comments("twitter")
-    if tw_backfilled:
-        log.info("twitter_social_backfilled articles=%d", tw_backfilled)
-
-    # YouTube: official API, no social signal required — targets T1/T2 articles
-    # directly. Each article costs ~102 quota units; cap at 20/run to stay within
-    # 20% of the 10k/day free tier. Gated on YOUTUBE_API_KEY env var.
-    if enriched_today and os.environ.get("YOUTUBE_API_KEY"):
-        art_map = {art["id"]: art for art in enriched_today}
-        yt_candidates = [
-            art["id"] for art in enriched_today
-            if art.get("tier") in ("T1", "T2")
-        ][:20]
-        yt_count = 0
-        for article_id in yt_candidates:
-            if db.has_comments(article_id, "youtube"):
-                continue
-            yt_art = art_map.get(article_id)
-            title = yt_art.get("title", "") if yt_art else ""
-            if not title:
-                continue
-            comments = fetch_youtube_comments(title, preferred_channels=cfg.social.youtube.preferred_channels)
-            if comments:
-                yt_count += db.save_comments(article_id, "youtube", comments)
-                db.save_social_signals([{
-                    "article_id": article_id,
-                    "source": "youtube",
-                    "score": sum(c.get("score", 0) for c in comments),
-                    "comments": len(comments),
-                    "permalink": comments[0].get("url"),
-                }])
-        if yt_count:
-            log.info("youtube_comments_done inserted=%d", yt_count)
-
-    # Self-heal: same reasoning as the twitter backfill above.
-    yt_backfilled = db.backfill_social_signals_from_comments("youtube")
-    if yt_backfilled:
-        log.info("youtube_social_backfilled articles=%d", yt_backfilled)
-
-    # -- Stage 5.6: Perception gap (LLM comment sentiment + Python blend) ------
-    # For v5+ articles without a perception_gap score: if comments exist, call
-    # the LLM to assess public sentiment from them; otherwise use the already-
-    # computed predicted_reaction score directly. Saves perception_gap to every
-    # qualifying article so the frontend can show the press-vs-public delta.
-    articles_needing_perception = db.get_articles_needing_perception()
-    if articles_needing_perception:
-        perception_count = 0
-        for art in articles_needing_perception:
-            article_id = art["id"]
-            editorial_score = art["sentiment_score"] or 0.0
-            predicted_score = art["predicted_reaction_score"] or 0.0
-            summary = art.get("enrich_summary") or ""
-            comments = db.get_comments(article_id)
-            comment_count = len(comments)
-
-            public_score: float | None = None
-            public_label: str | None = None
-            emotion: str | None = None
-            if comment_count >= 2:
-                assessment = client.assess_comments(summary, comments)
-                if assessment:
-                    public_score = assessment.score
-                    public_label = assessment.label
-                    emotion = assessment.dominant_emotion
-
-            blend = compute_perception(editorial_score, predicted_score, public_score, comment_count)
-            db.save_perception(article_id, {
-                "public_sentiment_label": public_label,
-                "public_sentiment_score": public_score,
-                "dominant_emotion": emotion,
-                "sentiment_confidence": blend["confidence"],
-                "perception_gap": blend["perception_gap"],
-                "composite_sentiment_score": blend["composite_score"],
-            })
-            perception_count += 1
-            if cfg.llm.backend == "ollama" and comment_count >= 2:
-                time.sleep(_INTER_ARTICLE_SLEEP)
-        log.info("perception_done articles=%d", perception_count)
 
     # -- Stage 6: Write ------------------------------------------------------
     enriched_all = db.get_enriched_articles(today_only=True)
@@ -712,43 +530,6 @@ def _finalize(
         f"(extract={counts['failed_extract']} llm={counts['failed_llm']} "
         f"prefiltered={counts['noise_prefiltered']})"
     )
-    _check_social_health(db, cfg)
-
-
-def _check_social_health(db: Database, cfg: ProfileConfig) -> None:
-    """Twitter/YouTube comment fetching swallow all errors internally at
-    DEBUG level (best-effort by design — see social.py) so an expired
-    twscrape cookie or a revoked/quota-exhausted YouTube key produces zero
-    visible failures. This is the only place that notices. Only checks
-    sources this profile actually has configured, so profiles that never
-    set up Twitter/YouTube don't get false alarms."""
-    STALE_DAYS = 4
-    staleness = db.get_comment_source_staleness_days()
-
-    tw_db = cfg.social.twitter.db_path
-    if os.path.exists(tw_db):
-        tw_status = twscrape_account_status(tw_db)
-        if tw_status != "ok":
-            notify(
-                f"[{cfg.profile}] Twitter comments broken (status={tw_status})",
-                "twscrape has no usable logged-in account — cookies likely expired "
-                "(happens every 2-4 weeks). Re-extract auth_token+ct0 from browser "
-                "and re-run `twscrape add_accounts` + `login_accounts` to restore.",
-                priority="default",
-                tags="warning,twitter",
-            )
-
-    if os.environ.get("YOUTUBE_API_KEY"):
-        yt_age = staleness["youtube"]
-        if yt_age is None or yt_age > STALE_DAYS:
-            age_str = f"{yt_age:.1f}d ago" if yt_age is not None else "never"
-            notify(
-                f"[{cfg.profile}] No new YouTube comments ({age_str})",
-                f"Last successful fetch: {age_str} (threshold {STALE_DAYS}d). "
-                "Check YOUTUBE_API_KEY quota/validity.",
-                priority="default",
-                tags="warning,youtube",
-            )
 
 
 def backfill(
@@ -800,7 +581,7 @@ def backfill(
             db.mark_failed(art["id"], "failed_llm")
             return False
 
-    concurrency = cfg.llm.concurrency if cfg.llm.backend == "llamacpp" else 1
+    concurrency = cfg.llm.concurrency
 
     if concurrency > 1:
         with ThreadPoolExecutor(max_workers=concurrency) as pool:
@@ -816,7 +597,5 @@ def backfill(
                 success += 1
             else:
                 fail += 1
-            if cfg.llm.backend == "ollama":
-                time.sleep(_INTER_ARTICLE_SLEEP)
 
     print(f"Backfill complete: {success} enriched, {fail} failed (of {len(articles)} total)")

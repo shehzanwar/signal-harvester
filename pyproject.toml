@@ -11,7 +11,6 @@ dependencies = [
     "feedparser>=6.0",
     "httpx>=0.27",
     "trafilatura>=1.12",
-    "openai>=1.50",
     "pydantic>=2.8",
     "pyyaml>=6.0",
     "fastapi>=0.115",
@@ -19,11 +18,6 @@ dependencies = [
 ]
 
 [project.optional-dependencies]
-twitter = [
-    "twscrape>=0.19",
-    "curl-cffi>=0.7",       # browser-like TLS fingerprinting; reduces detection risk
-    "browser-cookie3>=0.19", # reads cookies from browser's SQLite store for auto-refresh
-]
 dev = [
     "pytest>=8.3",
     "pytest-asyncio>=0.24",
@@ -52,8 +46,8 @@ known-first-party = ["harvester"]
 [tool.pytest.ini_options]
 testpaths = ["tests"]
 markers = [
-    "live: requires a running Ollama instance (skipped in CI)",
-    "slow: requires a running LLM server (llama-server or Ollama); run locally with -m slow",
+    "live: requires a running llama-server (skipped in CI)",
+    "slow: requires a running llama-server; run locally with -m slow",
 ]
 
 [tool.mypy]

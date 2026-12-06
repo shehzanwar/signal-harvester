@@ -12,9 +12,8 @@ covers watchlist status instead, when a Trakt username/client ID is set.
 Trakt has a free public API — no OAuth needed for reading a public
 profile's watched/watchlist/ratings, just a registered app's Client ID
 (https://trakt.tv/oauth/applications) sent as the trakt-api-key header.
-Gated on the TRAKT_CLIENT_ID env var, same silently-skip-if-absent
-pattern as YOUTUBE_API_KEY — Trakt being unconfigured has zero pipeline
-impact.
+Gated on the TRAKT_CLIENT_ID env var: Trakt being unconfigured is silently
+skipped and has zero pipeline impact.
 """
 from __future__ import annotations
 

@@ -12,45 +12,10 @@ from pydantic import ValidationError
 
 from harvester.config import ProfileConfig
 from harvester.enrich.prompts import PROMPT_VERSION, build_system_prompt, build_user_message
-from harvester.enrich.schemas import (
-    COMMENT_SENTIMENT_SCHEMA,
-    ENRICHMENT_JSON_SCHEMA,
-    CommentSentimentResult,
-    EnrichmentResult,
-)
+from harvester.enrich.schemas import EnrichmentResult
 from harvester.taste import resolve_taste_match
 
 log = logging.getLogger(__name__)
-
-# Qwen3 / ChatML prompt template — used when calling /api/generate directly.
-# This bypasses the apply-template and tokenize subprocesses in Ollama's OpenAI
-# compat layer, which crash repeatedly on Windows (observed with 0.32.0).
-#
-# The empty <think>\n\n</think> prefill is the canonical way to suppress Qwen3's
-# chain-of-thought mode via /api/generate (where the "think: false" API param
-# is not available). Without it the model fills num_predict with thinking tokens
-# and produces no JSON output.
-_CHATML = (
-    "<|im_start|>system\n{system}\n<|im_end|>\n"
-    "<|im_start|>user\n{user}\n<|im_end|>\n"
-    "<|im_start|>assistant\n<think>\n\n</think>\n"
-)
-
-# Multi-turn repair prompt: re-sends the original user message + the model's
-# bad response so it can correct its JSON without losing the article context.
-# Without this, the repair call had no article content and the model fabricated
-# a summary from its training data (observed: golf article → AI chip summary).
-_CHATML_REPAIR = (
-    "<|im_start|>system\n{system}\n<|im_end|>\n"
-    "<|im_start|>user\n{user}\n<|im_end|>\n"
-    "<|im_start|>assistant\n<think>\n\n</think>\n"
-    "{bad_response}\n<|im_end|>\n"
-    "<|im_start|>user\n"
-    "Your JSON was invalid: {error}\n\n"
-    "Output ONLY the corrected JSON object. No markdown, no explanation.\n"
-    "<|im_end|>\n"
-    "<|im_start|>assistant\n<think>\n\n</think>\n"
-)
 
 # Follow-up turn for the llamacpp retry (the model's bad output is the preceding
 # assistant turn).
@@ -114,20 +79,6 @@ _BRIEFING_SYSTEM = (
     "quake...') instead of re-introducing it as new."
 )
 
-_COMMENT_SENTIMENT_SYSTEM = (
-    "You are a public sentiment analyst. Given a news article summary and social media comments, "
-    "assess how the general public is reacting to this news.\n\n"
-    "Analyze ONLY what the comments actually express — do not infer from the article content. "
-    "If comments are sparse or ambiguous, use confidence: \"low\".\n\n"
-    "Respond in English regardless of the language the comments are written in.\n\n"
-    "Respond with JSON ONLY — no markdown, no explanation. Use EXACTLY these field names:\n"
-    '{"label": "positive|negative|neutral|mixed", '
-    '"score": <float -1.0 to 1.0>, '
-    '"dominant_emotion": "anger|approval|concern|indifference|amusement|fear|sadness|enthusiasm", '
-    '"confidence": "high|medium|low", '
-    '"rationale": "<one sentence>"}'
-)
-
 _STOPWORDS = frozenset({
     "the", "a", "an", "and", "or", "in", "on", "at", "to", "for", "of", "with",
     "by", "from", "is", "was", "are", "were", "has", "have", "had", "this", "that",
@@ -155,11 +106,6 @@ class EnrichmentClient:
     def __init__(self, cfg: ProfileConfig) -> None:
         self._cfg = cfg
         self._system_prompt = build_system_prompt(cfg)
-        # Ollama /api/generate URL (strip /v1 if present).
-        base = cfg.llm.base_url.rstrip("/")
-        if base.endswith("/v1"):
-            base = base[:-3]
-        self._generate_url = f"{base}/api/generate"
         # llama-server OpenAI-compatible chat endpoint (base_url keeps its /v1).
         self._chat_url = cfg.llm.base_url.rstrip("/") + "/chat/completions"
         # Retry outcome counters (enrichment runs on a thread pool when concurrency > 1).
@@ -177,8 +123,7 @@ class EnrichmentClient:
         two separate scheduled runs (2026-07-24 23:38 through 2026-07-25
         16:15+) before anyone noticed, burning ~800 failed enrichment
         attempts total."""
-        url = self._chat_url.rsplit("/chat/completions", 1)[0] + "/models" \
-            if self._cfg.llm.backend == "llamacpp" else self._generate_url.rsplit("/api/generate", 1)[0] + "/api/tags"
+        url = self._chat_url.rsplit("/chat/completions", 1)[0] + "/models"
         try:
             resp = httpx.get(url, timeout=timeout)
             return resp.status_code < 500
@@ -194,7 +139,7 @@ class EnrichmentClient:
         """Free-text narrative summary of today's top stories for the Discord
         morning briefing (Task 4.1) — a different shape of call than enrich():
         no JSON schema, no per-article validation/repair, just prose. Reuses
-        the same chat/generate plumbing (and the same model/generation
+        the same chat plumbing (and the same model/generation
         config) as enrichment, just with an overridden system prompt.
 
         `stories` should already be capped by the caller (see
@@ -224,10 +169,7 @@ class EnrichmentClient:
         if previous_headlines:
             user_msg += "\n\nYesterday's top stories were:\n" + "\n".join(f"- {h}" for h in previous_headlines)
 
-        if self._cfg.llm.backend == "llamacpp":
-            return self._call_llamacpp(user_msg, override_system=_BRIEFING_SYSTEM).strip()
-        prompt = _CHATML.format(system=_BRIEFING_SYSTEM, user=user_msg)
-        return self._call_llm(prompt).strip()
+        return self._call_llamacpp(user_msg, override_system=_BRIEFING_SYSTEM).strip()
 
     def enrich(
         self,
@@ -235,10 +177,7 @@ class EnrichmentClient:
         cfg: ProfileConfig,
         taste_candidates: list[dict[str, Any]] | None = None,
     ) -> dict[str, Any]:
-        if cfg.llm.backend == "llamacpp":
-            raw = self._enrich_llamacpp(article, cfg, taste_candidates)
-        else:
-            raw = self._enrich_ollama(article, cfg, taste_candidates)
+        raw = self._enrich_llamacpp(article, cfg, taste_candidates)
         result = _parse_and_validate(raw, article)
         storage = result.to_storage_dict(
             model=cfg.llm.model,
@@ -262,44 +201,15 @@ class EnrichmentClient:
         )
         return storage
 
-    def _enrich_ollama(
-        self,
-        article: dict[str, Any],
-        cfg: ProfileConfig,
-        taste_candidates: list[dict[str, Any]] | None = None,
-    ) -> str:
-        """Legacy path: raw ChatML + stream-salvage + multi-turn repair, needed to
-        survive the Ollama 0.32/Windows wsarecv crash. Returns the raw response
-        that _parse_and_validate then re-checks (the repair here pre-validates)."""
-        user_msg = build_user_message(article, max_tokens=cfg.llm.max_article_tokens, taste_candidates=taste_candidates)
-        initial_prompt = _CHATML.format(system=self._system_prompt, user=user_msg)
-
-        raw = self._call_llm(initial_prompt)
-        try:
-            _parse_and_validate(raw, article)
-        except (ValueError, ValidationError) as first_exc:
-            log.warning(
-                "llm_output_invalid id=%s error=%s — attempting repair",
-                article.get("id", "?"),
-                first_exc,
-            )
-            repair_prompt = _CHATML_REPAIR.format(
-                system=self._system_prompt,
-                user=user_msg,
-                bad_response=raw[:2000],
-                error=str(first_exc)[:200],
-            )
-            raw = self._call_llm(repair_prompt)
-        return raw
-
     def _enrich_llamacpp(
         self,
         article: dict[str, Any],
         cfg: ProfileConfig,
         taste_candidates: list[dict[str, Any]] | None = None,
     ) -> str:
-        """Clean path: one call, native json_schema grammar, one retry. No ChatML,
-        no stream-salvage, no crash sleeps — llama-server doesn't crash like Ollama."""
+        """One call, then one retry (with the validation error fed back) if the output
+        doesn't validate. Grammar-constrained decoding is deliberately not used — see
+        _call_llamacpp."""
         user_msg = build_user_message(article, max_tokens=cfg.llm.max_article_tokens, taste_candidates=taste_candidates)
         raw = self._call_llamacpp(user_msg)
         try:
@@ -411,167 +321,6 @@ class EnrichmentClient:
         raise RuntimeError(
             f"llama-server /v1/chat/completions failed after 3 attempts: {last_exc}"
         )
-
-    def _call_llm(self, prompt: str, *, json_schema: dict[str, Any] | None = None) -> str:
-        payload: dict[str, Any] = {
-            "model": self._cfg.llm.model,
-            "prompt": prompt,
-            # raw=True: skip Ollama's apply-template IPC call to llama-server.
-            # On Ollama 0.32.0/Windows, llama-server crashes when apply-template is
-            # invoked (wsarecv: connection forcibly closed).  Since we build the full
-            # ChatML template ourselves in _CHATML, Ollama's template step is redundant
-            # and we can safely bypass it.
-            "raw": True,
-            # stream=True: tokens are forwarded to us as they arrive from llama-server.
-            # llama-server crashes after generating the response (before Ollama can return
-            # it in non-streaming mode).  With streaming we receive each token in-flight,
-            # so the full response is already in our buffer when the crash happens.
-            "stream": True,
-            # format: grammar-constrained decoding — forces the model to produce tokens
-            # that conform to the JSON schema.  Orthogonal to raw/stream; reduces repair
-            # retries by eliminating malformed JSON at the source.
-            "format": json_schema if json_schema is not None else ENRICHMENT_JSON_SCHEMA,
-            "options": {
-                "temperature": self._cfg.llm.temperature,
-                "top_p": self._cfg.llm.top_p,
-                "top_k": self._cfg.llm.top_k,
-                "repeat_penalty": self._cfg.llm.repeat_penalty,
-                "num_ctx": self._cfg.llm.num_ctx,
-                "num_predict": 1024,
-            },
-        }
-        if self._cfg.llm.seed is not None:
-            payload["options"]["seed"] = self._cfg.llm.seed
-
-        last_exc: Exception | None = None
-        for attempt in range(3):
-            full_response = ""
-            final_chunk: dict[str, Any] = {}
-            try:
-                with httpx.stream("POST", self._generate_url, json=payload, timeout=120.0) as resp:
-                    resp.raise_for_status()
-                    for line in resp.iter_lines():
-                        line = line.strip()
-                        if not line:
-                            continue
-                        try:
-                            chunk = json.loads(line)
-                        except json.JSONDecodeError:
-                            continue
-                        full_response += chunk.get("response", "")
-                        if chunk.get("done"):
-                            final_chunk = chunk
-                            break
-            except httpx.HTTPStatusError as exc:
-                last_exc = exc
-                if attempt < 2:
-                    # 500s = llama-server crash; it respawns in ~1.77s but extended
-                    # episodes can take up to ~35s. 35s sleep gives safe margin.
-                    wait = 35
-                    log.warning(
-                        "ollama_http_error attempt=%d status=%s — sleeping %ds",
-                        attempt, exc.response.status_code, wait,
-                    )
-                    time.sleep(wait)
-                    continue
-                raise RuntimeError(f"Ollama /api/generate failed after 3 attempts: {exc}") from exc
-            except (httpx.RequestError, httpx.TimeoutException) as exc:
-                last_exc = exc
-                is_timeout = isinstance(exc, httpx.TimeoutException)
-                # Transport error mid-stream: if we collected content before the crash,
-                # use it — the model already finished generating before crashing.
-                if full_response.strip():
-                    log.debug("stream_salvaged length=%d after transport error: %s", len(full_response), exc)
-                    break
-                if attempt < 2:
-                    # Timeouts = Ollama deadlocked (not a crash to wait for respawn).
-                    # Retry immediately after a brief pause; don't waste 35s.
-                    wait = 5 if is_timeout else 35
-                    log.warning(
-                        "ollama_%s attempt=%d — sleeping %ds",
-                        "timeout" if is_timeout else "transport_error",
-                        attempt, wait,
-                    )
-                    time.sleep(wait)
-                    continue
-                raise RuntimeError(f"Ollama /api/generate failed after 3 attempts: {exc}") from exc
-
-            if full_response.strip():
-                # prompt_eval_count/eval_count are only present on the final
-                # (done=True) chunk of an Ollama /api/generate stream.
-                prompt_tok = final_chunk.get("prompt_eval_count", "?")
-                completion_tok = final_chunk.get("eval_count", "?")
-                total_tok = (
-                    prompt_tok + completion_tok
-                    if isinstance(prompt_tok, int) and isinstance(completion_tok, int)
-                    else "?"
-                )
-                log.debug(
-                    "ollama_tokens prompt=%s completion=%s total=%s",
-                    prompt_tok, completion_tok, total_tok,
-                )
-                self._check_context_budget("ollama", total_tok)
-                break
-            # Empty response from a clean stream — unlikely but retry
-            last_exc = ValueError("Ollama streaming returned empty response")
-            if attempt < 2:
-                wait = 8 * (2 ** attempt)
-                log.warning("ollama_empty_response attempt=%d — sleeping %ds", attempt, wait)
-                time.sleep(wait)
-            else:
-                raise RuntimeError("Ollama returned empty response after 3 attempts") from last_exc
-
-        return full_response
-
-    def assess_comments(
-        self,
-        summary: str,
-        comments: list[dict[str, Any]],
-    ) -> CommentSentimentResult | None:
-        """Assess public sentiment from stored comments. Returns None on any failure.
-
-        Caller should fall back to predicted_reaction when this returns None.
-        """
-        if not comments:
-            return None
-        user_msg = _build_comment_user_msg(summary, comments)
-        try:
-            if self._cfg.llm.backend == "llamacpp":
-                raw = self._call_llamacpp(user_msg, override_system=_COMMENT_SENTIMENT_SYSTEM)
-            else:
-                prompt = _CHATML.format(system=_COMMENT_SENTIMENT_SYSTEM, user=user_msg)
-                raw = self._call_llm(prompt, json_schema=COMMENT_SENTIMENT_SCHEMA)
-            return _parse_comment_sentiment(raw)
-        except Exception as exc:
-            log.debug("comment_sentiment_failed err=%s", exc)
-            return None
-
-
-def _build_comment_user_msg(summary: str, comments: list[dict[str, Any]]) -> str:
-    sources = sorted({c.get("source", "social") for c in comments})
-    source_str = " + ".join(sources) if sources else "social media"
-    lines = [
-        f"ARTICLE SUMMARY: {summary[:400]}",
-        "",
-        f"COMMENTS (from {source_str}):",
-    ]
-    for i, c in enumerate(comments[:10], 1):
-        lines.append(f"{i}. {c['text'][:300]}")
-    return "\n".join(lines)
-
-
-def _parse_comment_sentiment(raw: str) -> CommentSentimentResult:
-    text = raw.strip()
-    text = re.sub(r"<think>.*?</think>", "", text, flags=re.DOTALL).strip()
-    fence_match = re.search(r"```(?:json)?\s*(\{.*?\})\s*```", text, re.DOTALL)
-    if fence_match:
-        text = fence_match.group(1)
-    obj_match = re.search(r"\{.*\}", text, re.DOTALL)
-    if not obj_match:
-        raise ValueError(f"No JSON object in comment sentiment response (length={len(raw)})")
-    data = json.loads(obj_match.group(0))
-    return CommentSentimentResult.model_validate(data)
-
 
 def _format_validation_error(exc: Exception, limit: int = 400) -> str:
     """Compact, model-readable description of why output was rejected. Pydantic's

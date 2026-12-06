@@ -1,6 +1,6 @@
 """Pytest wrapper for golden-set evaluation.
 
-Requires a running Ollama instance — mark with @pytest.mark.slow and opt in:
+Requires a running llama-server — mark with @pytest.mark.slow and opt in:
     pytest tests/test_golden.py -v -m slow
 
 Add entries with:
