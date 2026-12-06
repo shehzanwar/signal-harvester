@@ -161,11 +161,13 @@ def run_pipeline(cfg: ProfileConfig) -> dict[str, int]:
     }
 
     # -- Stage 1: Fetch -------------------------------------------------------
-    source = RSSSource(cfg)
+    source = RSSSource(cfg, validators=db.get_feed_validators())
     raw_articles, feed_health = source.fetch()
     db.save_feed_health(feed_health)
     counts["fetched"] = len(raw_articles)
     new_articles = db.insert_new_articles(raw_articles)
+    # Only after the articles are stored: see RSSSource.new_validators.
+    db.save_feed_validators(source.new_validators)
     counts["new"] = len(new_articles)
     log.info("fetch_done fetched=%d new=%d", counts["fetched"], counts["new"])
 

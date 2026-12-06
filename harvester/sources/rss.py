@@ -3,7 +3,8 @@ from __future__ import annotations
 import logging
 import threading
 import time
-from datetime import UTC, datetime
+from dataclasses import dataclass
+from datetime import UTC, datetime, timedelta
 from email.utils import parsedate_to_datetime
 from typing import Any
 
@@ -19,6 +20,12 @@ _HEADERS = {
     "Accept": "application/rss+xml, application/atom+xml, application/xml, text/xml, */*",
 }
 _TIMEOUT = 30.0
+
+# Conditional GET (ETag / Last-Modified). A cached validator older than this is
+# ignored so every feed gets a full re-download at least weekly — a safety net
+# against a server whose validators go stale or a bug that would otherwise hide
+# new items indefinitely behind a 304.
+_MAX_VALIDATOR_AGE = timedelta(days=7)
 
 # Reddit rate-limits RSS (.rss endpoints, not just the JSON API) to ~1 req/min
 # regardless of User-Agent. Feeds are otherwise fetched back-to-back with no
@@ -42,10 +49,31 @@ class _RedditThrottle:
 _reddit_throttle = _RedditThrottle()
 
 
+@dataclass
+class _FeedResult:
+    articles: list[dict[str, Any]]
+    # What this feed currently serves. On a 304 we didn't download it, so this is the
+    # count remembered from the last full fetch — keeps feed-health ("silent") semantics
+    # identical to before conditional GET: an unchanged feed is alive, not silent.
+    article_count: int
+    not_modified: bool = False
+
+
 class RSSSource:
-    def __init__(self, cfg: ProfileConfig) -> None:
+    def __init__(
+        self,
+        cfg: ProfileConfig,
+        validators: dict[str, dict[str, Any]] | None = None,
+    ) -> None:
         self._feeds = cfg.feeds
         self._default_max = cfg.max_articles_per_feed
+        # url -> {etag, last_modified, article_count, max_articles, updated_at}, as
+        # stored from earlier runs (see Database.get_feed_validators).
+        self._validators = validators or {}
+        # Validators learned from full (200) responses this run. The caller persists
+        # these only AFTER the fetched articles are safely stored, so a crash between
+        # fetch and insert can't leave a feed answering 304 for items we never saved.
+        self.new_validators: dict[str, dict[str, Any]] = {}
 
     def fetch(self) -> tuple[list[dict[str, Any]], list[dict[str, Any]]]:
         """Return (articles, health_records).
@@ -56,16 +84,21 @@ class RSSSource:
         articles: list[dict[str, Any]] = []
         health: list[dict[str, Any]] = []
         checked_at = datetime.now(UTC).isoformat()
+        not_modified = 0
         for feed_cfg in self._feeds:
             try:
                 cap = feed_cfg.max_articles if feed_cfg.max_articles is not None else self._default_max
-                arts = self._fetch_feed(feed_cfg, cap)
-                articles.extend(arts)
-                log.info("feed_fetched feed=%s count=%d cap=%d", feed_cfg.name, len(arts), cap)
+                result = self._fetch_feed(feed_cfg, cap)
+                articles.extend(result.articles)
+                if result.not_modified:
+                    not_modified += 1
+                    log.info("feed_not_modified feed=%s", feed_cfg.name)
+                else:
+                    log.info("feed_fetched feed=%s count=%d cap=%d", feed_cfg.name, len(result.articles), cap)
                 health.append({
                     "feed_name": feed_cfg.name,
                     "checked_at": checked_at,
-                    "article_count": len(arts),
+                    "article_count": result.article_count,
                     "error": None,
                 })
             except Exception as exc:
@@ -76,16 +109,36 @@ class RSSSource:
                     "article_count": 0,
                     "error": str(exc)[:500],
                 })
+        log.info("feeds_conditional_get not_modified=%d downloaded=%d", not_modified, len(self._feeds) - not_modified)
         return articles, health
 
-    def _fetch_feed(self, feed_cfg: FeedConfig, max_articles: int) -> list[dict[str, Any]]:
+    def _conditional_headers(self, feed_cfg: FeedConfig, max_articles: int) -> dict[str, str]:
+        """If-None-Match / If-Modified-Since for a feed, or {} to force a full fetch."""
+        v = self._validators.get(feed_cfg.url)
+        if not v or v.get("max_articles") != max_articles:
+            return {}  # never fetched, or the per-feed cap changed (cached count would be stale)
+        try:
+            age = datetime.now(UTC) - datetime.fromisoformat(v["updated_at"])
+        except (KeyError, TypeError, ValueError):
+            return {}
+        if age > _MAX_VALIDATOR_AGE:
+            return {}
+        headers = {}
+        if v.get("etag"):
+            headers["If-None-Match"] = v["etag"]
+        if v.get("last_modified"):
+            headers["If-Modified-Since"] = v["last_modified"]
+        return headers
+
+    def _fetch_feed(self, feed_cfg: FeedConfig, max_articles: int) -> _FeedResult:
         is_reddit = "reddit.com" in feed_cfg.url
         if is_reddit:
             _reddit_throttle.wait()
+        request_headers = {**_HEADERS, **self._conditional_headers(feed_cfg, max_articles)}
         try:
             resp = httpx.get(
                 feed_cfg.url,
-                headers=_HEADERS,
+                headers=request_headers,
                 timeout=_TIMEOUT,
                 follow_redirects=True,
             )
@@ -95,7 +148,12 @@ class RSSSource:
                 # or an overlapping external request against the same account.
                 log.debug("reddit_rss_429 feed=%s retrying_after=70s", feed_cfg.name)
                 time.sleep(70)
-                resp = httpx.get(feed_cfg.url, headers=_HEADERS, timeout=_TIMEOUT, follow_redirects=True)
+                resp = httpx.get(feed_cfg.url, headers=request_headers, timeout=_TIMEOUT, follow_redirects=True)
+            if resp.status_code == 304 and feed_cfg.url in self._validators:
+                cached = self._validators[feed_cfg.url]
+                return _FeedResult([], int(cached.get("article_count") or 0), not_modified=True)
+            if resp.status_code == 304:
+                raise RuntimeError("unexpected 304 Not Modified (no cached validators were sent)")
             resp.raise_for_status()
             content = resp.content
         except httpx.HTTPError as exc:
@@ -121,7 +179,16 @@ class RSSSource:
                 "fetched_at": fetched_at,
                 "summary": _feed_summary(entry),
             })
-        return articles
+        # Remember this response's validators (None if the server sends neither, which
+        # also clears any stale cached ones).
+        self.new_validators[feed_cfg.url] = {
+            "etag": resp.headers.get("ETag"),
+            "last_modified": resp.headers.get("Last-Modified"),
+            "article_count": len(articles),
+            "max_articles": max_articles,
+            "updated_at": fetched_at,
+        }
+        return _FeedResult(articles, len(articles))
 
 
 def _canonical_url(entry: Any) -> str | None:

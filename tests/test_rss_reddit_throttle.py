@@ -29,6 +29,7 @@ class _FakeResp:
     def __init__(self, status_code=200, content=_MINIMAL_FEED_XML):
         self.status_code = status_code
         self.content = content
+        self.headers: dict[str, str] = {}
 
     def raise_for_status(self):
         if self.status_code >= 400:

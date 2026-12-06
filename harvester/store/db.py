@@ -118,6 +118,16 @@ CREATE TABLE IF NOT EXISTS runs (
     notes       TEXT
 );
 
+-- Conditional-GET validators per feed URL (see harvester/sources/rss.py).
+CREATE TABLE IF NOT EXISTS feed_cache (
+    url           TEXT PRIMARY KEY,
+    etag          TEXT,
+    last_modified TEXT,
+    article_count INTEGER NOT NULL DEFAULT 0,
+    max_articles  INTEGER,
+    updated_at    TEXT NOT NULL
+);
+
 CREATE TABLE IF NOT EXISTS feed_health (
     id            INTEGER PRIMARY KEY AUTOINCREMENT,
     feed_name     TEXT NOT NULL,
@@ -1054,6 +1064,31 @@ class Database:
             con.execute(f"UPDATE articles SET extracted_text = NULL WHERE id IN ({placeholders})", ids)
             con.execute(f"UPDATE enrichments SET raw_response = NULL WHERE article_id IN ({placeholders})", ids)
         return len(ids)
+
+    def get_feed_validators(self) -> dict[str, dict[str, Any]]:
+        """Stored conditional-GET validators, keyed by feed URL."""
+        with self._conn() as con:
+            rows = con.execute(
+                "SELECT url, etag, last_modified, article_count, max_articles, updated_at FROM feed_cache"
+            ).fetchall()
+        return {r["url"]: {k: r[k] for k in r.keys() if k != "url"} for r in rows}
+
+    def save_feed_validators(self, validators: dict[str, dict[str, Any]]) -> None:
+        """Upsert validators learned from full (200) feed responses."""
+        if not validators:
+            return
+        with self._conn() as con:
+            con.executemany(
+                """INSERT INTO feed_cache (url, etag, last_modified, article_count, max_articles, updated_at)
+                   VALUES (:url, :etag, :last_modified, :article_count, :max_articles, :updated_at)
+                   ON CONFLICT(url) DO UPDATE SET
+                       etag = excluded.etag,
+                       last_modified = excluded.last_modified,
+                       article_count = excluded.article_count,
+                       max_articles = excluded.max_articles,
+                       updated_at = excluded.updated_at""",
+                [{"url": url, **v} for url, v in validators.items()],
+            )
 
     def save_feed_health(self, records: list[dict[str, Any]]) -> None:
         """Persist one health record per feed from the current pipeline run."""
