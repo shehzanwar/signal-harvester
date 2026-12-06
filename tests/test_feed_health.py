@@ -3,7 +3,7 @@ uses to warn on 48h feed staleness independently of the dashboard API's
 3-day display default."""
 from __future__ import annotations
 
-from datetime import datetime, timedelta, timezone
+from datetime import UTC, datetime, timedelta
 
 from harvester.store.db import Database
 
@@ -15,7 +15,7 @@ def _make_db(tmp_path):
 
 
 def _iso(hours_ago: float) -> str:
-    return (datetime.now(timezone.utc) - timedelta(hours=hours_ago)).isoformat()
+    return (datetime.now(UTC) - timedelta(hours=hours_ago)).isoformat()
 
 
 def test_feed_silent_at_60h_flagged_with_48h_threshold(tmp_path):

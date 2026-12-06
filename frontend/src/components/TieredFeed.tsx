@@ -166,6 +166,7 @@ function VirtualizedT3List({
   // section (T1 hero, T2 grid) can change height as data/images settle,
   // which shifts this container's offsetTop out from under a one-shot
   // capture and desyncs the virtualizer's scroll-position math.
+  // eslint-disable-next-line react-hooks/exhaustive-deps -- intentionally runs every commit; the offsetTop guard prevents update loops
   useLayoutEffect(() => {
     if (containerRef.current && containerRef.current.offsetTop !== scrollMargin) {
       setScrollMargin(containerRef.current.offsetTop);

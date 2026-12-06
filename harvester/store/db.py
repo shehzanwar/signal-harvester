@@ -6,10 +6,11 @@ import logging
 import re
 import sqlite3
 from collections import Counter
+from collections.abc import Generator
 from contextlib import contextmanager
-from datetime import datetime, timedelta, timezone
+from datetime import UTC, datetime, timedelta
 from pathlib import Path
-from typing import Any, Generator
+from typing import Any
 
 from harvester.config import ProfileConfig
 from harvester.enrich.prompts import PROMPT_VERSION
@@ -188,7 +189,7 @@ def _article_id(url: str) -> str:
 
 
 def _now_utc() -> str:
-    return datetime.now(timezone.utc).isoformat()
+    return datetime.now(UTC).isoformat()
 
 
 class Database:
@@ -197,7 +198,7 @@ class Database:
         self._path.parent.mkdir(parents=True, exist_ok=True)
 
     @classmethod
-    def from_config(cls, cfg: ProfileConfig) -> "Database":
+    def from_config(cls, cfg: ProfileConfig) -> Database:
         root = Path(cfg.output.root)
         root.mkdir(parents=True, exist_ok=True)
         return cls(root / f"{cfg.profile}.db")
@@ -468,7 +469,7 @@ class Database:
         revoked/quota-exhausted YouTube key) produces zero visible errors —
         this is the only way to notice from outside. Called once per pipeline
         run in _finalize() to drive the staleness notification."""
-        now = datetime.now(timezone.utc)
+        now = datetime.now(UTC)
         result: dict[str, float | None] = {}
         with self._conn() as con:
             for source in ("twitter", "youtube", "hn", "bluesky"):
@@ -668,7 +669,7 @@ class Database:
         conditions = ["a.status = 'enriched'"]
         params: list[Any] = []
         if today_only:
-            today = datetime.now(timezone.utc).strftime("%Y-%m-%d")
+            today = datetime.now(UTC).strftime("%Y-%m-%d")
             conditions.append("a.fetched_at >= ?")
             params.append(today)
         if since:
@@ -715,16 +716,16 @@ class Database:
                 for s in con.execute(
                     "SELECT article_id, source, score, comments, permalink FROM social_signals"
                 ).fetchall():
-                    d = by_id.get(s["article_id"])
-                    if d is None:
+                    art = by_id.get(s["article_id"])
+                    if art is None:
                         continue
-                    d["social"].append({
+                    art["social"].append({
                         "source": s["source"],
                         "score": s["score"] or 0,
                         "comments": s["comments"] or 0,
                         "permalink": s["permalink"],
                     })
-                    d["social_score"] += s["score"] or 0
+                    art["social_score"] += s["score"] or 0
         return results
 
     def get_articles_page(
@@ -746,7 +747,7 @@ class Database:
         params: list[Any] = []
 
         if today_only:
-            today = datetime.now(timezone.utc).strftime("%Y-%m-%d")
+            today = datetime.now(UTC).strftime("%Y-%m-%d")
             conditions.append("a.fetched_at >= ?")
             params.append(today)
         if tier:
@@ -815,15 +816,15 @@ class Database:
                     f" FROM social_signals WHERE article_id IN ({placeholders})",
                     list(by_id.keys()),
                 ).fetchall():
-                    d = by_id.get(s["article_id"])
-                    if d:
-                        d["social"].append({
+                    art = by_id.get(s["article_id"])
+                    if art:
+                        art["social"].append({
                             "source": s["source"],
                             "score": s["score"] or 0,
                             "comments": s["comments"] or 0,
                             "permalink": s["permalink"],
                         })
-                        d["social_score"] += s["score"] or 0
+                        art["social_score"] += s["score"] or 0
 
         return total, results
 
@@ -912,8 +913,8 @@ class Database:
             )
 
     def get_stats(self) -> dict[str, Any]:
-        today = datetime.now(timezone.utc).strftime("%Y-%m-%d")
-        seven_days_ago = (datetime.now(timezone.utc) - timedelta(days=7)).isoformat()
+        today = datetime.now(UTC).strftime("%Y-%m-%d")
+        seven_days_ago = (datetime.now(UTC) - timedelta(days=7)).isoformat()
         with self._conn() as con:
             total = con.execute("SELECT COUNT(*) FROM articles").fetchone()[0]
             enriched = con.execute(
@@ -983,11 +984,11 @@ class Database:
         }
 
     def get_trends(self, days: int = 30) -> dict[str, Any]:
-        cutoff = (datetime.now(timezone.utc) - timedelta(days=days)).isoformat()
-        today = datetime.now(timezone.utc).strftime("%Y-%m-%d")
+        cutoff = (datetime.now(UTC) - timedelta(days=days)).isoformat()
+        today = datetime.now(UTC).strftime("%Y-%m-%d")
         # Trailing comparison window: the 7 calendar days BEFORE today. Including
         # today (the old bug) made every no-history tag ratio out to exactly 7.0.
-        prior_cutoff = (datetime.now(timezone.utc) - timedelta(days=7)).strftime("%Y-%m-%d")
+        prior_cutoff = (datetime.now(UTC) - timedelta(days=7)).strftime("%Y-%m-%d")
 
         with self._conn() as con:
             rows = con.execute(
@@ -1066,7 +1067,7 @@ class Database:
         # Trending: today's count vs the trailing 7 days (excluding today). A tag
         # needs >=2 mentions today; with <2 distinct prior days of history it is
         # surfaced as "new" rather than assigned a meaningless ratio.
-        trending = []
+        trending: list[dict[str, Any]] = []
         for tag, cnt in tag_today.items():
             if cnt < 2 or tag in _GENERIC_TREND_TAGS:
                 continue
@@ -1129,7 +1130,7 @@ class Database:
 
         Returns counts of rows deleted (or that would be deleted when dry_run=True).
         """
-        now = datetime.now(timezone.utc)
+        now = datetime.now(UTC)
 
         def _cutoff(days: int) -> str | None:
             return (now - timedelta(days=days)).isoformat() if days > 0 else None
@@ -1226,7 +1227,7 @@ class Database:
         """
         if days <= 0:
             return 0
-        cutoff = (datetime.now(timezone.utc) - timedelta(days=days)).isoformat()
+        cutoff = (datetime.now(UTC) - timedelta(days=days)).isoformat()
         with self._conn() as con:
             ids = [
                 r[0] for r in con.execute(
@@ -1283,7 +1284,7 @@ class Database:
                 feed_records[name].append(dict(r))
 
         silent_threshold = (
-            datetime.now(timezone.utc) - timedelta(days=silent_days)
+            datetime.now(UTC) - timedelta(days=silent_days)
         ).isoformat()
 
         results = []

@@ -11,13 +11,13 @@ from pydantic import ValidationError
 
 from harvester.config import ProfileConfig
 from harvester.enrich.prompts import PROMPT_VERSION, build_system_prompt, build_user_message
-from harvester.taste import resolve_taste_match
 from harvester.enrich.schemas import (
     COMMENT_SENTIMENT_SCHEMA,
     ENRICHMENT_JSON_SCHEMA,
     CommentSentimentResult,
     EnrichmentResult,
 )
+from harvester.taste import resolve_taste_match
 
 log = logging.getLogger(__name__)
 

@@ -3,7 +3,7 @@ from __future__ import annotations
 import json
 import logging
 from collections import Counter
-from datetime import datetime, timedelta, timezone
+from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from typing import Any
 
@@ -41,7 +41,7 @@ def write_markdown_digest(
     digests_dir = root / "digests"
     digests_dir.mkdir(parents=True, exist_ok=True)
 
-    today = datetime.now(timezone.utc).strftime("%Y-%m-%d")
+    today = datetime.now(UTC).strftime("%Y-%m-%d")
     out_path = digests_dir / f"{today}.md"
 
     by_tier: dict[str, list[dict[str, Any]]] = {"T1": [], "T2": [], "T3": [], "NOISE": []}
@@ -139,7 +139,7 @@ def write_weekly_digest(
             tag_counter[tag] += 1
 
     total = len(articles)
-    generated = datetime.now(timezone.utc).strftime("%Y-%m-%d %H:%M UTC")
+    generated = datetime.now(UTC).strftime("%Y-%m-%d %H:%M UTC")
 
     lines = [
         f"# {cfg.dashboard_title} — Week {week_label}",

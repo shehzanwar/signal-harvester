@@ -3,7 +3,7 @@ from __future__ import annotations
 import logging
 import threading
 import time
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from email.utils import parsedate_to_datetime
 from typing import Any
 
@@ -55,7 +55,7 @@ class RSSSource:
         """
         articles: list[dict[str, Any]] = []
         health: list[dict[str, Any]] = []
-        checked_at = datetime.now(timezone.utc).isoformat()
+        checked_at = datetime.now(UTC).isoformat()
         for feed_cfg in self._feeds:
             try:
                 cap = feed_cfg.max_articles if feed_cfg.max_articles is not None else self._default_max
@@ -105,7 +105,7 @@ class RSSSource:
         if parsed.bozo and not parsed.entries:
             raise RuntimeError(f"Feed parse error: {parsed.bozo_exception}")
 
-        fetched_at = datetime.now(timezone.utc).isoformat()
+        fetched_at = datetime.now(UTC).isoformat()
         articles = []
         # feedparser returns entries newest-first; slice to cap before looping
         for entry in parsed.entries[:max_articles]:
@@ -134,8 +134,8 @@ def _parse_date(entry: Any) -> str | None:
     if not raw:
         return None
     try:
-        dt = parsedate_to_datetime(raw).astimezone(timezone.utc)
-        now = datetime.now(timezone.utc)
+        dt = parsedate_to_datetime(raw).astimezone(UTC)
+        now = datetime.now(UTC)
         if dt > now:
             dt = now  # feeds occasionally publish with clock-skewed or future timestamps
         return dt.isoformat()

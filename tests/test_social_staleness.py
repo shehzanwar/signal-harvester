@@ -6,7 +6,7 @@ staleness check is the only way anything outside the process notices."""
 from __future__ import annotations
 
 import sqlite3
-from datetime import datetime, timedelta, timezone
+from datetime import UTC, datetime, timedelta
 
 from harvester.store.db import Database
 
@@ -46,7 +46,7 @@ def test_returns_none_for_source_with_no_rows(tmp_path):
 
 def test_computes_days_since_most_recent_row(tmp_path):
     db = _make_db(tmp_path)
-    three_days_ago = (datetime.now(timezone.utc) - timedelta(days=3)).isoformat()
+    three_days_ago = (datetime.now(UTC) - timedelta(days=3)).isoformat()
     with sqlite3.connect(str(db._path)) as con:
         _insert_article(con, "a1")
         _insert_comment(con, "a1", "twitter", three_days_ago)
@@ -61,8 +61,8 @@ def test_computes_days_since_most_recent_row(tmp_path):
 
 def test_uses_most_recent_row_when_multiple_exist(tmp_path):
     db = _make_db(tmp_path)
-    old = (datetime.now(timezone.utc) - timedelta(days=10)).isoformat()
-    recent = (datetime.now(timezone.utc) - timedelta(hours=1)).isoformat()
+    old = (datetime.now(UTC) - timedelta(days=10)).isoformat()
+    recent = (datetime.now(UTC) - timedelta(hours=1)).isoformat()
     with sqlite3.connect(str(db._path)) as con:
         _insert_article(con, "a1")
         _insert_article(con, "a2")
@@ -77,7 +77,7 @@ def test_uses_most_recent_row_when_multiple_exist(tmp_path):
 
 def test_sources_are_independent(tmp_path):
     db = _make_db(tmp_path)
-    recent = (datetime.now(timezone.utc) - timedelta(hours=1)).isoformat()
+    recent = (datetime.now(UTC) - timedelta(hours=1)).isoformat()
     with sqlite3.connect(str(db._path)) as con:
         _insert_article(con, "a1")
         _insert_comment(con, "a1", "hn", recent)

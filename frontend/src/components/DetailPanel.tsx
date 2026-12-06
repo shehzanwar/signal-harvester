@@ -75,6 +75,7 @@ export function DetailPanel({
     return () => {
       cancelled = true;
     };
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- refetch only when the article id changes, not on every object identity change
   }, [article?.id]);
 
   // Swipe-down-to-dismiss (mobile only — see onPointerDown's isMobile guard).

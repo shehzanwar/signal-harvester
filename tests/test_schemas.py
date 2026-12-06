@@ -3,7 +3,7 @@ import json
 import pytest
 from pydantic import ValidationError
 
-from harvester.enrich.schemas import EnrichmentResult, SentimentResult
+from harvester.enrich.schemas import EnrichmentResult
 
 _VALID = {
     "summary": "A critical vulnerability was discovered in OpenSSL affecting all versions below 3.x.",

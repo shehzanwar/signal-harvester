@@ -10,7 +10,7 @@ from __future__ import annotations
 
 import json
 import shutil
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
 
@@ -82,7 +82,7 @@ def export_site(cfg: ProfileConfig, out_dir: str = "site") -> None:
     # from the already-clustered `clean` list, not re-queried, so cluster_size
     # stays correct (a cluster's sibling articles from before the cutoff must
     # still count toward its size).
-    today_cutoff = datetime.now(timezone.utc).strftime("%Y-%m-%d")
+    today_cutoff = datetime.now(UTC).strftime("%Y-%m-%d")
     today = [a for a in clean if (a.get("fetched_at") or "") >= today_cutoff]
 
     stats = db.get_stats()
@@ -96,7 +96,7 @@ def export_site(cfg: ProfileConfig, out_dir: str = "site") -> None:
         "niches": {key: {"label": n.label, "emoji": n.emoji} for key, n in cfg.niches.items()},
     }
     meta = {
-        "exported_at": datetime.now(timezone.utc).isoformat(),
+        "exported_at": datetime.now(UTC).isoformat(),
         "prompt_version": PROMPT_VERSION,
         "total_articles": len(clean),
         "profile": cfg.profile,

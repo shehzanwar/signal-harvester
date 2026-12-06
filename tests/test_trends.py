@@ -10,14 +10,14 @@ from __future__ import annotations
 
 import json
 import sqlite3
-from datetime import datetime, timedelta, timezone
+from datetime import UTC, datetime, timedelta
 
 from harvester.store.db import Database
 
 
 def _day(n: int) -> str:
     """ISO date string for `n` days before today (UTC). n=0 is today."""
-    return (datetime.now(timezone.utc) - timedelta(days=n)).strftime("%Y-%m-%d")
+    return (datetime.now(UTC) - timedelta(days=n)).strftime("%Y-%m-%d")
 
 
 def _make_db(tmp_path):

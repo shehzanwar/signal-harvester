@@ -11,7 +11,7 @@ class SentimentResult(BaseModel):
     rationale: str = Field(max_length=300)
 
     @model_validator(mode="after")
-    def label_score_consistent(self) -> "SentimentResult":
+    def label_score_consistent(self) -> SentimentResult:
         if self.label == "positive" and self.score < 0:
             raise ValueError(f"label=positive but score={self.score:.2f} < 0")
         if self.label == "negative" and self.score > 0:
@@ -107,7 +107,7 @@ class CommentSentimentResult(BaseModel):
     rationale: str = Field(max_length=300)
 
     @model_validator(mode="after")
-    def label_score_consistent(self) -> "CommentSentimentResult":
+    def label_score_consistent(self) -> CommentSentimentResult:
         if self.label == "positive" and self.score < 0:
             raise ValueError(f"label=positive but score={self.score:.2f} < 0")
         if self.label == "negative" and self.score > 0:

@@ -6,7 +6,6 @@ can confirm format-constrained decoding produces clean JSON on the first try.
 """
 from __future__ import annotations
 
-import json
 import sqlite3
 import sys
 import time

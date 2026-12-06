@@ -134,7 +134,7 @@ export default function App() {
   // Save visit timestamp so the "NEW" badge shows on next session.
   useEffect(() => {
     const save = () => {
-      try { localStorage.setItem("signal-last-visit", new Date().toISOString()); } catch {}
+      try { localStorage.setItem("signal-last-visit", new Date().toISOString()); } catch { /* storage unavailable (private mode) */ }
     };
     window.addEventListener("pagehide", save);
     return () => { save(); window.removeEventListener("pagehide", save); };

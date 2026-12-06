@@ -62,14 +62,13 @@ def test_daily_briefing_feeds_have_known_categories():
     if not path.exists():
         pytest.skip("daily-briefing.yaml not found (run from project root)")
     cfg = load_profile(path)
-    known = {"technology", "finance", "politics", "sports", "world"}
+    known = {"technology", "finance", "politics", "sports", "world", "entertainment"}
     for feed in cfg.feeds:
         assert feed.category in known, f"{feed.name} has category {feed.category!r}"
 
 
 def test_load_real_profiles(tmp_path):
     """Smoke-test that the bundled profiles parse without errors."""
-    import yaml
     from pathlib import Path
 
     profiles_dir = Path("configs/profiles")

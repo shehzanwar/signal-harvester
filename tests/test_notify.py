@@ -22,9 +22,9 @@ def test_notify_posts_to_topic_url_with_headers(monkeypatch):
     monkeypatch.setenv("NTFY_TOPIC", "my-secret-topic")
     captured = {}
 
-    def fake_post(url, data=None, headers=None, timeout=None):
+    def fake_post(url, content=None, headers=None, timeout=None):
         captured["url"] = url
-        captured["data"] = data
+        captured["data"] = content
         captured["headers"] = headers
 
     monkeypatch.setattr("harvester.notify.httpx.post", fake_post)
@@ -41,7 +41,7 @@ def test_notify_posts_to_topic_url_with_headers(monkeypatch):
 def test_notify_omits_tags_header_when_not_given(monkeypatch):
     monkeypatch.setenv("NTFY_TOPIC", "t")
     captured = {}
-    monkeypatch.setattr("harvester.notify.httpx.post", lambda url, data=None, headers=None, timeout=None: captured.update(headers=headers))
+    monkeypatch.setattr("harvester.notify.httpx.post", lambda url, content=None, headers=None, timeout=None: captured.update(headers=headers))
 
     notify("title", "message")
 

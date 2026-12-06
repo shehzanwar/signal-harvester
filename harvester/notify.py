@@ -40,7 +40,7 @@ def notify(title: str, message: str, priority: str = "default", tags: str | None
     if tags:
         headers["Tags"] = tags
     try:
-        httpx.post(f"{_NTFY_BASE}/{topic}", data=message.encode("utf-8"), headers=headers, timeout=_TIMEOUT)
+        httpx.post(f"{_NTFY_BASE}/{topic}", content=message.encode("utf-8"), headers=headers, timeout=_TIMEOUT)
     except httpx.HTTPError as exc:
         log.debug("ntfy_notify_failed title=%r err=%s", title, exc)
 

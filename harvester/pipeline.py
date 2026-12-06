@@ -7,21 +7,28 @@ import re
 import time
 import uuid
 from concurrent.futures import ThreadPoolExecutor, as_completed
-from datetime import datetime, timedelta, timezone
+from datetime import UTC, datetime, timedelta
 from typing import Any
 
 from harvester.cluster import attach_cluster_metadata, cluster_articles
 from harvester.config import ProfileConfig
 from harvester.enrich.client import EnrichmentClient
+from harvester.enrich.perception import compute_perception
 from harvester.enrich.prompts import PROMPT_VERSION, prompt_template_hash
 from harvester.extract import extract_text
-from harvester.enrich.perception import compute_perception
 from harvester.notify import notify, notify_discord
-from harvester.social import SocialFetcher, fetch_bluesky_replies, fetch_hn_comments, fetch_twitter_comments, fetch_youtube_comments, twscrape_account_status
+from harvester.social import (
+    SocialFetcher,
+    fetch_bluesky_replies,
+    fetch_hn_comments,
+    fetch_twitter_comments,
+    fetch_youtube_comments,
+    twscrape_account_status,
+)
 from harvester.sources.rss import RSSSource
 from harvester.store.db import Database
-from harvester.taste import build_taste_profile, match_taste_candidates
 from harvester.store.writers import write_json_article, write_markdown_digest, write_weekly_digest
+from harvester.taste import build_taste_profile, match_taste_candidates
 
 log = logging.getLogger(__name__)
 
@@ -77,7 +84,7 @@ def _yesterdays_top_headlines(db: Database, limit: int = 5) -> list[str]:
     queries the date range directly rather than caching yesterday's
     briefing text anywhere new. `get_enriched_articles` only takes a
     lower bound, so the upper bound (before today) is applied here."""
-    now = datetime.now(timezone.utc)
+    now = datetime.now(UTC)
     today_start = now.strftime("%Y-%m-%d")
     yesterday_start = (now - timedelta(days=1)).strftime("%Y-%m-%d")
     window = db.get_enriched_articles(since=yesterday_start)
@@ -152,7 +159,7 @@ def run_pipeline(cfg: ProfileConfig) -> dict[str, int]:
     Returns counts dict. Individual article failures are isolated.
     """
     run_id = uuid.uuid4().hex[:8]
-    started_at = datetime.now(timezone.utc).isoformat()
+    started_at = datetime.now(UTC).isoformat()
     prompt_hash = prompt_template_hash(cfg)
     log.info(
         "run_start run_id=%s profile=%s prompt_version=%s prompt_hash=%s",
@@ -208,8 +215,8 @@ def run_pipeline(cfg: ProfileConfig) -> dict[str, int]:
             return art["id"], exc
 
     with ThreadPoolExecutor(max_workers=8) as pool:
-        futures = {pool.submit(_do_extract, art): art for art in new_articles}
-        for future in as_completed(futures):
+        extract_futures = {pool.submit(_do_extract, art): art for art in new_articles}
+        for future in as_completed(extract_futures):
             art_id, exc = future.result()
             if exc is not None:
                 log.warning("extract_failed id=%s error=%s", art_id, exc)
@@ -294,9 +301,9 @@ def run_pipeline(cfg: ProfileConfig) -> dict[str, int]:
 
     if concurrency > 1:
         with ThreadPoolExecutor(max_workers=concurrency) as pool:
-            futures = {pool.submit(_enrich_one, art): art for art in to_enrich}
-            for future in as_completed(futures):
-                result = future.result()
+            enrich_futures = {pool.submit(_enrich_one, art): art for art in to_enrich}
+            for enrich_future in as_completed(enrich_futures):
+                result = enrich_future.result()
                 if result == "prefiltered":
                     counts["enriched"] += 1
                     counts["noise_prefiltered"] += 1
@@ -327,7 +334,7 @@ def run_pipeline(cfg: ProfileConfig) -> dict[str, int]:
     # run's batch) so a story breaking yesterday and corroborated today still
     # merges. Sort representative-preferred — highest-trust feed first, then most
     # recent — so the cluster's founding member is the card we surface.
-    window_start = (datetime.now(timezone.utc) - timedelta(hours=48)).isoformat()
+    window_start = (datetime.now(UTC) - timedelta(hours=48)).isoformat()
     window_articles = db.get_enriched_articles(since=window_start)
     if window_articles:
         trust_rank = {"high": 0, "medium": 1, "low": 2}
@@ -458,12 +465,12 @@ def run_pipeline(cfg: ProfileConfig) -> dict[str, int]:
         for article_id in tw_candidates:
             if db.has_comments(article_id, "twitter"):
                 continue
-            art = tw_art_map.get(article_id)
-            if not art:
+            tw_art = tw_art_map.get(article_id)
+            if not tw_art:
                 continue
             comments = fetch_twitter_comments(
-                art.get("url", ""),
-                art.get("title", ""),
+                tw_art.get("url", ""),
+                tw_art.get("title", ""),
                 db_path=tw_db,
             )
             if comments:
@@ -501,8 +508,8 @@ def run_pipeline(cfg: ProfileConfig) -> dict[str, int]:
         for article_id in yt_candidates:
             if db.has_comments(article_id, "youtube"):
                 continue
-            art = art_map.get(article_id)
-            title = art.get("title", "") if art else ""
+            yt_art = art_map.get(article_id)
+            title = yt_art.get("title", "") if yt_art else ""
             if not title:
                 continue
             comments = fetch_youtube_comments(title, preferred_channels=cfg.social.youtube.preferred_channels)
@@ -543,11 +550,11 @@ def run_pipeline(cfg: ProfileConfig) -> dict[str, int]:
             public_label: str | None = None
             emotion: str | None = None
             if comment_count >= 2:
-                result = client.assess_comments(summary, comments)
-                if result:
-                    public_score = result.score
-                    public_label = result.label
-                    emotion = result.dominant_emotion
+                assessment = client.assess_comments(summary, comments)
+                if assessment:
+                    public_score = assessment.score
+                    public_label = assessment.label
+                    emotion = assessment.dominant_emotion
 
             blend = compute_perception(editorial_score, predicted_score, public_score, comment_count)
             db.save_perception(article_id, {
@@ -591,7 +598,7 @@ def run_pipeline(cfg: ProfileConfig) -> dict[str, int]:
             log.warning("obsidian_export_failed err=%s", exc)
 
     # Weekly digest — generated automatically on Sunday (ISO weekday 7).
-    now = datetime.now(timezone.utc)
+    now = datetime.now(UTC)
     if now.isoweekday() == 7:
         week_start = now - timedelta(days=6)  # the Monday of this Mon-Sun window
         seven_days_ago = (now - timedelta(days=7)).isoformat()
@@ -647,7 +654,7 @@ def _finalize(
     prompt_hash: str | None = None,
     briefing_summary: str | None = None,
 ) -> None:
-    finished_at = datetime.now(timezone.utc).isoformat()
+    finished_at = datetime.now(UTC).isoformat()
     db.record_run(run_id, cfg.profile, started_at, finished_at, counts, prompt_hash=prompt_hash)
     failure_rate = counts["failed"] / max(counts["new"], 1) * 100
     log.info(

@@ -14,7 +14,6 @@ Folder layout inside the vault:
 from __future__ import annotations
 
 import re
-from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any
 
@@ -139,7 +138,7 @@ def _daily_index(date_str: str, articles: list[dict[str, Any]], profile_title: s
     lines = [
         "---",
         f"date: {date_str}",
-        f"type: daily-index",
+        "type: daily-index",
         f"t1: {len(by_tier['T1'])}",
         f"t2: {len(by_tier['T2'])}",
         f"t3: {len(by_tier['T3'])}",

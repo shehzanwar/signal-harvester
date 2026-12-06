@@ -4,6 +4,7 @@ from __future__ import annotations
 import argparse
 import os
 import sys
+from datetime import UTC
 from pathlib import Path
 
 
@@ -149,7 +150,7 @@ def main() -> None:
 
     # ── weekly-digest ─────────────────────────────────────────────────────────
     if args.command == "weekly-digest":
-        from datetime import datetime, timedelta, timezone
+        from datetime import datetime, timedelta
 
         from harvester.config import load_profile
         from harvester.store.db import Database
@@ -160,7 +161,7 @@ def main() -> None:
         db.init_schema()
 
         weeks_ago = getattr(args, "weeks_ago", 0)
-        now = datetime.now(timezone.utc) - timedelta(weeks=weeks_ago)
+        now = datetime.now(UTC) - timedelta(weeks=weeks_ago)
         # Week window: last 7 days ending today (or the reference day).
         week_start = now - timedelta(days=6)
         since = (now - timedelta(days=7)).isoformat()
