@@ -1,0 +1,33 @@
+from __future__ import annotations
+
+import logging
+from concurrent.futures import ThreadPoolExecutor, as_completed
+from typing import Any
+
+from harvester.extract import extract_text
+from harvester.stages.context import RunContext
+
+log = logging.getLogger(__name__)
+
+
+def extract_texts(ctx: RunContext, new_articles: list[dict[str, Any]]) -> None:
+    """Stage 2: download and extract article text in parallel."""
+    db, counts = ctx.db, ctx.counts
+
+    # -- Stage 2: Extract (parallel I/O) -------------------------------------
+    def _do_extract(art: dict[str, Any]) -> tuple[str, Exception | None]:
+        try:
+            text = extract_text(art["url"], art.get("summary", ""))
+            db.update_extracted(art["id"], text)
+            return art["id"], None
+        except Exception as exc:
+            db.mark_failed(art["id"], "failed_extract")
+            return art["id"], exc
+
+    with ThreadPoolExecutor(max_workers=8) as pool:
+        extract_futures = {pool.submit(_do_extract, art): art for art in new_articles}
+        for future in as_completed(extract_futures):
+            art_id, exc = future.result()
+            if exc is not None:
+                log.warning("extract_failed id=%s error=%s", art_id, exc)
+                counts["failed_extract"] += 1

@@ -1,0 +1,379 @@
+{
+  "article_json_files": [
+    "4cff0deb29e492dabf73ef13bb185434.json",
+    "69e284da0b9b432e1c884099c1bf1c39.json",
+    "6f9a08bc10aa51c740b3d1c2e92788fc.json",
+    "7963eff3e0baa4aac614f1c8f7da77c3.json",
+    "9e86b47aca7f14532a226199acc83826.json",
+    "b04ca5bdfac3c08f221e67d97db295d0.json",
+    "c248abdb44c1f0db314a3815ab64d67b.json",
+    "e158f67601371e61b3daa467ea443746.json"
+  ],
+  "articles": [
+    {
+      "cluster_founder": "https://news.test/openssl",
+      "demoted_from_t1": 1,
+      "entities": "[\"Entity 0\", \"Entity 1\", \"Entity 2\"]",
+      "extracted_text": "[feed summary]\nBanks are patching systems after the OpenSSL vulnerability was ex",
+      "feed_name": "Finance",
+      "model": "fake-model",
+      "niches": "[]",
+      "predicted_reaction_label": "neutral",
+      "prompt_version": "v13",
+      "retry_count": 0,
+      "sentiment_label": "neutral",
+      "sentiment_score": 0.0,
+      "status": "enriched",
+      "summary": "CRITICAL OpenSSL vulnerability exploited widely, banks patch - a short summary of the story for the briefing reader.",
+      "tags": "[\"tag-a\", \"tag-b\", \"tag-c\"]",
+      "tier": "T2",
+      "tier_rationale": "Judged T1 from the headline.",
+      "title": "CRITICAL OpenSSL vulnerability exploited widely, banks patch",
+      "url": "https://news.test/bank-openssl"
+    },
+    {
+      "cluster_founder": "https://news.test/blog",
+      "demoted_from_t1": 0,
+      "entities": "[]",
+      "extracted_text": "[feed summary]\nFollow along as the company unveils its newest products.",
+      "feed_name": "Tech",
+      "model": "fake-model:pre-filter",
+      "niches": "[]",
+      "predicted_reaction_label": "neutral",
+      "prompt_version": "pre-filter",
+      "retry_count": 0,
+      "sentiment_label": "neutral",
+      "sentiment_score": 0.0,
+      "status": "enriched",
+      "summary": "Pre-filtered as routine noise by title pattern.",
+      "tags": "[\"noise\"]",
+      "tier": "NOISE",
+      "tier_rationale": "Title matched a noise pattern (lineup, tee-time, live-updates, or watch guide).",
+      "title": "Live blog: product launch event",
+      "url": "https://news.test/blog"
+    },
+    {
+      "cluster_founder": "https://news.test/compiler",
+      "demoted_from_t1": 0,
+      "entities": "[\"Entity 0\", \"Entity 1\", \"Entity 2\"]",
+      "extracted_text": "[feed summary]\nA compiler update changes optimizer defaults for release builds.",
+      "feed_name": "Tech",
+      "model": "fake-model",
+      "niches": "[]",
+      "predicted_reaction_label": "neutral",
+      "prompt_version": "v13",
+      "retry_count": 0,
+      "sentiment_label": "neutral",
+      "sentiment_score": 0.0,
+      "status": "enriched",
+      "summary": "FLAKY compiler update changes optimizer defaults - a short summary of the story for the briefing reader.",
+      "tags": "[\"tag-a\", \"tag-b\", \"tag-c\"]",
+      "tier": "T3",
+      "tier_rationale": "Judged T3 from the headline.",
+      "title": "FLAKY compiler update changes optimizer defaults",
+      "url": "https://news.test/compiler"
+    },
+    {
+      "cluster_founder": "https://news.test/earnings",
+      "demoted_from_t1": 0,
+      "entities": "[\"Entity 0\", \"Entity 1\", \"Entity 2\"]",
+      "extracted_text": "[feed summary]\nThe retailer reported quarterly earnings above analyst expectatio",
+      "feed_name": "Finance",
+      "model": "fake-model",
+      "niches": "[]",
+      "predicted_reaction_label": "neutral",
+      "prompt_version": "v13",
+      "retry_count": 0,
+      "sentiment_label": "neutral",
+      "sentiment_score": 0.0,
+      "status": "enriched",
+      "summary": "Quarterly earnings beat expectations for retailer - a short summary of the story for the briefing reader.",
+      "tags": "[\"tag-a\", \"tag-b\", \"tag-c\"]",
+      "tier": "T3",
+      "tier_rationale": "Judged T3 from the headline.",
+      "title": "Quarterly earnings beat expectations for retailer",
+      "url": "https://news.test/earnings"
+    },
+    {
+      "cluster_founder": "https://news.test/gpu",
+      "demoted_from_t1": 0,
+      "entities": "[\"Entity 0\", \"Entity 1\", \"Entity 2\"]",
+      "extracted_text": "[feed summary]\nThe vendor announced a new GPU architecture with large efficiency",
+      "feed_name": "Tech",
+      "model": "fake-model",
+      "niches": "[]",
+      "predicted_reaction_label": "neutral",
+      "prompt_version": "v13",
+      "retry_count": 0,
+      "sentiment_label": "neutral",
+      "sentiment_score": 0.0,
+      "status": "enriched",
+      "summary": "NOTABLE new GPU architecture announced by vendor - a short summary of the story for the briefing reader.",
+      "tags": "[\"tag-a\", \"tag-b\", \"tag-c\"]",
+      "tier": "T2",
+      "tier_rationale": "Judged T2 from the headline.",
+      "title": "NOTABLE new GPU architecture announced by vendor",
+      "url": "https://news.test/gpu"
+    },
+    {
+      "cluster_founder": "https://news.test/kernel",
+      "demoted_from_t1": 0,
+      "entities": "[\"Entity 0\", \"Entity 1\", \"Entity 2\", \"Entity 3\", \"Entity 4\", \"Entity 5\", \"Entity 6\", \"Entity 7\"]",
+      "extracted_text": "[feed summary]\nThe new kernel release adds several scheduler features and driver",
+      "feed_name": "Tech",
+      "model": "fake-model",
+      "niches": "[]",
+      "predicted_reaction_label": "neutral",
+      "prompt_version": "v13",
+      "retry_count": 0,
+      "sentiment_label": "neutral",
+      "sentiment_score": 0.0,
+      "status": "enriched",
+      "summary": "NOTABLE kernel release adds scheduler features - a short summary of the story for the briefing reader.",
+      "tags": "[\"tag-a\", \"tag-b\", \"tag-c\"]",
+      "tier": "T2",
+      "tier_rationale": "Judged T2 from the headline.",
+      "title": "NOTABLE kernel release adds scheduler features",
+      "url": "https://news.test/kernel"
+    },
+    {
+      "cluster_founder": "https://news.test/openssl",
+      "demoted_from_t1": 0,
+      "entities": "[\"Entity 0\", \"Entity 1\", \"Entity 2\"]",
+      "extracted_text": "[feed summary]\nA critical OpenSSL flaw is being actively exploited against serve",
+      "feed_name": "Tech",
+      "model": "fake-model",
+      "niches": "[]",
+      "predicted_reaction_label": "neutral",
+      "prompt_version": "v13",
+      "retry_count": 0,
+      "sentiment_label": "neutral",
+      "sentiment_score": 0.0,
+      "status": "enriched",
+      "summary": "CRITICAL OpenSSL vulnerability exploited in the wild - a short summary of the story for the briefing reader.",
+      "tags": "[\"tag-a\", \"tag-b\", \"tag-c\"]",
+      "tier": "T1",
+      "tier_rationale": "Judged T1 from the headline.",
+      "title": "CRITICAL OpenSSL vulnerability exploited in the wild",
+      "url": "https://news.test/openssl"
+    },
+    {
+      "cluster_founder": null,
+      "demoted_from_t1": null,
+      "entities": null,
+      "extracted_text": "[feed summary]\nThe vendor published a postmortem of last week's database outage.",
+      "feed_name": "Tech",
+      "model": null,
+      "niches": null,
+      "predicted_reaction_label": null,
+      "prompt_version": null,
+      "retry_count": 1,
+      "sentiment_label": null,
+      "sentiment_score": null,
+      "status": "failed_llm",
+      "summary": null,
+      "tags": null,
+      "tier": null,
+      "tier_rationale": null,
+      "title": "BAD database outage postmortem published",
+      "url": "https://news.test/outage"
+    },
+    {
+      "cluster_founder": "https://news.test/rates",
+      "demoted_from_t1": 0,
+      "entities": "[\"Entity 0\", \"Entity 1\", \"Entity 2\"]",
+      "extracted_text": "[feed summary]\nThe central bank raised interest rates by a full point on Thursda",
+      "feed_name": "Finance",
+      "model": "fake-model",
+      "niches": "[]",
+      "predicted_reaction_label": "neutral",
+      "prompt_version": "v13",
+      "retry_count": 0,
+      "sentiment_label": "neutral",
+      "sentiment_score": 0.0,
+      "status": "enriched",
+      "summary": "CRITICAL central bank raises interest rates sharply - a short summary of the story for the briefing reader.",
+      "tags": "[\"tag-a\", \"tag-b\", \"tag-c\"]",
+      "tier": "T1",
+      "tier_rationale": "Judged T1 from the headline.",
+      "title": "CRITICAL central bank raises interest rates sharply",
+      "url": "https://news.test/rates"
+    }
+  ],
+  "counts": {
+    "enriched": 8,
+    "failed": 1,
+    "failed_extract": 0,
+    "failed_llm": 1,
+    "fetched": 9,
+    "new": 9,
+    "noise_prefiltered": 1
+  },
+  "digest_files": {
+    "<DATE>.md": "# E2E Briefing — <DATE>\n\n**Profile:** `e2e` | **Model:** `fake-model` | **Run:** `<RUN>`  \n**Articles enriched:** 8 | T1: 2 · T2: 3 · T3: 2 · Noise: 1\n\n## 🔴 Tier T1 — Critical (2)\n\n### [CRITICAL OpenSSL vulnerability exploited in the wild](https://news.test/openssl)\n**Source:** Tech · **Published:** 2026-12-05  \n**Sentiment:** ➡️ neutral (+0.00) — Plain reporting.  \n**Tags:** `tag-a`, `tag-b`, `tag-c`\n\n> CRITICAL OpenSSL vulnerability exploited in the wild - a short summary of the story for the briefing reader.\n\n_Judged T1 from the headline._\n\n### [CRITICAL central bank raises interest rates sharply](https://news.test/rates)\n**Source:** Finance · **Published:** 2026-12-05  \n**Sentiment:** ➡️ neutral (+0.00) — Plain reporting.  \n**Tags:** `tag-a`, `tag-b`, `tag-c`\n\n> CRITICAL central bank raises interest rates sharply - a short summary of the story for the briefing reader.\n\n_Judged T1 from the headline._\n\n## 🟡 Tier T2 — Notable (3)\n\n### [NOTABLE new GPU architecture announced by vendor](https://news.test/gpu)\n**Source:** Tech · **Published:** 2026-12-05  \n**Sentiment:** ➡️ neutral (+0.00) — Plain reporting.  \n**Tags:** `tag-a`, `tag-b`, `tag-c`\n\n> NOTABLE new GPU architecture announced by vendor - a short summary of the story for the briefing reader.\n\n_Judged T2 from the headline._\n\n### [NOTABLE kernel release adds scheduler features](https://news.test/kernel)\n**Source:** Tech · **Published:** 2026-12-05  \n**Sentiment:** ➡️ neutral (+0.00) — Plain reporting.  \n**Tags:** `tag-a`, `tag-b`, `tag-c`\n\n> NOTABLE kernel release adds scheduler features - a short summary of the story for the briefing reader.\n\n_Judged T2 from the headline._\n\n### [CRITICAL OpenSSL vulnerability exploited widely, banks patch](https://news.test/bank-openssl)\n**Source:** Finance · **Published:** 2026-12-05  \n**Sentiment:** ➡️ neutral (+0.00) — Plain reporting.  \n**Tags:** `tag-a`, `tag-b`, `tag-c`\n\n> CRITICAL OpenSSL vulnerability exploited widely, banks patch - a short summary of the story for the briefing reader.\n\n_Judged T1 from the headline._\n\n## 🔵 Tier T3 — Background (2)\n\n### [FLAKY compiler update changes optimizer defaults](https://news.test/compiler)\n**Source:** Tech · **Published:** 2026-12-05  \n**Sentiment:** ➡️ neutral (+0.00) — Plain reporting.  \n**Tags:** `tag-a`, `tag-b`, `tag-c`\n\n> FLAKY compiler update changes optimizer defaults - a short summary of the story for the briefing reader.\n\n_Judged T3 from the headline._\n\n### [Quarterly earnings beat expectations for retailer](https://news.test/earnings)\n**Source:** Finance · **Published:** 2026-12-05  \n**Sentiment:** ➡️ neutral (+0.00) — Plain reporting.  \n**Tags:** `tag-a`, `tag-b`, `tag-c`\n\n> Quarterly earnings beat expectations for retailer - a short summary of the story for the briefing reader.\n\n_Judged T3 from the headline._\n\n---\n_1 item(s) filtered as noise._\n"
+  },
+  "discord": [
+    {
+      "color": 15158332,
+      "description": "Finance · 800 social points",
+      "title": "🔴 Breaking: CRITICAL central bank raises interest rates sharply",
+      "url": "https://news.test/rates"
+    },
+    {
+      "color": 3447003,
+      "description": "Fake morning briefing: the top stories are summarised here.",
+      "title": "☀️ [e2e] Morning Briefing",
+      "url": "https://shehzanwar.github.io/signal-harvester/"
+    }
+  ],
+  "feed_cache": [
+    {
+      "article_count": 3,
+      "etag": "\"finance-1\"",
+      "last_modified": null,
+      "max_articles": 20,
+      "url": "https://feeds.test/fin.xml"
+    },
+    {
+      "article_count": 6,
+      "etag": "\"tech-1\"",
+      "last_modified": null,
+      "max_articles": 20,
+      "url": "https://feeds.test/tech.xml"
+    }
+  ],
+  "feed_health": [
+    {
+      "article_count": 3,
+      "error": null,
+      "feed_name": "Finance"
+    },
+    {
+      "article_count": 6,
+      "error": null,
+      "feed_name": "Tech"
+    }
+  ],
+  "http_get_hosts": {
+    "feeds.test": 2,
+    "hn.algolia.com": 7,
+    "lemmy.world": 7,
+    "localhost:11435": 1,
+    "mastodon.social": 1
+  },
+  "llm_calls": {
+    "BAD database outage postmortem published": [
+      [
+        "system",
+        "user"
+      ],
+      [
+        "system",
+        "user",
+        "assistant",
+        "user"
+      ]
+    ],
+    "CRITICAL OpenSSL vulnerability exploited in the wild": [
+      [
+        "system",
+        "user"
+      ]
+    ],
+    "CRITICAL OpenSSL vulnerability exploited widely, banks patch": [
+      [
+        "system",
+        "user"
+      ]
+    ],
+    "CRITICAL central bank raises interest rates sharply": [
+      [
+        "system",
+        "user"
+      ]
+    ],
+    "FLAKY compiler update changes optimizer defaults": [
+      [
+        "system",
+        "user"
+      ],
+      [
+        "system",
+        "user",
+        "assistant",
+        "user"
+      ]
+    ],
+    "NOTABLE kernel release adds scheduler features": [
+      [
+        "system",
+        "user"
+      ]
+    ],
+    "NOTABLE new GPU architecture announced by vendor": [
+      [
+        "system",
+        "user"
+      ]
+    ],
+    "Quarterly earnings beat expectations for retailer": [
+      [
+        "system",
+        "user"
+      ]
+    ]
+  },
+  "obsidian_files": {
+    "articles/2026-12-05-critical-central-bank-raises-interest-rates-sharply.md": "---\nid: 6f9a08bc10aa51c740b3d1c2e92788fc\ntitle: \"CRITICAL central bank raises interest rates sharply\"\nurl: \"https://news.test/rates\"\nsource: \"Finance\"\npublished: 2026-12-05\nfetched: <DATE>\ntier: T1\ntags: [\"tag-a\", \"tag-b\", \"tag-c\"]\nsentiment: neutral\nsentiment_score: 0.00\nsocial_score: 800\n---\n\n# 🔴 CRITICAL central bank raises interest rates sharply\n\n> CRITICAL central bank raises interest rates sharply - a short summary of the story for the briefing reader.\n\n**Tier rationale:** Judged T1 from the headline.\n\n**Sentiment:** ➡️ neutral (+0.00) — Plain reporting.\n\n**Tags:** [[tag-a]] · [[tag-b]] · [[tag-c]]\n\n**Source:** [Finance](https://news.test/rates) · Published: 2026-12-05\n",
+    "articles/2026-12-05-critical-openssl-vulnerability-exploited-in-the-wild.md": "---\nid: 4cff0deb29e492dabf73ef13bb185434\ntitle: \"CRITICAL OpenSSL vulnerability exploited in the wild\"\nurl: \"https://news.test/openssl\"\nsource: \"Tech\"\npublished: 2026-12-05\nfetched: <DATE>\ntier: T1\ntags: [\"tag-a\", \"tag-b\", \"tag-c\"]\nsentiment: neutral\nsentiment_score: 0.00\nsocial_score: 10\n---\n\n# 🔴 CRITICAL OpenSSL vulnerability exploited in the wild\n\n> CRITICAL OpenSSL vulnerability exploited in the wild - a short summary of the story for the briefing reader.\n\n**Tier rationale:** Judged T1 from the headline.\n\n**Sentiment:** ➡️ neutral (+0.00) — Plain reporting.\n\n**Tags:** [[tag-a]] · [[tag-b]] · [[tag-c]]\n\n**Source:** [Tech](https://news.test/openssl) · Published: 2026-12-05\n",
+    "articles/2026-12-05-critical-openssl-vulnerability-exploited-widely-banks-patch.md": "---\nid: c248abdb44c1f0db314a3815ab64d67b\ntitle: \"CRITICAL OpenSSL vulnerability exploited widely, banks patch\"\nurl: \"https://news.test/bank-openssl\"\nsource: \"Finance\"\npublished: 2026-12-05\nfetched: <DATE>\ntier: T2\ntags: [\"tag-a\", \"tag-b\", \"tag-c\"]\nsentiment: neutral\nsentiment_score: 0.00\n---\n\n# 🟡 CRITICAL OpenSSL vulnerability exploited widely, banks patch\n\n> CRITICAL OpenSSL vulnerability exploited widely, banks patch - a short summary of the story for the briefing reader.\n\n**Tier rationale:** Judged T1 from the headline.\n\n**Sentiment:** ➡️ neutral (+0.00) — Plain reporting.\n\n**Tags:** [[tag-a]] · [[tag-b]] · [[tag-c]]\n\n**Source:** [Finance](https://news.test/bank-openssl) · Published: 2026-12-05\n",
+    "articles/2026-12-05-flaky-compiler-update-changes-optimizer-defaults.md": "---\nid: e158f67601371e61b3daa467ea443746\ntitle: \"FLAKY compiler update changes optimizer defaults\"\nurl: \"https://news.test/compiler\"\nsource: \"Tech\"\npublished: 2026-12-05\nfetched: <DATE>\ntier: T3\ntags: [\"tag-a\", \"tag-b\", \"tag-c\"]\nsentiment: neutral\nsentiment_score: 0.00\n---\n\n# 🔵 FLAKY compiler update changes optimizer defaults\n\n> FLAKY compiler update changes optimizer defaults - a short summary of the story for the briefing reader.\n\n**Tier rationale:** Judged T3 from the headline.\n\n**Sentiment:** ➡️ neutral (+0.00) — Plain reporting.\n\n**Tags:** [[tag-a]] · [[tag-b]] · [[tag-c]]\n\n**Source:** [Tech](https://news.test/compiler) · Published: 2026-12-05\n",
+    "articles/2026-12-05-notable-kernel-release-adds-scheduler-features.md": "---\nid: 9e86b47aca7f14532a226199acc83826\ntitle: \"NOTABLE kernel release adds scheduler features\"\nurl: \"https://news.test/kernel\"\nsource: \"Tech\"\npublished: 2026-12-05\nfetched: <DATE>\ntier: T2\ntags: [\"tag-a\", \"tag-b\", \"tag-c\"]\nsentiment: neutral\nsentiment_score: 0.00\n---\n\n# 🟡 NOTABLE kernel release adds scheduler features\n\n> NOTABLE kernel release adds scheduler features - a short summary of the story for the briefing reader.\n\n**Tier rationale:** Judged T2 from the headline.\n\n**Sentiment:** ➡️ neutral (+0.00) — Plain reporting.\n\n**Tags:** [[tag-a]] · [[tag-b]] · [[tag-c]]\n\n**Source:** [Tech](https://news.test/kernel) · Published: 2026-12-05\n",
+    "articles/2026-12-05-notable-new-gpu-architecture-announced-by-vendor.md": "---\nid: 7963eff3e0baa4aac614f1c8f7da77c3\ntitle: \"NOTABLE new GPU architecture announced by vendor\"\nurl: \"https://news.test/gpu\"\nsource: \"Tech\"\npublished: 2026-12-05\nfetched: <DATE>\ntier: T2\ntags: [\"tag-a\", \"tag-b\", \"tag-c\"]\nsentiment: neutral\nsentiment_score: 0.00\nsocial_score: 25\n---\n\n# 🟡 NOTABLE new GPU architecture announced by vendor\n\n> NOTABLE new GPU architecture announced by vendor - a short summary of the story for the briefing reader.\n\n**Tier rationale:** Judged T2 from the headline.\n\n**Sentiment:** ➡️ neutral (+0.00) — Plain reporting.\n\n**Tags:** [[tag-a]] · [[tag-b]] · [[tag-c]]\n\n**Source:** [Tech](https://news.test/gpu) · Published: 2026-12-05\n",
+    "articles/2026-12-05-quarterly-earnings-beat-expectations-for-retailer.md": "---\nid: b04ca5bdfac3c08f221e67d97db295d0\ntitle: \"Quarterly earnings beat expectations for retailer\"\nurl: \"https://news.test/earnings\"\nsource: \"Finance\"\npublished: 2026-12-05\nfetched: <DATE>\ntier: T3\ntags: [\"tag-a\", \"tag-b\", \"tag-c\"]\nsentiment: neutral\nsentiment_score: 0.00\nsocial_score: 40\n---\n\n# 🔵 Quarterly earnings beat expectations for retailer\n\n> Quarterly earnings beat expectations for retailer - a short summary of the story for the briefing reader.\n\n**Tier rationale:** Judged T3 from the headline.\n\n**Sentiment:** ➡️ neutral (+0.00) — Plain reporting.\n\n**Tags:** [[tag-a]] · [[tag-b]] · [[tag-c]]\n\n**Source:** [Finance](https://news.test/earnings) · Published: 2026-12-05\n",
+    "daily/<DATE>.md": "---\ndate: <DATE>\ntype: daily-index\nt1: 2\nt2: 3\nt3: 2\nnoise: 0\ntotal: 7\n---\n\n# E2E Briefing — <DATE>\n\n**7 articles** · T1: 2 · T2: 3 · T3: 2 · Noise: 0\n\n## 🔴 Critical (2)\n\n- [[articles/2026-12-05-critical-openssl-vulnerability-exploited-in-the-wild|CRITICAL OpenSSL vulnerability exploited in the wild]]\n- [[articles/2026-12-05-critical-central-bank-raises-interest-rates-sharply|CRITICAL central bank raises interest rates sharply]]\n\n## 🟡 Notable (3)\n\n- [[articles/2026-12-05-notable-new-gpu-architecture-announced-by-vendor|NOTABLE new GPU architecture announced by vendor]]\n- [[articles/2026-12-05-notable-kernel-release-adds-scheduler-features|NOTABLE kernel release adds scheduler features]]\n- [[articles/2026-12-05-critical-openssl-vulnerability-exploited-widely-banks-patch|CRITICAL OpenSSL vulnerability exploited widely, banks patch]]\n\n## 🔵 Background (2)\n\n- [[articles/2026-12-05-flaky-compiler-update-changes-optimizer-defaults|FLAKY compiler update changes optimizer defaults]]\n- [[articles/2026-12-05-quarterly-earnings-beat-expectations-for-retailer|Quarterly earnings beat expectations for retailer]]\n"
+  },
+  "run": {
+    "enriched": 8,
+    "failed": 1,
+    "fetched": 9,
+    "new": 9,
+    "profile": "e2e"
+  },
+  "run_notes": {
+    "failed_extract": 0,
+    "failed_llm": 1,
+    "noise_prefiltered": 1,
+    "prompt_hash": "f1429fa341e5"
+  },
+  "social_signals": [
+    {
+      "comments": 12,
+      "permalink": "https://mastodon.social/explore",
+      "score": 40,
+      "source": "mastodon",
+      "url": "https://news.test/earnings"
+    },
+    {
+      "comments": 3,
+      "permalink": "https://lemmy.test/p/1",
+      "score": 25,
+      "source": "lemmy",
+      "url": "https://news.test/gpu"
+    },
+    {
+      "comments": 5,
+      "permalink": "https://news.ycombinator.com/item?id=42",
+      "score": 10,
+      "source": "hn",
+      "url": "https://news.test/openssl"
+    },
+    {
+      "comments": 5,
+      "permalink": "https://news.ycombinator.com/item?id=42",
+      "score": 800,
+      "source": "hn",
+      "url": "https://news.test/rates"
+    }
+  ]
+}

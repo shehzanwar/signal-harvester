@@ -125,7 +125,7 @@ class ProfileConfig(BaseModel):
     # Daily T1 budget (Part 3, Move 1 of the niches/T2-T3 proposal): a
     # deterministic ceiling on how many T1 articles can stand at once for
     # "today," independent of how generous the LLM's own tier calls run on
-    # a busy news day. Enforced post-hoc in pipeline.py (_apply_t1_budget),
+    # a busy news day. Enforced post-hoc in stages/social.py (_apply_t1_budget),
     # not in the enrichment prompt alone — the prompt's own "T1 is rare"
     # framing (see prompts/enrichment.md rule 2) is a soft target the model
     # can still miss on volatile days; this is the hard backstop.

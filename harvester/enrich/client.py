@@ -143,9 +143,9 @@ class EnrichmentClient:
         config) as enrichment, just with an overridden system prompt.
 
         `stories` should already be capped by the caller (see
-        pipeline.py's `_select_briefing_stories`) — this doesn't itself
+        stages/briefing.py's `_select_briefing_stories`) — this doesn't itself
         limit how many are sent to the model. `previous_headlines` (see
-        pipeline.py's `_yesterdays_top_headlines`) lets the model frame a
+        stages/briefing.py's `_yesterdays_top_headlines`) lets the model frame a
         still-developing story as ongoing instead of re-introducing it as
         new — no separate storage needed, since T1/T2 titles are already
         persisted and queryable by date.

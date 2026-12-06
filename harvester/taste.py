@@ -154,7 +154,7 @@ def build_taste_profile(cfg: ProfileConfig) -> list[dict[str, Any]]:
     """Combine Letterboxd + Trakt into one normalized list. Best-effort per
     source — either being unreachable/unconfigured doesn't affect the other,
     and an empty result here means "keep whatever's already cached," not
-    "wipe the taste profile" (see pipeline.py's refresh call site)."""
+    "wipe the taste profile" (see stages/enrich.py's refresh call site)."""
     rows: list[dict[str, Any]] = []
     if cfg.taste.letterboxd_username:
         rows.extend(fetch_letterboxd_diary(cfg.taste.letterboxd_username))

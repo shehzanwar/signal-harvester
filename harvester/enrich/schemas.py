@@ -44,7 +44,7 @@ class EnrichmentResult(BaseModel):
     niches: list[str] = Field(default_factory=list, max_length=6)
     # Confirmed taste-profile title match (see harvester/taste.py) — just
     # the title string as the LLM echoes it back from the candidate list
-    # given in the user message; pipeline.py resolves this to the richer
+    # given in the user message; the enrich stage resolves this to the richer
     # {title, type, status, rating, source} record before storage. Only
     # ever populated for entertainment-category articles with at least one
     # pre-filter candidate — see build_user_message's taste_candidates arg.
