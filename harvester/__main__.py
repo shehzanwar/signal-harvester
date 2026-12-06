@@ -102,6 +102,12 @@ def main() -> None:
     # validate-config
     sub.add_parser("validate-config", help="Validate profile YAML and exit")
 
+    # briefing-exists
+    sub.add_parser(
+        "briefing-exists",
+        help="Exit 0 if today's run already completed (used by publish.cmd to skip duplicate runs), else 1",
+    )
+
     # eval
     ev = sub.add_parser("eval", help="Run golden-set evaluation")
     ev.add_argument(
@@ -280,6 +286,22 @@ def main() -> None:
             print(f"Config error: {exc}", file=sys.stderr)
             sys.exit(1)
         return
+
+    # ── briefing-exists ──────────────────────────────────────────────────────
+    if args.command == "briefing-exists":
+        from harvester.config import load_profile
+        from harvester.store.db import Database
+
+        cfg = load_profile(args.profile)
+        db_file = Path(cfg.output.root) / f"{cfg.profile}.db"
+        if not db_file.exists():
+            print("No database yet -- no briefing today.")
+            sys.exit(1)
+        if Database.from_config(cfg).has_briefing_today(cfg.profile):
+            print(f"[{cfg.profile}] A run already completed today.")
+            return
+        print(f"[{cfg.profile}] No completed run yet today.")
+        sys.exit(1)
 
     # ── run ──────────────────────────────────────────────────────────────────
     if args.command == "run":

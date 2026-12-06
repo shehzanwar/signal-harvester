@@ -47,6 +47,25 @@ SET PIPETEMPLOG=%TEMP%\signalharvester-pipeline-%LOGSTAMP%.log
 SET HEALTHLOGFILE=logs\healthcheck-%LOGSTAMP%.log
 SET LOGFILE=logs\pipeline-run-%LOGSTAMP%.log
 
+REM Skip the (45-60 min, GPU-heavy) health check + pipeline when today's run
+REM already completed, e.g. the 06:00 task ran and someone then double-clicks
+REM this script, or a catch-up start (StartWhenAvailable) overlaps a manual run.
+REM `briefing-exists` exits 0 only if a productive run finished today (local
+REM date); any other outcome -- including an error -- falls through and runs.
+REM Build/export/push below still run, so a day where the pipeline succeeded but
+REM the push failed can be recovered by simply re-running this script.
+REM Set HARVESTER_FORCE=1 to run the pipeline regardless.
+SET SKIP_PIPELINE=0
+IF NOT "%HARVESTER_FORCE%"=="1" (
+    python -m harvester --profile "%PROFILE%" briefing-exists >NUL 2>&1
+    IF NOT ERRORLEVEL 1 SET SKIP_PIPELINE=1
+)
+IF "%SKIP_PIPELINE%"=="1" (
+    ECHO.
+    ECHO Today's briefing already exists -- skipping steps 1-2 ^(health check + pipeline^). Set HARVESTER_FORCE=1 to override.
+    GOTO BUILD_AND_PUBLISH
+)
+
 ECHO.
 ECHO [1/5] Checking llama-server is up... (log: %HEALTHTEMPLOG%)
 REM Replaces the old every-5-minutes watchdog scheduled task (which polled
@@ -102,6 +121,7 @@ IF NOT EXIST "logs" MKDIR "logs" >NUL 2>&1
 COPY /Y "%HEALTHTEMPLOG%" "%HEALTHLOGFILE%" >NUL 2>&1
 COPY /Y "%PIPETEMPLOG%" "%LOGFILE%" >NUL 2>&1
 
+:BUILD_AND_PUBLISH
 ECHO.
 ECHO [3/5] Building static frontend...
 CD "%PROJECT_DIR%\frontend"
