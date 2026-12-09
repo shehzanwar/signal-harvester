@@ -25,10 +25,21 @@ class FeedConfig(BaseModel):
     max_articles: int | None = None  # per-feed override; falls back to ProfileConfig.max_articles_per_feed
 
 
+class T2GateItem(BaseModel):
+    id: str
+    text: str
+
+
 class TierCriteria(BaseModel):
     T1: str
     T2: str
     T3: str
+    # Optional closed list for the T2 second pass (EnrichmentClient._check_t2): a story the
+    # first pass marks T2 stays T2 only if the model names one of these items and quotes
+    # the article sentence that shows it. Runs only when T2_gate_enabled is true and the
+    # list is not empty; off by default.
+    T2_gate: list[T2GateItem] = Field(default_factory=list)
+    T2_gate_enabled: bool = False
 
 
 class LLMConfig(BaseModel):

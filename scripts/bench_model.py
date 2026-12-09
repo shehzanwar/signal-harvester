@@ -36,6 +36,8 @@ out_path = f"output/bench/bench_{label}.json"
 
 cfg = load_profile("configs/profiles/daily-briefing.yaml")
 cfg.llm.base_url = f"http://127.0.0.1:{port}/v1"
+if os.environ.get("BENCH_T2_GATE") == "1":  # benchmark the T2 second pass without editing the profile
+    cfg.tiers.T2_gate_enabled = True
 client = EnrichmentClient(cfg)
 
 # ---- capture llama-server timings from every completion call
@@ -133,6 +135,8 @@ def enrich_all(items, tag):
                 "sent": e["editorial_tone"]["label"],
                 "n_entities": len(e.get("entities", [])),
                 "n_tags": len(e["tags"]),
+                # T2 second pass outcome (None when the story was not a first-pass T2)
+                "gate": e.get("_t2_gate"),
             }
         except Exception as ex:
             err = f"{type(ex).__name__}: {str(ex)[:160]}"

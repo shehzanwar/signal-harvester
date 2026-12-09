@@ -102,6 +102,24 @@ def _is_on_topic(summary: str, title: str, text: str) -> bool:
     return bool(article_tokens & _content_tokens(summary))
 
 
+_T2_GATE_SYSTEM = (
+    "You check whether one news story deserves the NOTABLE tier. It does only if the article "
+    "reports that something happened that meets exactly one item of the list below.\n\n"
+    "Items:\n{items}\n\n"
+    "Opinion, analysis, previews, forecasts, statements, plans, proposals, warnings, explainers "
+    "and profiles do not qualify: answer none. If you are unsure, answer none.\n\n"
+    'Reply with JSON only: {{"criterion": "<item id, or none>", "evidence_quote": "<one sentence '
+    'copied word for word from the article that shows the event happened; empty if none>"}}'
+)
+
+
+def _normalize_for_match(text: str) -> str:
+    """Lowercase, straighten curly quotes and collapse whitespace, so a quote the model copied
+    from the article still matches despite typographic differences."""
+    text = text.replace("’", "'").replace("‘", "'").replace("“", '"').replace("”", '"')
+    return " ".join(text.lower().split())
+
+
 class EnrichmentClient:
     def __init__(self, cfg: ProfileConfig) -> None:
         self._cfg = cfg
@@ -199,7 +217,55 @@ class EnrichmentClient:
             if storage.get("taste_match")
             else None
         )
+        self._check_t2(article, cfg, storage)
         return storage
+
+    def _check_t2(self, article: dict[str, Any], cfg: ProfileConfig, storage: dict[str, Any]) -> None:
+        """Second pass for stories the first pass marked T2 (profiles with a tiers.T2_gate list).
+
+        The 8B model over-promotes T2 and its stated rationale often contradicts the tier, so
+        a first-pass T2 stays T2 only if a second, closed-choice call names one list item AND
+        quotes a sentence that really appears in the article. No item, or a quote that is not
+        in the text (a made-up justification), demotes the story to T3. A failed call or
+        unparseable reply keeps T2, so a backend hiccup never costs a real T2. The outcome
+        goes in storage["_t2_gate"] (not persisted; used by logging and the benchmark)."""
+        gate = cfg.tiers.T2_gate
+        if storage.get("tier") != "T2" or not gate or not cfg.tiers.T2_gate_enabled:
+            return
+        text = article.get("extracted_text") or article.get("summary") or ""
+        text = text[: cfg.llm.max_article_tokens * 4]
+        title = article.get("title", "")
+        ids = {item.id for item in gate}
+        items = "\n".join(f"- {item.id}: {item.text}" for item in gate)
+        system = _T2_GATE_SYSTEM.format(items=items)
+        info: dict[str, Any] = {"first_pass": "T2", "criterion": None, "quote": None, "result": "error"}
+        try:
+            reply = self._call_llamacpp(f"Title: {title}\n\n{text}", override_system=system)
+            match = re.search(r"\{.*\}", reply, re.DOTALL)
+            if not match:
+                raise ValueError("no JSON object in the second-pass reply")
+            data = json.loads(match.group(0))
+            criterion = str(data.get("criterion", "none")).strip()
+            quote = str(data.get("evidence_quote", "")).strip()
+            info["criterion"], info["quote"] = criterion, quote
+            if criterion not in ids:
+                info["result"] = "demoted_no_item"
+            elif len(quote) < 15 or _normalize_for_match(quote) not in _normalize_for_match(f"{title} {text}"):
+                info["result"] = "demoted_bad_quote"
+            else:
+                info["result"] = "kept"
+        except (RuntimeError, ValueError, TypeError, AttributeError) as exc:
+            log.warning("t2_gate_error id=%s error=%s - keeping T2", article.get("id", "?"), exc)
+            info["result"] = "error"
+        if info["result"].startswith("demoted"):
+            why = (
+                "no T2 criterion applies"
+                if info["result"] == "demoted_no_item"
+                else "the evidence quote is not in the article"
+            )
+            storage["tier"] = "T3"
+            storage["tier_rationale"] = f"T2 not confirmed ({why}). {storage.get('tier_rationale', '')}"[:500]
+        storage["_t2_gate"] = info
 
     def _enrich_llamacpp(
         self,
