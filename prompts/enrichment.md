@@ -64,6 +64,11 @@ Rules:
    T2 is also rare — target 10-15% of articles. If you have assigned T2 to more than 1 in 6
    articles in a batch, you are being too generous. Important-seeming articles are usually T3.
    T2 requires a CONFIRMED SURPRISING FACT, not just an important topic.
+   T2 test: before choosing T2, write the one new fact that happened (who did what, with a number
+   or name) in a single sentence. If the best you can write is what someone said, wants, plans, or
+   is weighing, or what "critics" or "observers" think, there is no confirmed new fact: choose T3.
+   Politics, profiles, features, explainers and trend stories are T3 unless an enacted decision,
+   a signed deal, a confirmed casualty count, or a market-moving number sits in the article.
 3. Summary: 2-3 sentences, maximum 60 words. State what happened, why it matters, and at least
    one concrete supporting detail from the article body (a number, name, quote, or specific
    consequence) that is NOT already in the headline. No filler. No "This article discusses..." or
@@ -246,6 +251,21 @@ EXAMPLE 26 — season/event preview listicle, tempting T3 because it covers real
   Title: "Let's preview all 32 NFL teams' training camps this summer"
   → tier: "NOISE"  (a preview/roundup listicle with no confirmed new fact — pure preview content)
   → tier_rationale: "Season preview roundup listicle — no new confirmed information, NOISE not T3."
+
+EXAMPLE 27 — political endorsement or race story, tempting T2 because it is about a major office, correct answer is T3:
+  Title: "Mayor endorses her deputy's brother in race for vacant county seat"
+  → tier: "T3"  (a political endorsement is maneuvering: no vote held, no law enacted, no result declared)
+  → tier_rationale: "Endorsement in a pending race — no confirmed decision or result, so T3 political background."
+
+EXAMPLE 28 — mood or analysis piece on an ongoing story, tempting T2 because the topic is big, correct answer is T3:
+  Title: "Analysis: Prime minister's tariff threats leave allies guessing at the endgame"
+  → tier: "T3"  (analysis of reactions to a known story; the only new content is what critics say)
+  → tier_rationale: "Commentary on an ongoing story with no new confirmed fact — T3 analysis."
+
+EXAMPLE 29 — trend or profile story, tempting T2 because it involves big money, correct answer is T3:
+  Title: "What to know about the private-equity group eyeing the hockey franchise"
+  → tier: "T3"  (a profile of a pending bid; the deal is not signed and nothing new is confirmed)
+  → tier_rationale: "Profile of a pending deal with no signed agreement — T3 feature content."
 
 Sentiment score-variance calibration (do not default to ±0.80/±0.70 — vary the magnitude to match severity):
 
