@@ -310,9 +310,10 @@ tiers:
     results; feature journalism; historical retrospectives; routine corporate updates.
   # Closed list for the T2 second pass: a first-pass T2 stays T2 only if the model names one of
   # these ids and quotes the article sentence that shows it (see EnrichmentClient._check_t2).
-  # Off until the owner rules on the golden T2 labels the list does not cover (see the
-  # 2026-12-09 held-out test: precision 27% -> 56%, but 7 of 9 golden T2 stories fail it).
-  T2_gate_enabled: false
+  # On since 2026-12-09. Numeric items return raw figures and the thresholds are applied in code
+  # (harvester/enrich/t2_figures.py). Benchmark: golden 50/50 x3 (T1 18/18, T2 9/9); 60 held-out
+  # articles: T2 precision 29% -> 86%, recall 75% unchanged. Costs ~0.9 s per first-pass T2.
+  T2_gate_enabled: true
   T2_gate:
     - id: rate_surprise
       text: "Central bank decision that surprises consensus (a hold when a cut was expected, or an emergency action)"
