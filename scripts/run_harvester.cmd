@@ -56,6 +56,8 @@ SET PIPELINE_ATTEMPT=0
 :RETRY_PIPELINE
 SET /A PIPELINE_ATTEMPT+=1
 python -m harvester --profile "%PROFILE%" run >> "%PIPETEMPLOG%" 2>&1
+REM Save the exit code before any SET/IF clears it (SET resets ERRORLEVEL to 0).
+SET PIPELINE_RC=%ERRORLEVEL%
 SET PIPELINE_OK=1
 IF NOT EXIST "%PIPETEMPLOG%" SET PIPELINE_OK=0
 IF "%PIPELINE_OK%"=="1" FOR %%S IN ("%PIPETEMPLOG%") DO IF %%~zS EQU 0 SET PIPELINE_OK=0
@@ -65,11 +67,19 @@ IF "%PIPELINE_OK%"=="0" (
         GOTO RETRY_PIPELINE
     )
     ECHO Pipeline did not run after 3 attempts -- %PIPETEMPLOG% was never created or stayed empty.
+    powershell.exe -NoProfile -ExecutionPolicy Bypass -File "%PROJECT_DIR%\scripts\stop_llamaserver.ps1" >NUL 2>&1
     EXIT /B 1
 )
+
+REM The pipeline is done with the GPU: unload llama-server (only if the health
+REM check above started it) so the model does not sit in VRAM all day.
+powershell.exe -NoProfile -ExecutionPolicy Bypass -File "%PROJECT_DIR%\scripts\stop_llamaserver.ps1" >NUL 2>&1
 
 IF NOT EXIST "logs" MKDIR "logs" >NUL 2>&1
 COPY /Y "%HEALTHTEMPLOG%" "%HEALTHLOGFILE%" >NUL 2>&1
 COPY /Y "%PIPETEMPLOG%" "%LOGFILE%" >NUL 2>&1
+
+REM Hand the pipeline's exit code to Task Scheduler so a failed run shows as failed.
+IF NOT "%PIPELINE_RC%"=="0" EXIT /B %PIPELINE_RC%
 
 DEACTIVATE

@@ -98,6 +98,9 @@ SET PIPELINE_ATTEMPT=0
 :RETRY_PIPELINE
 SET /A PIPELINE_ATTEMPT+=1
 python -m harvester --profile "%PROFILE%" run >> "%PIPETEMPLOG%" 2>&1
+REM Save the exit code NOW: every SET and IF below would otherwise clear it (SET
+REM resets ERRORLEVEL to 0), which made the old `IF ERRORLEVEL 1` check dead code.
+SET PIPELINE_RC=%ERRORLEVEL%
 SET PIPELINE_OK=1
 IF NOT EXIST "%PIPETEMPLOG%" SET PIPELINE_OK=0
 IF "%PIPELINE_OK%"=="1" FOR %%S IN ("%PIPETEMPLOG%") DO IF %%~zS EQU 0 SET PIPELINE_OK=0
@@ -108,10 +111,16 @@ IF "%PIPELINE_OK%"=="0" (
         GOTO RETRY_PIPELINE
     )
     ECHO Pipeline did not run after 3 attempts -- %PIPETEMPLOG% was never created or stayed empty. Aborting publish.
+    powershell.exe -NoProfile -ExecutionPolicy Bypass -File "%PROJECT_DIR%\scripts\stop_llamaserver.ps1" >NUL 2>&1
     EXIT /B 1
 )
-IF ERRORLEVEL 1 (
-    ECHO Pipeline failed. See %PIPETEMPLOG%. Aborting publish.
+REM The pipeline is done with the GPU: unload llama-server (only if the health
+REM check above started it) so the model does not sit in VRAM all day.
+powershell.exe -NoProfile -ExecutionPolicy Bypass -File "%PROJECT_DIR%\scripts\stop_llamaserver.ps1" >NUL 2>&1
+IF NOT "%PIPELINE_RC%"=="0" (
+    ECHO Pipeline failed with exit code %PIPELINE_RC%. Aborting publish. Log: %PIPETEMPLOG%
+    IF NOT EXIST "logs" MKDIR "logs" >NUL 2>&1
+    COPY /Y "%PIPETEMPLOG%" "%LOGFILE%" >NUL 2>&1
     EXIT /B 1
 )
 

@@ -1,149 +1,111 @@
 # llama.cpp inference backend
 
-The default enrichment backend talks to **Ollama** via `/api/generate` with a
-pile of workarounds (raw ChatML templating, response streaming to salvage
-partial output, 35-second crash sleeps, a multi-turn JSON repair path). All of
-it exists to survive one bug: on Ollama 0.32 / Windows, the bundled llama-server
-crashes mid-request (`wsarecv: connection forcibly closed`). During the v1→v4
-backfill this crash loop turned a ~40-minute job into several hours.
+Enrichment runs against a **standalone `llama-server`** (from llama.cpp) over its OpenAI-compatible
+`/v1/chat/completions` endpoint. It is the only backend: one request per article, plus one
+feedback-based retry if the JSON fails validation. The harvester only cares that the endpoint
+answers, so any OpenAI-compatible server on `llm.base_url` works.
 
-The `llamacpp` backend bypasses Ollama entirely and talks to a **standalone
-llama-server** (from llama.cpp) over its OpenAI-compatible
-`/v1/chat/completions` endpoint. No ChatML, no stream-salvage, no crash sleeps —
-just one call and one retry. On Blackwell (RTX 50-series) with `--flash-attn on`
-it runs at **~65 t/s** — roughly 50% faster than Ollama and 4× faster end-to-end
-(no inter-article sleep).
+History: the pipeline originally used Ollama. On Ollama 0.32 / Windows its bundled llama-server crashed
+mid-request (`wsarecv: connection forcibly closed`), which needed a pile of workarounds and turned a
+~40-minute backfill into hours. Standalone llama-server removed the crashes and was about 50% faster
+on the same GPU, so the Ollama backend was removed in v2.
 
-You need an OpenAI-compatible server on `:11435`. Two ways to get one; the
-harvester only cares that `/v1/chat/completions` answers, so either works.
+## 1. Install (Windows, NVIDIA)
 
-### Option A — standalone llama.cpp binary (recommended on Windows)
+Download a recent Windows CUDA build from <https://github.com/ggml-org/llama.cpp/releases>. Pick the
+`cuda` variant your driver supports; a Blackwell card (RTX 50-series, sm_120) needs a 2026 build.
+There are **two zips to download from the same release**, and both go into the same folder
+(for example `C:\Users\<you>\llama.cpp`):
 
-Download a recent Windows CUDA build from
-<https://github.com/ggml-org/llama.cpp/releases> (pick the `cuda` variant whose
-CUDA version your driver supports — driver 610.74 supports CUDA 13.x; a Blackwell
-card like the RTX 5070 needs a build with sm_120 kernels, i.e. a 2026 release).
-There are **two zips to download from the same release**:
+1. `llama-bNNNNN-bin-win-cuda-<ver>-x64.zip`: binaries and ggml DLLs
+2. `cudart-llama-bin-win-cuda-<ver>-x64.zip`: the CUDA runtime and cuBLAS DLLs (about 400 MB)
 
-1. `llama-b10075-bin-win-cuda-13.3-x64.zip` — binaries and ggml DLLs
-2. `cudart-llama-bin-win-cuda-13.3-x64.zip` — cuBLAS / cuBLASLt (~373 MB)
+**Without the second zip the CUDA backend silently fails to load and everything runs on the CPU**
+(about 5 t/s instead of about 90). If `llama-bench` reports `backend: CPU`, that is the cause.
 
-Extract both into the same directory (e.g. `C:\Users\<you>\llama.cpp`).
+Older builds (b10075) also needed two DLLs that were in neither zip: `nvcudart_hybrid64.dll` (copy it from
+`C:\Windows\System32\DriverStore\FileRepository\nv_dispi.inf_amd64_*\`) and `libomp140.x86_64.dll` (the LLVM
+OpenMP runtime). Builds from b13032 on ran without them. If a build fails to load with a missing-DLL error,
+those are the first two things to check.
 
-**Two additional DLLs are NOT in either zip** and must be sourced separately:
+Keep each build in its own folder so a bad upgrade is a one-line rollback.
 
-```
-# 1. nvcudart_hybrid64.dll — CUDA hybrid runtime, ships with the NVIDIA driver
-#    but NOT registered in System32 on all configurations.
-#    Copy it from the driver store:
-Copy-Item "C:\Windows\System32\DriverStore\FileRepository\nv_dispi.inf_amd64_*\nvcudart_hybrid64.dll" `
-          "C:\Users\<you>\llama.cpp\"
-
-# 2. libomp140.x86_64.dll — LLVM OpenMP runtime (required by ggml-base.dll).
-#    If you have Miniconda/Anaconda, copy it from the llvm-openmp conda package:
-Copy-Item "C:\Users\<you>\miniconda3\pkgs\llvm-openmp-*\Library\bin\libomp.dll" `
-          "C:\Users\<you>\llama.cpp\libomp140.x86_64.dll"
-#    Otherwise install LLVM for Windows from https://github.com/llvm/llvm-project/releases
-#    and copy libomp140.x86_64.dll from its lib/ directory.
-```
-
-Once all four DLL sources are in the same folder, run:
+## 2. Run it
 
 ```
-llama-server -m C:/Users/couga/.ollama/models/Qwen3-8B-Q5_K_M.gguf ^
-  -c 8192 -np 2 -ngl 999 --host 127.0.0.1 --port 11435 --flash-attn on
+llama-server -m <path>\Qwen3-8B-Q5_K_M.gguf -c 16384 -np 1 -ngl 999 ^
+  --host 127.0.0.1 --port 11435 --flash-attn on
 ```
 
-- `-c 8192` — context window (matches the profile's `num_ctx`).
-- `-np 2` — two parallel decoding slots (see "Throughput", below).
-- `-ngl 999` — offload all layers to the GPU.
-- `--flash-attn on` — **required on Blackwell (sm_120)**; without it throughput collapses to ~0.4 t/s.
+- `-c 16384`: context window, matching the profile's `num_ctx`.
+- `-np 1`: one decoding slot. Must match `llm.concurrency` in the profile; with `-np 2` the context is split per slot (8192 each).
+- `-ngl 999`: offload all layers to the GPU.
+- `--flash-attn on`: **required on Blackwell**; without it throughput collapses to well under 1 t/s.
+- `--host 127.0.0.1`: keep it local. If you ever bind `0.0.0.0`, add `--api-key`.
+- Optional `-ctk q8_0 -ctv q8_0`: quantizes the KV cache, which saves about 1 GB of VRAM for about a 6% speed cost. On the golden set it did not change tier accuracy.
 
-### Option B — llama-cpp-python's server
+`scripts/ensure_llamaserver.ps1` (health check and start, run first by `publish.cmd`, so the server is
+started on demand) and `scripts/start_llamaserver.ps1` (manual start) hold the launch command; edit the
+folder path there, and in `scripts/start_llamaserver.cmd`, when you change builds.
+`scripts/stop_llamaserver.ps1` runs right after the pipeline step and stops the server that `ensure_llamaserver.ps1`
+started (tracked by process id in `logs/llama-server.pid`), so the model is not resident all day. A server started by
+hand has no pid file and is left running. Starting it again costs about 10 seconds.
 
-`pip install llama-cpp-python` ships an OpenAI-compatible server, but the CUDA
-wheels do NOT bundle the CUDA runtime — `import llama_cpp` then fails with
-`Could not find module 'llama.dll' (or one of its dependencies)` unless
-`cudart64_13.dll` / `cublas64_13.dll` are on PATH. The `nvidia-*-cu13` pip
-packages are placeholder stubs (0.0.1), so the only fix is installing the **CUDA
-Toolkit 13.x** (which puts the runtime on PATH). Once that's done:
+### Alternative: llama-cpp-python's server
 
-```
-python -m llama_cpp.server --model C:/Users/couga/.ollama/models/Qwen3-8B-Q5_K_M.gguf ^
-  --n_ctx 8192 --n_gpu_layers -1 --host 127.0.0.1 --port 11435
-```
-
-Because installing the toolkit is a ~3 GB detour, Option A is the faster route to
-a working GPU server. The server can run from any Python env (e.g. base conda) —
-it just needs to be reachable at the `base_url` below; the harvester stays in
-`.venv` and talks to it over HTTP.
+`pip install llama-cpp-python` ships an OpenAI-compatible server too, but its CUDA wheels do not bundle
+the CUDA runtime, so `import llama_cpp` fails unless the CUDA Toolkit 13.x is installed. That is a
+multi-GB detour, so the standalone binary above is the faster route.
 
 ## 3. Point the profile at it
-
-In `configs/profiles/daily-briefing.yaml`:
 
 ```yaml
 llm:
   backend: llamacpp
   base_url: http://localhost:11435/v1
-  model: harvester-enrich   # any name; llama-server ignores it
+  model: harvester-enrich   # any label; llama-server serves whatever GGUF it launched with
+  num_ctx: 16384
+  concurrency: 1
 ```
 
-Then run the pipeline as usual: `python -m harvester run`. The `llamacpp` backend
-also skips the 5-second inter-article sleep (which only existed to wait out
-Ollama crashes), so runs are dramatically faster.
+`LLM_BASE_URL` overrides `base_url` (the Docker container uses
+`http://host.docker.internal:11435/v1`).
 
-## 4. Performance — Blackwell (RTX 50-series)
+## 4. Performance (RTX 5070, 12 GB, Qwen3-8B Q5_K_M)
 
-Tested on RTX 5070 / driver 610.74 / b10075 build with Qwen3-8B Q5_K_M, **GPU
-fully uncontested** (no other GPU workloads running):
+Measured on an otherwise idle GPU with full pipeline prompts: about 6,400 prompt tokens and about 250
+generated. About 5,800 of the prompt tokens are the shared system prompt, which llama-server caches
+between articles, so only a few hundred are processed fresh each time.
 
-| Backend | Speed | Notes |
-|---|---|---|
-| `llamacpp` (llama-server, `--flash-attn on`) | **~65 t/s** | 10-article sample, 2.2s avg/call |
-| `ollama` (bundled llama.cpp) | ~43 t/s | baseline |
+| Build | Prompt processing | Generation | Per article |
+|---|---|---|---|
+| b10075 | 4,589 t/s | 93 t/s raw, 83 t/s in the pipeline | 3.3 s |
+| b13032 (v1.1.1-dev) | 4,797 t/s | 95 t/s raw, 83 t/s in the pipeline | 3.3 s |
 
-The standalone `llama-server` is **~50% faster than Ollama** on Blackwell when
-the GPU is uncontested. Combined with the removed inter-article sleep, end-to-end
-pipeline runs are roughly **4× faster** (286 articles: ~10 min vs ~43 min).
+A 357-article day is about 21 minutes of enrichment. Low throughput usually means something else is
+using the GPU (check `nvidia-smi`) or the CUDA DLLs were not found (see section 1).
 
-**`--flash-attn on` is required** — without it throughput collapses to ~0.4 t/s
-on Blackwell (sm_120). The flag is already in the launch command in Option A above.
+## 5. Validate before trusting a new build or model
 
-**Note on GPU contention:** an earlier test session showed ~2.75 t/s and was
-misattributed to a Blackwell kernel regression. The actual cause was competing
-GPU/CPU workloads during that session. If you see unexpectedly low throughput,
-check `nvidia-smi` for other processes consuming GPU resources before diagnosing
-the binary.
-
-## 5. Validate before trusting it — A/B on the golden set
-
-Don't adopt on vibes. Benchmark tier/sentiment accuracy against the golden set
-under each backend (and each candidate model), and only switch on a measured win:
+Do not adopt on impression. Benchmark against the 50-article golden set and check **per-tier recall**,
+not just overall accuracy: the set is about 72% T3, so a model that demotes T1/T2 stories can still
+score higher overall.
 
 ```
-# current Ollama backend
-python -m harvester eval --golden-set tests/golden
-
-# flip llm.backend to llamacpp in the profile, relaunch llama-server, then:
-python -m harvester eval --golden-set tests/golden
+python scripts/bench_model.py <label> <llama-server port> <golden runs> <real-batch size>
+# example: a throwaway server on port 11436, golden x3 plus 60 real articles
+python scripts/bench_model.py candidate 11436 3 60
 ```
 
-To A/B a **newer model**, launch llama-server with a different GGUF and re-run
-the eval. Adopt only if the golden-set score holds or improves — a faster
-backend that regresses tier accuracy is not a win.
+The harness never posts to Discord or ntfy and opens the live database read-only. Results land in
+`output/bench/bench_<label>.json` (tier accuracy, failures after retry, first-attempt invalid JSON,
+tokens per second, peak VRAM). Accept a candidate only if accuracy, T1/T2 recall, failure rate and
+speed all hold or improve.
 
-## 6. Throughput (follow-up)
+For a new **llama.cpp build** also check raw throughput with `llama-bench -m <gguf> -ngl 999 -fa 1`
+against the old folder, then run a few days in production before deleting the old build.
 
-`-np 2` only helps if the pipeline sends concurrent requests. Stage 3 enrichment
-is currently a sequential loop (safe for both backends). Once `llamacpp` is
-validated, converting that loop to `ThreadPoolExecutor(max_workers=2)` — guarded
-on `cfg.llm.backend == "llamacpp"` — roughly doubles throughput on top of the
-removed sleeps. Left as a deliberate follow-up so the swap lands without also
-changing the pipeline's concurrency model.
+## 6. Rollback
 
-## 7. Rollback
-
-The Ollama path is unchanged and remains the default. To roll back, set
-`backend: ollama` (or remove the field) and point `base_url` back at
-`http://localhost:11434/v1`.
+Point the folder path in the launch scripts back at the previous llama.cpp folder and restart
+llama-server. Model rollbacks are the same: point `-m` at the previous GGUF.

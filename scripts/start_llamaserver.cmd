@@ -9,7 +9,9 @@ REM
 REM Logs to logs\llama-server.log. Rotates by overwriting each login
 REM (the previous session's log is lost — size stays bounded).
 
-SET LLAMA_DIR=C:\Users\couga\llama.cpp
+REM llama.cpp b13032 (v1.1.1-dev). Rollback: point LLAMA_DIR back to C:\Users\couga\llama.cpp (b10075).
+REM Q8 KV cache (-ctk/-ctv q8_0) keeps VRAM headroom on the 12 GB card; golden-set quality unchanged.
+SET LLAMA_DIR=C:\Users\couga\llama.cpp-b13032
 SET MODEL=C:\Users\couga\.ollama\models\Qwen3-8B-Q5_K_M.gguf
 SET PROJECT_DIR=%~dp0..
 
@@ -25,4 +27,4 @@ REM Concurrent pipeline (concurrency=2, ThreadPoolExecutor) -> -np 2 (8192 per s
   -m "%MODEL%" ^
   -c 16384 -np 1 -ngl 999 ^
   --host 127.0.0.1 --port 11435 ^
-  --flash-attn on >> "%PROJECT_DIR%\logs\llama-server.log" 2>&1
+  --flash-attn on -ctk q8_0 -ctv q8_0 >>"%PROJECT_DIR%\logs\llama-server.log" 2>&1

@@ -6,8 +6,8 @@
 |---|---|---|
 | Python | 3.12+ | Use `python --version` to check |
 | Node.js | 18+ | For the dashboard frontend |
-| Ollama | Latest | From [ollama.com](https://ollama.com) |
-| GPU | Optional | RTX 5070 / 12GB VRAM runs 12B models; CPU-only works but is slow |
+| llama.cpp (`llama-server`) | Recent release | From [github.com/ggml-org/llama.cpp/releases](https://github.com/ggml-org/llama.cpp/releases) |
+| GPU | Strongly recommended | A 12 GB card (RTX 5070) runs the 8B model at about 80 t/s; CPU-only works but is far too slow for a daily run |
 
 ---
 
@@ -26,28 +26,28 @@ pip install -e ".[dev]"
 
 ---
 
-## Step 2 — Install Ollama and pull a model
+## Step 2 — Start a local llama-server
 
-1. Download and run the Ollama installer from **[ollama.com](https://ollama.com)**.
-2. Pull the recommended model:
-
-```bash
-ollama pull qwen3:8b
-```
-
-3. Verify GPU utilization (should show 100% GPU):
+The pipeline talks to a standalone `llama-server` over its OpenAI-compatible API. See
+[llamacpp-backend.md](llamacpp-backend.md) for the Windows CUDA install (which zips to download,
+which DLLs to co-locate). Then download a GGUF (the production model is Qwen3-8B, Q5_K_M, about
+5.4 GB) and start the server:
 
 ```bash
-ollama ps
-# qwen3:8b   ... 100% GPU
+llama-server -m /path/to/Qwen3-8B-Q5_K_M.gguf -c 16384 -np 1 -ngl 999 \
+  --host 127.0.0.1 --port 11435 --flash-attn on
 ```
 
-4. _(Optional)_ Pull and register the higher-quality 12B model:
+Verify it is up and on the GPU:
 
 ```bash
-make model-primary
-# Then update your profile YAML: model: harvester-enrich
+curl http://127.0.0.1:11435/v1/models      # should return JSON
+nvidia-smi                                  # llama-server should hold several GB of VRAM
 ```
+
+`-np` must match `llm.concurrency` in the profile (1 by default). For scheduled runs you don't need to
+keep the server running: `scripts/ensure_llamaserver.ps1` starts it (or restarts it after a crash) as
+the first step of `publish.cmd` and `run_harvester.cmd`. Edit the paths at the top of that script first.
 
 ---
 
@@ -57,7 +57,7 @@ make model-primary
 python -m harvester validate-config
 # Config valid:
 #   profile       : daily-briefing
-#   feeds         : 33
+#   feeds         : 39
 #   watch_topics  : ['breaking news', ...]
 #   model         : harvester-enrich
 #   output.root   : output/daily-briefing
@@ -69,7 +69,7 @@ python -m harvester validate-config
 
 ```bash
 python -m harvester run
-# [daily-briefing] Run a3f8c2d1 — fetched=560 new=560 enriched=534 failed=4
+# [daily-briefing] Run a3f8c2d1 — fetched=360 new=357 enriched=357 failed=0
 ```
 
 Output is written to `output/daily-briefing/`:

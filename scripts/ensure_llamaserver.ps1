@@ -1,17 +1,17 @@
 # Watchdog for the llamacpp enrichment backend. Checks whether llama-server
 # is actually responding on :11435; if not, kills any stuck process and
-# restarts it. Meant to run on a recurring Windows Scheduled Task (see
-# scripts/setup-llamaserver-watchdog.ps1), NOT dependent on any particular
-# login session staying active, a terminal staying open, or any other
-# software (Claude Code included) running.
+# restarts it. publish.cmd and run_harvester.cmd call it as their first step,
+# so llama-server is started on demand, right before the run that needs it.
+# There is no login autostart (the HKCU Run entry was removed 2026-12-06:
+# Windows was never executing it).
 #
-# Root cause this exists for: start_llamaserver.ps1 only fires once, at
-# interactive logon (HKCU Run key). If llama-server later crashes, nothing
-# ever restarts it — it stays dead until the next login. That silently broke
-# every enrichment for over a day (2026-07-24 23:38 through 2026-07-25
-# 16:15+) across two separate scheduled pipeline runs before anyone noticed.
+# Root cause this exists for: if llama-server crashes, nothing else restarts
+# it. That silently broke every enrichment for over a day (2026-07-24 23:38
+# through 2026-07-25 16:15+) across two scheduled runs before anyone noticed.
 
-$llamaDir = "C:\Users\couga\llama.cpp"
+# llama.cpp b13032 (v1.1.1-dev). Rollback: point $llamaDir back to C:\Users\couga\llama.cpp (b10075).
+# Q8 KV cache (-ctk/-ctv q8_0) keeps VRAM headroom on the 12 GB card; golden-set quality unchanged.
+$llamaDir = "C:\Users\couga\llama.cpp-b13032"
 $model    = "C:\Users\couga\.ollama\models\Qwen3-8B-Q5_K_M.gguf"
 $errLog   = "S:\Projects\Agentic Info Harvest\logs\llama-server.log"
 $watchLog = "S:\Projects\Agentic Info Harvest\logs\llama-server-watchdog.log"
@@ -53,25 +53,52 @@ if ($healthy) {
     exit 0
 }
 
-Write-WatchLog "llama-server not responding on :11435 -- restarting"
+Write-WatchLog "llama-server not responding on :11435 -- starting"
 
 # Clear out any hung/zombie process before relaunching, in case it's alive
-# but wedged (not just absent).
+# but wedged (not just absent). An absent server is the normal on-demand case;
+# a wedged one is a fault worth an alert even after a successful restart.
+$wasHung = [bool](Get-Process -Name "llama-server" -ErrorAction SilentlyContinue)
 Get-Process -Name "llama-server" -ErrorAction SilentlyContinue | Stop-Process -Force -ErrorAction SilentlyContinue
 Start-Sleep -Seconds 2
 
-Start-Process -FilePath "$llamaDir\llama-server.exe" `
-    -ArgumentList "-m `"$model`" -c 16384 -np 1 -ngl 999 --host 127.0.0.1 --port 11435 --flash-attn on" `
+$server = Start-Process -FilePath "$llamaDir\llama-server.exe" `
+    -ArgumentList "-m `"$model`" -c 16384 -np 1 -ngl 999 --host 127.0.0.1 --port 11435 --flash-attn on -ctk q8_0 -ctv q8_0" `
     -WorkingDirectory $llamaDir `
     -RedirectStandardError $errLog `
-    -NoNewWindow
+    -NoNewWindow -PassThru
 
-Start-Sleep -Seconds 10
-try {
-    $resp = Invoke-WebRequest -Uri "http://127.0.0.1:11435/v1/models" -TimeoutSec 5 -UseBasicParsing -ErrorAction Stop
-    Write-WatchLog "restart result: HTTP $($resp.StatusCode)"
-    Send-Ntfy "llama-server restarted" "Watchdog found it down and restarted it successfully. Repeated restarts may indicate a deeper issue (driver, VRAM, thermal)."
-} catch {
-    Write-WatchLog "restart result: still unreachable after relaunch attempt -- $_"
+# Record the pid so stop_llamaserver.ps1 can end exactly this server after the run.
+$server.Id | Out-File -FilePath "S:\Projects\Agentic Info Harvest\logs\llama-server.pid" -Encoding ascii
+
+# Poll until the model has loaded. The server answers 503 "Loading model" until
+# then, and a fixed 10s wait reported a false failure (2026-12-03). Stop early if
+# the process has exited, since it will never become ready.
+$waitSeconds = 120
+$timer = [System.Diagnostics.Stopwatch]::StartNew()
+$ready = $false
+$lastError = "no response"
+while (-not $ready -and $timer.Elapsed.TotalSeconds -lt $waitSeconds) {
+    Start-Sleep -Seconds 3
+    try {
+        $resp = Invoke-WebRequest -Uri "http://127.0.0.1:11435/v1/models" -TimeoutSec 5 -UseBasicParsing -ErrorAction Stop
+        if ($resp.StatusCode -eq 200) { $ready = $true }
+    } catch {
+        $lastError = "$_"
+        if ($server.HasExited) {
+            $lastError = "llama-server exited during startup; see $errLog"
+            break
+        }
+    }
+}
+$elapsed = [int]$timer.Elapsed.TotalSeconds
+
+if ($ready) {
+    Write-WatchLog "restart result: HTTP 200 after ${elapsed}s"
+    if ($wasHung) {
+        Send-Ntfy "llama-server restarted" "It was running but not responding, and has been restarted. Repeats may indicate a deeper issue (driver, VRAM, thermal)."
+    }
+} else {
+    Write-WatchLog "restart result: still unreachable after ${elapsed}s -- $lastError"
     Send-Ntfy "llama-server restart FAILED" "Watchdog tried to restart llama-server but it's still unreachable. Needs manual attention."
 }

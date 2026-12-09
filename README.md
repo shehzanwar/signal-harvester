@@ -1,16 +1,17 @@
 # signal-harvester
 
-**A self-hosted, configurable intelligence pipeline that turns any set of RSS feeds into a tiered, sentiment-scored daily briefing — no data ever leaves the machine.**
-
-![Dashboard screenshot — dark theme, T1 alerts at top, sentiment badges, tiered feed](docs/screenshot-placeholder.png)
+**A self-hosted, configurable intelligence pipeline that turns any set of RSS feeds into a tiered, sentiment-scored daily briefing. The LLM runs on your own GPU, and your reading habits never leave your browser.**
 
 ---
 
 ## Why this exists
 
-Most news aggregators optimize for volume. This pipeline optimizes for **signal**: every article is classified by urgency tier (T1/T2/T3/Noise) and sentiment relative to a configured target, using a locally-run LLM. The result is a daily briefing that tells you what to act on, what to note, and what to skip — before you've opened a single link.
+Most news aggregators optimize for volume. This pipeline optimizes for **signal**: every article is classified by urgency tier (T1/T2/T3/Noise) and by editorial tone using a locally-run LLM. The result is a daily briefing that tells you what to act on, what to note, and what to skip, before you've opened a single link.
 
-100% local inference. No API keys. No PII egress. Everything runs on your hardware.
+**Private by design:**
+- Article text is summarized and tiered by a model running on your own hardware. No LLM API, no API keys, no per-token bill.
+- Personalization ("For You" ranking, saves, mutes, reading stats) lives only in the browser's `localStorage`. There is no analytics and no account.
+- The only outbound traffic is fetching public feeds and public social counters (HN, Lemmy, Mastodon), plus the optional Discord/ntfy notifications you configure.
 
 ---
 
@@ -20,45 +21,48 @@ The pipeline is domain-agnostic. All domain knowledge lives in a single YAML pro
 
 | Profile | Feeds | Use case |
 |---|---|---|
-| `daily-briefing` (live) | 38 feeds across technology, finance, politics, sports, world (incl. 5 Reddit subreddits) | General daily intelligence briefing — the profile actually running in production |
-| `personal-finance` | 12 feeds across banking, investing, policy, general | Tax policy, Fed rate decisions, retirement rules, credit card changes — filtered for personal financial impact, not market news |
-| `soccer-intel` | BBC Sport, The Guardian, The Athletic, StatsBomb, + 4 more | Transfer market, injury reports, tactical analysis |
-| `ai-research` | arXiv (cs.AI/LG/CL), Anthropic, OpenAI, DeepMind, + 6 more | Foundation model releases, benchmark results, policy |
+| `daily-briefing` (live) | 39 across technology, finance, politics, sports, world (incl. 5 Reddit subreddits) | General daily intelligence briefing: the profile running in production |
+| `personal-finance` | 12 across banking, investing, policy, general | Tax policy, Fed rate decisions, retirement rules, credit card changes, filtered for personal financial impact rather than market news |
+| `soccer-intel` | 9 | Transfer market, injury reports, tactical analysis |
+| `ai-research` | 12 (arXiv cs.AI/LG/CL, lab blogs, and more) | Foundation model releases, benchmark results, policy |
 
-Adding a new domain: copy a YAML file, edit feeds + tier criteria. Zero code changes. ([Guide →](docs/adding-a-domain.md))
+Adding a new domain: copy a YAML file, edit feeds and tier criteria. Zero code changes. ([Guide →](docs/adding-a-domain.md))
 
 ---
 
 ## Architecture
 
 ```
-RSS feeds → Fetcher → Dedup (SQLite) → Extractor (trafilatura)
-         → Social enrichment (HN, Bluesky, Mastodon, Lemmy, Twitter/X, YouTube — best-effort)
-         → Enricher (local llama.cpp LLM: editorial tone + predicted reaction) → Pydantic validation
-         → Comment-informed public sentiment + perception gap
-         → JSON archive + Markdown digest + SQLite
-         → FastAPI + React dashboard (or static export for GitHub Pages)
+RSS feeds ──► fetch ──► extract ──► enrich ──► cluster ──► social ──► export ──► prune ──► briefing
+              │          │           │           │            │          │                      │
+              │          │           │           │            │          │                      └─ LLM-written Discord morning briefing
+              │          │           │           │            │          └─ JSON archive + Markdown digest + SQLite
+              │          │           │           │            └─ HN / Lemmy / Mastodon score + comment counts
+              │          │           │           └─ embedding-based near-duplicate clustering
+              │          │           └─ local llama.cpp LLM: tier, summary, tags, entities, editorial tone, predicted reaction
+              │          └─ trafilatura article text
+              └─ conditional GET (ETag / Last-Modified), per-article dedup in SQLite
+
+                                  ▼
+          FastAPI + React dashboard  (or a static export published to GitHub Pages)
 ```
+
+Each stage lives in its own module under `harvester/stages/` and shares one `RunContext`; `harvester/pipeline.py` only wires them together. The SQLite store is split by area under `harvester/store/` (articles, queries, stats, signals, feeds, runs, retention).
 
 **Stack rationale:**
 
 | Layer | Choice | Why |
 |---|---|---|
-| Ingestion | `feedparser` + `httpx` | De-facto RSS standard; httpx for timeouts/retries |
+| Ingestion | `feedparser` + `httpx` | De-facto RSS standard; httpx for timeouts, retries and conditional GET |
 | Extraction | `trafilatura` | Best open-source article text extraction |
-| LLM | **llama.cpp** (`llama-server`, local) | OpenAI-compatible `/v1/chat/completions`; ~65 t/s on a Blackwell GPU with `--flash-attn on` — see [docs/llamacpp-backend.md](docs/llamacpp-backend.md) |
-| Social signals | `praw`, `twscrape`, YouTube Data API v3, HN/Bluesky/Mastodon/Lemmy public APIs | Comment-informed "actual public reaction" layer, all best-effort and gated behind config/credentials |
-| Validation | Pydantic v2 | Config schema + LLM output schema, one tool for both |
-| State | SQLite WAL | Zero-ops, single file, perfectly inspectable, idempotent by design |
-| Scheduling | Windows Task Scheduler / cron | External scheduler > in-process daemon: survives reboots |
-| API | FastAPI | Dashboard endpoints + static JSON export for GitHub Pages, auto OpenAPI docs |
-| Frontend | React 18 + Vite + TypeScript + Tailwind | Modern, fast, recruiter-recognizable |
-| Deployment | Docker Compose (always-on API) + GitHub Pages (static snapshot) | Two separate Vite build targets — see [Deployment](#deployment) |
-
-> Earlier versions ran on Ollama. The `ollama` backend still works (see
-> [docs/llamacpp-backend.md](docs/llamacpp-backend.md) for the rollback path),
-> but `llamacpp` is now the default — it bypasses a Windows-specific Ollama
-> crash loop and is ~50% faster on the same hardware.
+| LLM | **llama.cpp** (`llama-server`, local) | OpenAI-compatible `/v1/chat/completions`; ~80 t/s on a Blackwell GPU with `--flash-attn on`. See [docs/llamacpp-backend.md](docs/llamacpp-backend.md) |
+| Social signals | HN (Algolia), Lemmy, Mastodon public APIs | Keyless; score and comment counts shown next to each article |
+| Validation | Pydantic v2 | Config schema and LLM output schema, one tool for both |
+| State | SQLite WAL + FTS5 | Zero-ops, single file, inspectable, idempotent by design; full-text search |
+| Scheduling | Windows Task Scheduler / cron | External scheduler beats an in-process daemon: survives reboots and runs missed jobs on wake |
+| API | FastAPI | Dashboard endpoints, static JSON export, auto OpenAPI docs |
+| Frontend | React 18 + Vite + TypeScript + Tailwind | Modern and fast; static build target for GitHub Pages |
+| Deployment | Docker Compose (always-on API) + GitHub Pages (static snapshot) | Two separate Vite build targets, see [Deployment](#deployment) |
 
 ---
 
@@ -66,7 +70,7 @@ RSS feeds → Fetcher → Dedup (SQLite) → Extractor (trafilatura)
 
 ```bash
 # 1. Set up a local llama.cpp server (see docs/llamacpp-backend.md for the
-#    full Windows CUDA setup — DLLs, model download, launch flags)
+#    full Windows CUDA setup: DLLs, model download, launch flags)
 llama-server -m /path/to/Qwen3-8B-Q5_K_M.gguf -c 16384 -np 1 -ngl 999 \
   --host 127.0.0.1 --port 11435 --flash-attn on
 
@@ -88,15 +92,25 @@ python -m harvester serve
 # → http://localhost:8001
 ```
 
-**Docker (always-on):** `docker compose up -d api` — the frontend is live-mounted
-so `npm run build` updates the site without a container rebuild. `llama-server`
-runs natively on the host GPU; the container reaches it via
-`host.docker.internal`. See [Deployment](#deployment) below and
-[docs/setup.md](docs/setup.md) for details.
-
-**Time from clone to running:** under 10 minutes (assuming a llama.cpp server is already up).
+**Docker (always-on):** `docker compose up -d api`. The frontend is live-mounted, so `npm run build` updates the site without a container rebuild. `llama-server` runs natively on the host GPU; the container reaches it via `host.docker.internal`. See [Deployment](#deployment) below and [docs/setup.md](docs/setup.md).
 
 Full setup guide: [docs/setup.md](docs/setup.md)
+
+### Command line
+
+| Command | What it does |
+|---|---|
+| `run` | Fetch, extract, enrich, cluster, write today's digest |
+| `serve` | Start the dashboard (API + frontend) |
+| `backfill` | Re-enrich articles by date range or status class |
+| `weekly-digest` | Week-in-review Markdown digest |
+| `prune` | Delete old articles per the retention policy |
+| `prompt-stats` | Prompt version coverage and stale-article count |
+| `validate-config` | Validate the profile YAML and exit |
+| `eval` | Score a model/prompt combo against the golden set |
+| `export` | Export the static snapshot site |
+| `obsidian` | Export articles to an Obsidian vault |
+| `briefing-exists` | Exit 0 if a productive run already finished today (used by `publish.cmd` to skip duplicate work) |
 
 ---
 
@@ -122,10 +136,11 @@ tiers:
 
 llm:
   backend: llamacpp
-  model: harvester-enrich
+  model: harvester-enrich            # arbitrary label; llama-server serves whatever GGUF it launched with
   base_url: http://localhost:11435/v1
   num_ctx: 16384
-  max_article_tokens: 3500
+  max_article_tokens: 1500
+  concurrency: 1                     # must match llama-server's -np
 
 output:
   root: "output/personal-finance"   # UNC paths work: \\NAS\intel\personal-finance
@@ -138,174 +153,77 @@ output:
 
 ## LLM setup
 
-### Backend: `llamacpp` (default)
-
-The pipeline talks to a standalone `llama-server` process over its
-OpenAI-compatible `/v1/chat/completions` endpoint — no Ollama dependency, no
-ChatML workarounds. Full Windows CUDA setup (DLL sourcing, launch flags,
-throughput tuning) is in [docs/llamacpp-backend.md](docs/llamacpp-backend.md).
-The `ollama` backend is still supported as a fallback (`backend: ollama` in
-the profile YAML) if you'd rather not run a standalone server.
+The pipeline talks to a standalone `llama-server` process over its OpenAI-compatible `/v1/chat/completions` endpoint. `llamacpp` is the only backend. Full Windows CUDA setup (DLL sourcing, launch flags, throughput tuning) is in [docs/llamacpp-backend.md](docs/llamacpp-backend.md).
 
 ### Model in production: `Qwen3-8B` (Q5_K_M GGUF)
 
-Best small-model instruction following in its class, strong JSON reliability,
-~65 t/s on a Blackwell GPU with `--flash-attn on`. Registered in the profile
-as `harvester-enrich` (the name is arbitrary — `llama-server` ignores it and
-serves whatever GGUF it was launched with).
+Strong instruction following and JSON reliability for its size, ~80 t/s and about 3.5 s per article on a 12 GB Blackwell GPU with `--flash-attn on`.
 
 ```bash
 llama-server -m /path/to/Qwen3-8B-Q5_K_M.gguf -c 16384 -np 1 -ngl 999 \
   --host 127.0.0.1 --port 11435 --flash-attn on
 ```
 
-```yaml
-llm:
-  backend: llamacpp
-  model: harvester-enrich
-  base_url: http://localhost:11435/v1
-```
-
-Swapping models or GGUFs: don't adopt on impression alone — validate against
-the golden set first (see [Golden set & CI](#golden-set--ci) below).
+**Swapping models:** don't adopt on impression alone. Validate against the golden set first (see [Golden set & CI](#golden-set--ci)), and check per-tier recall, not only overall accuracy. A model comparison against Gemma 4 12B had a slightly higher overall score but demoted roughly a third of the T2 stories and every T1 in a real day's sample, because the golden set is mostly T3. Qwen3-8B stayed.
 
 ---
 
 ## Golden set & CI
 
-`tests/golden/` holds **50 hand-labeled articles** (expected tier, editorial
-tone, predicted reaction) used to catch prompt/model regressions before they
-reach production. GitHub Actions ([.github/workflows/golden-validate.yml](.github/workflows/golden-validate.yml))
-runs `scripts/validate_golden.py` plus the full non-slow pytest suite on
-every change to `configs/profiles/**`, `prompts/**`, `tests/golden/**`, or
-`harvester/enrich/**` — a prompt edit that breaks schema conformance or an
-existing test fails CI, not a live pipeline run.
+`tests/golden/` holds **50 hand-labeled articles** (expected tier, editorial tone, predicted reaction) used to catch prompt and model regressions before they reach production. Three GitHub Actions workflows:
+
+| Workflow | Runs |
+|---|---|
+| [ci.yml](.github/workflows/ci.yml) | `ruff`, `mypy`, `pytest -m "not slow"` (including a full-pipeline snapshot test with a faked network and LLM), frontend `eslint` and `tsc -b` |
+| [golden-validate.yml](.github/workflows/golden-validate.yml) | `scripts/validate_golden.py` plus the unit tests on any change to `configs/profiles/**`, `prompts/**`, `tests/golden/**`, or `harvester/enrich/**` |
+| [pages.yml](.github/workflows/pages.yml) | Deploys the static dashboard to GitHub Pages |
 
 ```bash
-python -m harvester eval --golden-set tests/golden   # score a model/prompt combo
-python scripts/validate_golden.py tests/golden/       # schema-only check (what CI runs)
+python -m harvester eval --golden-set tests/golden   # score a model/prompt combo (needs llama-server)
+python scripts/validate_golden.py tests/golden/      # schema-only check (what CI runs)
+python scripts/bench_model.py <label> <port> 3 60    # benchmark a server: golden x3 + a real-batch sample
 ```
 
 ---
 
 ## Dashboard
 
-The dashboard is a single-page React app served by FastAPI at `localhost:8001`
-(or exported as a static JSON snapshot for GitHub Pages — see [Deployment](#deployment)).
+The dashboard is a single-page React app served by FastAPI at `localhost:8001` (or exported as a static JSON snapshot for GitHub Pages, see [Deployment](#deployment)).
 
 **Visual hierarchy:**
-- **T1** articles: top 5 always render full-width, red accent border, fully expanded — the rest collapse behind an "All Critical (N)" toggle, so a heavy news day doesn't bury the top stories under dozens more of the same tier
+- **T1** articles: the top 5 always render full-width with a red accent border, fully expanded. The rest collapse behind an "All Critical (N)" toggle, so a heavy news day doesn't bury the top stories under dozens more of the same tier
 - **T2**: responsive 3-column card grid
-- **T3**: compact collapsible list, headline + metadata only — full summary on hover (desktop) or tap-through to the detail panel (touch)
-- **Noise**: hidden, count shown in footer ("41 items filtered as noise")
-- **KPI strip** (sticky header): Today's new articles · T1 count · avg sentiment bar · noise count · last run time + health dot, with visual dividers between each stat
-- **Date grouping:** Today / Yesterday / This Week / Earlier — only shown when a section actually spans more than one bucket
-- **5-minute briefing tab:** a condensed view — the day's T1/T2 headlines only, for a fast catch-up read
+- **T3**: compact collapsible list, headline and metadata only. Full summary on hover (desktop) or tap-through to the detail panel (touch)
+- **Noise**: hidden, count shown in the footer ("41 items filtered as noise")
+- **KPI strip** (sticky header): today's new articles, T1 count, average sentiment bar, noise count, last run time and a health dot
+- **Date grouping:** Today / Yesterday / This Week / Earlier, shown only when a section actually spans more than one bucket
+- **5-min mode:** a condensed view of all Critical plus the top 3 Notable stories, for a fast catch-up read
 
-**Perception model — three sentiment layers, not one:**
-- **Editorial tone:** how the *journalist* frames the story (label + score + rationale)
+**Two sentiment layers:**
+- **Editorial tone:** how the *journalist* frames the story (label, score, rationale)
 - **Predicted reaction:** the LLM's estimate of how the general public would react to the news itself, independent of the article's framing
-- **Public sentiment (comment-informed):** when social signals are available, actual comment sentiment from HN/YouTube/etc. replaces the prediction, tagged with a confidence level (`high`/`medium`/`low`/`predicted`) and a dominant emotion
-- **Perception gap:** the delta between editorial tone and (predicted or actual) public reaction — surfaces stories where the press and the public read the same facts very differently
 
-**Public Reaction:** the detail panel shows the top 3 comments per source
-with author, score, and a direct link to that comment — not just an
-aggregate sentiment number.
-
-**Social signal attribution:** cards and the detail panel show which
-platforms contributed comment data for a given article — HN, Bluesky,
-Mastodon, Lemmy, Twitter/X, and YouTube — with per-source score/comment
-counts and permalinks where available. All six are best-effort and gated
-behind config/credentials (see [docs/setup.md](docs/setup.md)); the
-pipeline runs fine with zero of them configured. Reddit is not in this
-list — see [Reddit (RSS, not social API)](#reddit-rss-not-social-api) below.
+**Social signals:** cards and the detail panel show score and comment counts from Hacker News, Lemmy and Mastodon where a story was found, with a permalink to the discussion. All three are keyless and best-effort. Twitter/X, YouTube and Bluesky were removed in v2: they needed credentials or cookies that expire, and nothing downstream read the comment text.
 
 #### Reddit (RSS, not social API)
 
-Reddit is ingested as regular RSS feeds (subreddit `.rss` endpoints — see the
-`Reddit r/...` entries in [configs/profiles/daily-briefing.yaml](configs/profiles/daily-briefing.yaml)),
-not as a social-signal/comment source like the six above. reddit.com blocks
-unauthenticated `.json` API access outright (403, regardless of User-Agent),
-and OAuth app registration for new/personal projects has been locked down
-since mid-2026 — there is no credentialed path either. This trades comment
-text and upvote counts (Reddit's Atom feeds have never carried either) for
-Reddit posts as first-class content: the LLM tiers them on title/content
-alone, and a post covering a story already caught by another feed usually
-clusters with it by title similarity rather than duplicating. The feed
-endpoint itself rate-limits to ~1 request/minute regardless of auth — see
-the reddit-specific throttle in [harvester/sources/rss.py](harvester/sources/rss.py).
+Reddit is ingested as regular RSS feeds (subreddit `.rss` endpoints, see the `Reddit r/...` entries in [configs/profiles/daily-briefing.yaml](configs/profiles/daily-briefing.yaml)), not as a social-signal source. reddit.com blocks unauthenticated `.json` API access outright (403, regardless of User-Agent), and OAuth app registration for new personal projects has been locked down since mid-2026, so there is no credentialed path either. This trades comment text and upvote counts (Reddit's Atom feeds have never carried either) for Reddit posts as first-class content: the LLM tiers them on title and content alone, and a post covering a story already caught by another feed usually clusters with it by title similarity rather than duplicating. The feed endpoint rate-limits to about 1 request per minute regardless of auth, so [harvester/sources/rss.py](harvester/sources/rss.py) has a Reddit-specific throttle.
 
-**For You feed:** a learned, cross-tier ranking that personalises the order
-based on your reading behaviour. Signals are collected entirely client-side
-(opens, dwell time, saves, mutes, and a weak "skip" signal — via
-`IntersectionObserver`, an article visible ≥2s without being opened nudges
-its weight down slightly) and stored in `localStorage` — nothing is sent
-anywhere. Category exploration uses real Thompson sampling (a proper
-Beta-distribution draw via the Gamma-ratio method, not an approximation) to
-occasionally surface a category you haven't engaged with, so the feed
-doesn't collapse into a filter bubble; ranking itself uses Maximal Marginal
-Relevance (λ=0.7, weighted toward the backend's own cluster grouping over
-frontend tag overlap) to stay diverse as the model learns your preferences.
-The score breakdown for any article is visible in its detail panel ("Why
-ranked here?").
+**For You feed:** a learned, cross-tier ranking that personalises the order from your reading behaviour. Signals are collected entirely client-side (opens, dwell time, saves, mutes, and a weak "skip" signal via `IntersectionObserver`: an article visible for 2 s or more without being opened nudges its weight down slightly) and stored in `localStorage`, so nothing is sent anywhere. Category exploration uses real Thompson sampling (a proper Beta draw via the Gamma-ratio method) to occasionally surface a category you haven't engaged with, so the feed doesn't collapse into a filter bubble. Ranking uses Maximal Marginal Relevance (λ=0.7, weighted toward the backend's own cluster grouping over frontend tag overlap) to stay diverse as the model learns. The score breakdown for any article is in its detail panel ("Why ranked here?").
 
-**Navigation:** category chips (feed-derived, deterministic — no LLM
-involved) filter the whole dashboard; a category with a genuine internal
-split gets a second-level subcategory row (e.g. `technology` →
-`ai`/`security`, `finance` → `markets`/`business`/`analysis`) that only
-appears when 2+ subcategories actually have articles, so it never shows up
-as a single useless option. A separate tag-chip bar surfaces the top
-trending tags as quick filters — desktop-only above the feed; on mobile
-it lives in the Filters sheet instead, so a filter control doesn't cost
-permanent scroll space on the smallest screens. Fully responsive down to
-phone width — single-column layout, bottom nav, 44px touch targets
-throughout.
+**Navigation:** category chips (feed-derived, deterministic, no LLM involved) filter the whole dashboard. A category with a genuine internal split gets a second-level subcategory row (for example `technology` → `ai`/`security`), shown only when two or more subcategories actually have articles. A separate tag-chip bar surfaces the top trending tags: above the feed on desktop, inside the Filters sheet on mobile. Fully responsive down to phone width, with a single-column layout, bottom nav and 44 px touch targets.
 
-**Batch operations:** multi-select mode lets you mark-read, save, or mute
-several articles at once from a floating action bar; every batch action
-(and every single-article save/read/mute) shows an undo toast rather than
-committing silently. A "new since last visit" badge — backed by a real
-`localStorage` timestamp, not just "since page load" — and a Reading
-Stats panel (affinity weights, read/save history) round out the session
-tools.
+**Batch operations:** multi-select mode lets you mark-read, save, or mute several articles at once from a floating action bar. Every batch action, and every single-article save/read/mute, shows an undo toast rather than committing silently. A "new since last visit" badge (backed by a real `localStorage` timestamp) and a Reading Stats panel round out the session tools.
 
-**Blindspots & On This Day:** a "Blindspots" panel surfaces T1/T2 stories
-from the last 2 days covered by exactly one source (`cluster_size === 1`)
-— important enough per the enrichment model, but not picked up elsewhere
-in the feed set. "On This Day" resurfaces the top T1 story from 7 and 30
-days ago (cheap to rely on since T1 is the one tier exempt from retention
-pruning — see [Pipeline reliability](#pipeline-reliability)), plus a
-second "In history" section pulling real historical events for today's
-month/day from Wikipedia's public on-this-day API (frontend-only, cached
-in `localStorage` per calendar day — no backend involved). Both panels
-read from the full dataset regardless of the current category filter or
-today-only toggle, so neither goes empty just because a filter happens to
-be active; both are collapsed behind a tap-to-expand header by default so
-they don't compete with the actual feed for the first screen on mobile.
-The detail panel's cluster-corroboration section is a chronological story
-timeline (first-reported marker, one entry per source, current article
-called out) rather than a flat list.
+**Blindspots & On This Day:** the Blindspots panel surfaces T1/T2 stories from the last 2 days covered by exactly one source: important per the enrichment model, but not picked up elsewhere in the feed set. On This Day resurfaces the top T1 story from 7 and 30 days ago (T1 is the one tier exempt from retention pruning, see [Pipeline reliability](#pipeline-reliability)), plus real historical events for today's date from Wikipedia's public on-this-day API (frontend-only, cached in `localStorage` per calendar day). Both panels read the full dataset regardless of the current filter, and both are collapsed by default so they don't compete with the feed on a phone's first screen. The detail panel's cluster section is a chronological story timeline (first-reported marker, one entry per source, current article called out).
 
-**Reading streak:** a small, deliberately subtle `🔥 Nd streak · X/50 this
-week` readout in the KPI strip — no badges or achievement pop-ups, just a
-running count backed by `localStorage`.
+**Reading streak:** a small readout in the KPI strip (`🔥 Nd streak · X/50 this week`), backed by `localStorage`. No badges or pop-ups.
 
 ### Mobile
 
-Below `640px`: a lightweight headline-card variant (title + one meta line,
-~72-80px tall, vs. the desktop card's full layout) replaces `ArticleCard`
-everywhere in the feed, with swipe-left-to-save / swipe-right-to-read
-gestures (Pointer Events, so mouse drag works in a desktop browser too, not
-just touch) instead of tap targets there's no room for. The detail panel
-adds a drag handle and swipe-down-to-dismiss; the whole page supports
-pull-to-refresh. A first-visit topic picker seeds "For You" with an
-initial affinity so it doesn't start identical to the Tiered view until
-~20 articles have been read. The bottom nav's Today tab carries both an
-unread-count badge and a small SVG ring showing overall read progress.
-Under the hood, the "Background" tier (routinely 70%+ of all articles) is
-virtualized (`@tanstack/react-virtual`) rather than fully rendered, and the
-static GitHub Pages export ships a same-day tier alongside the full
-history so first paint on a phone doesn't wait on a multi-MB JSON payload.
+Below `640px`, a lightweight headline-card variant replaces `ArticleCard` everywhere in the feed, with swipe-left-to-save and swipe-right-to-read gestures (Pointer Events, so mouse drag works in a desktop browser too). The detail panel adds a drag handle and swipe-down-to-dismiss, and the page supports pull-to-refresh. A first-visit topic picker seeds "For You" with an initial affinity. The bottom nav's Today tab carries an unread badge and a progress ring. The "Background" tier (routinely 70%+ of all articles) is virtualized with `@tanstack/react-virtual`, and the static GitHub Pages export ships a same-day tier alongside the full history so first paint on a phone doesn't wait on a multi-MB JSON payload.
+
+Implementation notes for the mobile, ranking and feature work: [docs/mobile-perf-plan.md](docs/mobile-perf-plan.md).
 
 ---
 
@@ -313,54 +231,50 @@ history so first paint on a phone doesn't wait on a multi-MB JSON payload.
 
 - **Idempotent:** re-running never duplicates articles or re-summarizes processed ones
 - **Per-article isolation:** one dead feed or malformed article never kills the run
-- **LLM output validation:** Pydantic schema check → one repair reprompt → `failed_llm` quarantine (never corrupts storage)
+- **LLM output validation:** Pydantic schema check, then one retry that is *different* from the first attempt: the validation error is appended to the prompt so the model can correct itself. Over-long `tags` and `entities` lists are truncated instead of rejected, which removed the single biggest source of failed calls (more than 1,200 in two days). Anything still invalid is quarantined as `failed_llm` and never corrupts storage
+- **Retry counters:** first-attempt failures and retries are counted per run, so a prompt or model regression shows up as a number
 - **Backfill:** re-enrich any date range or status class after a model upgrade: `python -m harvester backfill --status failed_llm`
 - **Provenance:** every enrichment row records the model name and prompt version it was produced by
-- **Prompt drift detection:** a sha256 hash of the actual prompt *template file* (independent of per-profile tier text) is logged every run and stored per-run — `harvester prompt-stats` flags when the template changed without a `PROMPT_VERSION` bump, which the version string alone can't catch
-- **Tiered retention:** T1 kept forever; T2/T3/NOISE prune on independent, shorter windows (defaults: 90d/21d/3d) since T3/NOISE are high-volume and rarely revisited; raw `extracted_text`/LLM `raw_response` are cleared 7 days after enrichment (summary/tier/sentiment/tags are untouched) — configurable per-profile under `retention:`
-- **Feed staleness warning:** logs a warning for any feed that's gone 48h without returning an article (a stricter, alerting-focused threshold than the dashboard health tab's 3-day display default) — a feed silently dying used to be invisible short of opening that tab
-- **Context budget warning:** both the `llamacpp` and `ollama` backends log a warning when a call's token usage crosses 90% of the configured `num_ctx`, so context overflow shows up as a log line instead of a silently truncated prompt
-- **Backend fast-fail:** before starting Stage 3, `EnrichmentClient.health_check()` probes the LLM backend once; if it's unreachable, the run skips enrichment immediately instead of discovering it one article at a time (3 retries × every article — turns an outage into a 30-60 minute run that enriches nothing). Articles are left untouched, not marked `failed_llm`, so the retry budget isn't spent on attempts that never happened
-- **llama-server health check:** [scripts/ensure_llamaserver.ps1](scripts/ensure_llamaserver.ps1) checks whether llama-server is actually responding and restarts it if not. Originally ran on its own Windows Scheduled Task every 5 minutes around the clock; now invoked once, right before each actual pipeline run (`publish.cmd`/`run_harvester.cmd` call it as their first step) — the backend only needs to be healthy at run time, so polling it 24/7 regardless of whether a run was imminent was pure overhead. Exists because the original autostart (an HKCU "run at login" entry) only fires once at login; if llama-server crashed afterward, nothing ever restarted it. That's exactly what happened: it crashed and stayed down silently across two separate scheduled runs (2026-07-24 23:38 through 2026-07-25 16:15+, ~800 failed enrichments) before anyone noticed
-- **Push notifications (ntfy):** optional, gated on the `NTFY_TOPIC` env var — ntfy.sh, free, no account. Fires on backend-unreachable aborts, high-failure-rate runs (≥5 failures and >20%), and watchdog restarts (repeated restarts indicate a deeper problem even though each one self-heals).
-- **Morning briefing (Discord):** optional, gated on the `DISCORD_BRIEFING_WEBHOOK_URL` env var (deliberately not `DISCORD_WEBHOOK_URL` — that name collides with other webhook automations set as OS-level env vars, which silently win over `.env` since `python-dotenv` doesn't override already-set variables). Once per run with new articles, the same LLM backend that does enrichment writes a short narrative summary (3-6 paragraphs, under 350 words) over a capped, mixed-tier set of the day's stories — all T1, plus top-social T2 and T3, so it reflects real breadth rather than only the critical tier — and posts it as a Discord embed. A separate breaking-T1 alert fires immediately for any *new* T1 story (this run only, not re-fired on subsequent runs the same day) whose aggregated social score exceeds 500. See [harvester/notify.py](harvester/notify.py) and [harvester/enrich/client.py](harvester/enrich/client.py)'s `summarize_briefing`.
-- **Golden-set gated:** prompt and profile changes run against a 50-article golden set in CI before they can regress production (see [Golden set & CI](#golden-set--ci))
+- **Prompt drift detection:** a sha256 hash of the actual prompt *template file* is logged every run and stored per run. `harvester prompt-stats` flags when the template changed without a `PROMPT_VERSION` bump, which the version string alone can't catch
+- **Conditional GET:** feeds are fetched with `If-None-Match` / `If-Modified-Since` from stored validators; a `304` skips the feed. Validators expire after 7 days so a feed is always fully re-read at least weekly
+- **Tiered retention:** T1 kept forever; T2/T3/NOISE prune on independent, shorter windows (defaults 90d/21d/3d). Raw `extracted_text` and LLM `raw_response` are cleared 7 days after enrichment (summary, tier, sentiment and tags are untouched). Configurable per profile under `retention:`
+- **Feed staleness warning:** logs a warning for any feed that has gone 48 h without returning an article; the dashboard's feed-health tab shows the same data
+- **Context budget warning:** the LLM client logs a warning when a call's token usage crosses 90% of `num_ctx`, so context overflow shows up as a log line instead of a silently truncated prompt
+- **Backend fast-fail:** before enrichment starts, `EnrichmentClient.health_check()` probes the LLM backend once. If it is unreachable the run skips enrichment immediately instead of discovering it one article at a time, and articles are left untouched (not marked `failed_llm`) so the retry budget isn't spent on attempts that never happened
+- **llama-server health check:** [scripts/ensure_llamaserver.ps1](scripts/ensure_llamaserver.ps1) checks whether llama-server is responding, starts it if not, and waits up to 2 minutes for the model to load. `publish.cmd` and `run_harvester.cmd` call it as their first step, so the server runs on demand rather than at login. After the pipeline step, [scripts/stop_llamaserver.ps1](scripts/stop_llamaserver.ps1) stops a server that the check started (it records the process id in `logs/llama-server.pid`; a server you started by hand is left alone), so the model leaves the GPU as soon as the run is done. It exists because a crashed llama-server once stayed down across two scheduled runs (about 800 failed enrichments) before anyone noticed
+- **Push notifications (ntfy):** optional, gated on the `NTFY_TOPIC` env var (ntfy.sh, free, no account). Fires on backend-unreachable aborts, high-failure-rate runs (at least 5 failures and over 20%), a failed llama-server start, and a restart of a hung server
+- **Morning briefing (Discord):** optional, gated on `DISCORD_BRIEFING_WEBHOOK_URL` (deliberately not `DISCORD_WEBHOOK_URL`, which collides with other webhook automations set as OS-level env vars and silently wins over `.env`). Once per run with new articles, the same local LLM writes a short narrative summary (3-6 paragraphs, under 350 words) over a capped, mixed-tier set of the day's stories and posts it as a Discord embed. A separate breaking-T1 alert fires for any *new* T1 story whose aggregated social score exceeds 500. See [harvester/notify.py](harvester/notify.py) and `summarize_briefing` in [harvester/enrich/client.py](harvester/enrich/client.py)
+- **Skips duplicate work:** `publish.cmd` checks `briefing-exists` and skips the health check and pipeline when today's run already completed (`HARVESTER_FORCE=1` overrides)
+- **Golden-set gated:** prompt and profile changes run against the 50-article golden set in CI before they can regress production (see [Golden set & CI](#golden-set--ci))
 
 ---
 
 ## Deployment
 
-Two separate builds target two different destinations — they are **not**
-interchangeable:
+Two separate builds target two different destinations. They are **not** interchangeable:
 
 | Build | Command | Output | Base path | Mode | Target |
 |---|---|---|---|---|---|
 | Live API | `npm run build` | `frontend/dist/` | `/` | `IS_STATIC=false` | Docker (`docker compose up -d api`), talks to the live FastAPI backend |
 | Static snapshot | `npm run build:static` | `frontend/dist-static/` | `/signal-harvester/` | `IS_STATIC=true` | GitHub Pages, reads a pre-exported JSON snapshot, no backend required |
 
-`scripts/publish.cmd` runs both: pipeline → `build:static` → `python -m harvester export` → git push (updates GitHub Pages) — it does **not** touch the Docker `dist/` build, so the always-on API container keeps serving the live build independently. Building the wrong target into `frontend/dist/` (e.g. accidentally running `build -- --mode static`) breaks the live API dashboard, since it will try to fetch a static JSON snapshot that doesn't exist on that server.
+`scripts/publish.cmd` runs the static path: pipeline → `build:static` → `python -m harvester export` → commit `site/` → `git push origin main` (GitHub Pages serves the committed `site/`). It does **not** touch the Docker `dist/` build, so the always-on API container keeps serving the live build independently. Building the wrong target into `frontend/dist/` (for example by running `build -- --mode static`) breaks the live dashboard, since it will try to fetch a static JSON snapshot that doesn't exist on that server.
 
-**Frontend vs. backend changes need different steps.** `docker-compose.yml` bind-mounts `./frontend/dist` into the `api` container, so `npm run build` updates the live dashboard immediately — no container restart needed. It does **not** mount `harvester/` — that Python source is baked into the image at build time. Any change to `harvester/**` (API routes, DB schema, pipeline logic) requires an explicit rebuild before it's live:
+**Frontend vs. backend changes need different steps.** `docker-compose.yml` bind-mounts `./frontend/dist` into the `api` container, so `npm run build` updates the live dashboard immediately. It does **not** mount `harvester/`: that Python source is baked into the image at build time, so any change to `harvester/**` (API routes, DB schema, pipeline logic) needs an explicit rebuild:
 
 ```bash
 docker compose build api && docker compose up -d api
 ```
 
-Skipping this is a silent failure, not an error — the container just keeps serving the old code with no indication anything is stale. If a new API endpoint 404s or a bugfix doesn't seem to apply against the Docker dashboard, rebuild first before assuming the code is wrong. Publishing to GitHub Pages (`publish.cmd` / `publish_site.cmd`) is unaffected by this — the static export runs `python -m harvester export` directly against your local checkout, not through Docker.
+Skipping this is a silent failure, not an error: the container keeps serving the old code with no indication anything is stale. If a new API endpoint 404s or a bugfix doesn't seem to apply against the Docker dashboard, rebuild first.
 
-Also worth knowing: [scripts/publish_site.cmd](scripts/publish_site.cmd) exists for republishing the GitHub Pages snapshot from current DB/frontend state *without* re-running the full pipeline — use it after a code-only change; use `publish.cmd` when you also need fresh data.
+[scripts/publish_site.cmd](scripts/publish_site.cmd) republishes the GitHub Pages snapshot from the current DB and frontend state *without* re-running the pipeline. Use it after a code-only change; use `publish.cmd` when you also need fresh data.
 
 ---
 
 ## Scheduling
 
-One genuine Windows Scheduled Task — not dependent on any terminal, login
-session beyond the trigger itself, or other software (this repo's tooling
-included) staying open:
-
-**`SignalHarvester\DailyBriefing`** — the full publish cycle (llama-server
-health check → pipeline → static frontend build → export → git
-commit/push), daily at 6 AM:
+One Windows Scheduled Task, independent of any terminal or logged-in app. **`SignalHarvester\DailyBriefing`** runs the full publish cycle (llama-server health check → pipeline → static frontend build → export → git commit and push) daily at 6 AM, and runs a missed job when the PC next wakes (`StartWhenAvailable`):
 
 ```cmd
 schtasks /Create /TN "SignalHarvester\DailyBriefing" ^
@@ -368,45 +282,11 @@ schtasks /Create /TN "SignalHarvester\DailyBriefing" ^
   /SC DAILY /ST 06:00 /RU %USERNAME% /F
 ```
 
-(Wrap the target in `cmd.exe /c "..."` as shown — a bare `/TR` with a space
-in the project path gets silently mis-split by `schtasks` otherwise.)
+Wrap the target in `cmd.exe /c "..."` as shown: a bare `/TR` with a space in the project path gets silently mis-split by `schtasks`. For `StartWhenAvailable` and other settings `/Create` can't express, import a task XML instead (UTF-16 encoded). `/F` makes re-running idempotent.
 
-**llama-server health check** — no longer its own recurring scheduled
-task. It used to run every 5 minutes around the clock
-(`SignalHarvester\LlamaServerWatchdog`, via
-[scripts/llamaserver_watchdog_task.xml](scripts/llamaserver_watchdog_task.xml)),
-which meant polling the backend 24/7 for a check that only actually
-mattered once a day. It's now just the first step of `publish.cmd` /
-`run_harvester.cmd` — one health check immediately before the run that
-needs it, restarting llama-server first if it's down so the pipeline
-doesn't start against a dead backend. Same underlying script
-([scripts/ensure_llamaserver.ps1](scripts/ensure_llamaserver.ps1)), just
-invoked inline instead of on a timer. The old scheduled task is disabled
-(not deleted) rather than removed outright, in case a recurring check is
-ever wanted again — re-enable with
-`schtasks /Change /TN "SignalHarvester\LlamaServerWatchdog" /ENABLE`, or
-re-import fresh via
-`schtasks /Create /TN "SignalHarvester\LlamaServerWatchdog" /XML "scripts\llamaserver_watchdog_task.xml" /F`
-(XML must be UTF-16 encoded).
+The llama-server health check is not a separate recurring task. It is the first step of `publish.cmd` / `run_harvester.cmd`, so the backend is checked once, immediately before the run that needs it. It only does real work when llama-server is actually down: it then loads the GGUF onto the GPU, which competes for VRAM if a game is using the GPU at that moment. [scripts/run_llamaserver_watchdog.cmd](scripts/run_llamaserver_watchdog.cmd) runs the same check manually.
 
-The only time the inline check does real work is the rare case
-llama-server is actually down: it then loads an ~5.4GB GGUF onto the GPU,
-which **will** compete for VRAM if something else (a game) is using the
-GPU heavily at that exact moment. In practice this only matters in the
-narrow window where llama-server happens to be down right at the
-scheduled run time; the alternative (running the pipeline against a dead
-backend and losing the whole day's enrichment) was the actual problem
-this fixes.
-
-[scripts/run_llamaserver_watchdog.cmd](scripts/run_llamaserver_watchdog.cmd)
-remains as a manual-test convenience — double-click to run the health
-check once visibly, independent of a scheduled run.
-
-`/F` makes re-running idempotent — safe to run again to change the schedule.
-
-Verify: `schtasks /Query /TN "SignalHarvester\DailyBriefing" /V /FO LIST`
-
-Test immediately: `schtasks /Run /TN "SignalHarvester\DailyBriefing"` then tail `logs\scheduler.log`.
+Verify: `schtasks /Query /TN "SignalHarvester\DailyBriefing" /V /FO LIST`. Test immediately: `schtasks /Run /TN "SignalHarvester\DailyBriefing"`, then tail `logs\scheduler.log`.
 
 ---
 
@@ -416,21 +296,21 @@ Each run produces:
 
 ```
 output/daily-briefing/
-  daily-briefing.db             ← SQLite state (WAL mode)
+  daily-briefing.db             ← SQLite state (WAL mode, FTS5 search index)
   articles/2026/07/
     a3f8c2d1...json            ← one file per enriched article
   digests/
     2026-07-13.md              ← human-readable daily briefing
 ```
 
-The Markdown digest is the "dashboard-down" fallback — it's a complete, readable artifact even if the frontend is unavailable.
+The Markdown digest is the "dashboard-down" fallback: a complete, readable artifact even if the frontend is unavailable.
 
 ---
 
 ## Anti-goals
 
-- Not a web crawler — RSS feeds and their linked comment threads only, never arbitrary crawling
-- Not a general social-media aggregator — HN/Bluesky/Mastodon/Lemmy/Twitter/YouTube exist solely to inform per-article sentiment, not as standalone feeds (Reddit is the one exception: ingested as RSS content like any news source, not as a comment signal — see [Reddit (RSS, not social API)](#reddit-rss-not-social-api))
+- Not a web crawler: RSS feeds only, never arbitrary crawling
+- Not a general social-media aggregator: HN, Lemmy and Mastodon exist solely to show how much discussion a story drew. Reddit is the one exception, ingested as RSS content like any news source (see [Reddit (RSS, not social API)](#reddit-rss-not-social-api))
 - Not a multi-user SaaS
 - Not real-time. Daily is the product.
 
@@ -438,22 +318,27 @@ The Markdown digest is the "dashboard-down" fallback — it's a complete, readab
 
 ## Roadmap
 
-**Done:** HN/Bluesky/Mastodon/Lemmy/Twitter/YouTube comment aggregation with a three-layer perception model (editorial tone / predicted reaction / comment-informed public sentiment) and a perception gap metric; comment excerpts with real per-comment source links in the detail panel; Reddit ingestion via subreddit RSS (content source, not a comment/social API, after confirming Reddit's OAuth API is locked down for new/personal projects); embedding-based near-duplicate clustering; weekly rollup digest; Obsidian export; For You ranking v2 (MMR diversity weighted toward cluster grouping, dwell-time learning, story fatigue, impression-based skip signal, Thompson-sampling category exploration, cold-start topic picker); two-level taxonomy (category + subcategory); batch operations with undo; mobile UX overhaul (virtualized background tier, swipe gestures, pull-to-refresh, drag-to-dismiss detail panel, tiered static export for fast first paint); Blindspot detection (2-day, collapsed by default), story timeline, reading streak, "On This Day" (T1 memories plus real Wikipedia history for today's date); named-entity extraction (people/orgs/places, shown in the detail panel, distinct from topic tags); T1 push notifications and an LLM-written morning briefing (ntfy + Discord — see [Pipeline reliability](#pipeline-reliability)); tiered retention pruning; prompt-drift and feed-staleness monitoring; Docker deployment with a separate GitHub Pages static export; golden-set eval harness gated in CI; App.tsx decomposed into focused hooks. Full implementation notes for the mobile/algorithm/features work: [docs/mobile-perf-plan.md](docs/mobile-perf-plan.md).
+**Shipped (v2 so far):** enrichment reliability fixes (truncate-not-reject validators, feedback retry, 16k context); conditional GET for feeds; the pipeline split into per-stage modules and the store into per-area mixins; the frontend's biggest components split into focused components and hooks; ruff, mypy, eslint and a full-pipeline snapshot test in CI; Twitter/X, YouTube, Bluesky and the comment-based perception layer removed; a model comparison and a newer llama.cpp build evaluated against the golden set.
 
-**Next up:** source reliability indicators (per-source tier distribution — is this feed mostly signal or mostly noise?); an LLM "connection" layer tying On This Day's historical events to related stories in today's feed; audio briefing (Web Speech API) and a weekly reflection panel.
+**Planned:**
+- **Hybrid execution:** a GitHub Actions deploy so the site builds in the cloud and the PC only pushes data, with catch-up after missed runs
+- **Reception signal:** replacing the removed comment layer with signals from votes, market and prediction-market reaction, and cross-outlet framing
+- **Smart Money:** insider filings, congressional trade disclosures and 13F positions in their own tab and as a daily-briefing snippet
 
-**Later:** Local RAG chat over the archive ("what happened with X this month?"); Telegram as a second notification channel; light theme toggle; LLM-as-judge eval for summary faithfulness.
+**Later:** local RAG chat over the archive ("what happened with X this month?"); source reliability indicators (per-source tier distribution); audio briefing and a weekly reflection panel; light theme toggle; LLM-as-judge eval for summary faithfulness.
 
 ---
 
 ## Tests
 
 ```bash
-make test              # unit tests only — no live LLM server required, CI-safe
-pytest tests/ -m "not slow"   # what CI runs (73 tests as of prompt v9)
-pytest tests/ -m live         # integration tests against a running llama-server/Ollama
+pytest tests/ -m "not slow"     # what CI runs (95 tests), no live LLM server required
+make test                       # everything except `live` tests (the `slow` ones need llama-server)
+pytest tests/ -m live           # integration tests against a running llama-server
 python scripts/validate_golden.py tests/golden/   # golden-set schema check
 ```
+
+The full-pipeline test (`tests/test_pipeline_e2e.py`) runs every stage against a faked network and LLM and compares the result to `tests/fixtures/pipeline_snapshot.json`. After an intentional behaviour change, regenerate the snapshot with `UPDATE_SNAPSHOT=1 pytest tests/test_pipeline_e2e.py`.
 
 ---
 
