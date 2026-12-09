@@ -5,6 +5,7 @@ import logging
 import re
 import threading
 import time
+import unicodedata
 from typing import Any
 
 import httpx
@@ -113,11 +114,64 @@ _T2_GATE_SYSTEM = (
 )
 
 
+_FFFD = "\ufffd"
+_QUOTE_WORD_MATCH = 0.85  # share of the quote's words that must appear in one article sentence
+_QUOTE_MIN_WORDS = 4
+
+
 def _normalize_for_match(text: str) -> str:
-    """Lowercase, straighten curly quotes and collapse whitespace, so a quote the model copied
-    from the article still matches despite typographic differences."""
-    text = text.replace("’", "'").replace("‘", "'").replace("“", '"').replace("”", '"')
+    """Normalize text so a quote the model copied from the article still matches despite
+    typographic differences: Unicode (NFKC) form, curly quotes, dash variants, case and
+    whitespace. U+FFFD replacement characters (mojibake in scraped text) are kept as markers
+    so _quote_in_article can treat them as wildcards."""
+    text = unicodedata.normalize("NFKC", text)
+    text = re.sub(r"[\u2018\u2019\u201a\u201b\u02bc`\u00b4]", "'", text)
+    text = re.sub(r"[\u201c\u201d\u201e\u201f]", '"', text)
+    text = re.sub(r"[\u2010-\u2015\u2212]", "-", text)
     return " ".join(text.lower().split())
+
+
+def _words(text: str) -> list[str]:
+    """Words of a normalized string. Apostrophes are dropped (so "huang's" and a mojibaked
+    "huang<U+FFFD>s" both reduce to a form that matches); every other punctuation splits."""
+    return re.findall(rf"[\w{_FFFD}]+", _normalize_for_match(text).replace("'", ""))
+
+
+def _word_matches(quote_word: str, article_word: str) -> bool:
+    """Equal words, where a run of U+FFFD in either one stands for up to three characters
+    (a UTF-8 character can decode to several replacement characters)."""
+    if quote_word == article_word:
+        return True
+    if _FFFD not in quote_word and _FFFD not in article_word:
+        return False
+
+    def pattern(word: str) -> str:
+        return "".join(r"\w{0,3}" if part.startswith(_FFFD) else re.escape(part)
+                       for part in re.findall(rf"{_FFFD}+|[^{_FFFD}]+", word))
+
+    return bool(re.fullmatch(pattern(article_word), quote_word) or re.fullmatch(pattern(quote_word), article_word))
+
+
+def _quote_in_article(quote: str, article_text: str) -> bool:
+    """True if the model's evidence quote really comes from the article.
+
+    Exact match after normalization passes. Otherwise the quote passes when at least 85% of
+    its words appear in a single article sentence: models drop a comma or a word when they
+    copy, and scraped text contains replacement characters. A quote about something the
+    article never says shares far fewer words with any one sentence."""
+    if _normalize_for_match(quote) in _normalize_for_match(article_text):
+        return True
+    quote_words = _words(quote)
+    if len(quote_words) < _QUOTE_MIN_WORDS:
+        return False
+    for sentence in re.split(r"(?<=[.!?])\s+|\n+", article_text):
+        sentence_words = set(_words(sentence))
+        if not sentence_words:
+            continue
+        hits = sum(1 for qw in quote_words if any(_word_matches(qw, sw) for sw in sentence_words))
+        if hits / len(quote_words) >= _QUOTE_WORD_MATCH:
+            return True
+    return False
 
 
 class EnrichmentClient:
@@ -250,7 +304,7 @@ class EnrichmentClient:
             info["criterion"], info["quote"] = criterion, quote
             if criterion not in ids:
                 info["result"] = "demoted_no_item"
-            elif len(quote) < 15 or _normalize_for_match(quote) not in _normalize_for_match(f"{title} {text}"):
+            elif len(quote) < 15 or not _quote_in_article(quote, f"{title}\n{text}"):
                 info["result"] = "demoted_bad_quote"
             else:
                 info["result"] = "kept"

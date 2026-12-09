@@ -6,7 +6,7 @@ import json
 import httpx
 
 from harvester.config import ProfileConfig
-from harvester.enrich.client import EnrichmentClient
+from harvester.enrich.client import EnrichmentClient, _quote_in_article
 
 _GATE = [
     {"id": "law_enacted", "text": "Legislation enacted into law"},
@@ -153,3 +153,54 @@ def test_profile_without_gate_makes_no_second_call(monkeypatch):
     assert result["tier"] == "T2"
     assert "_t2_gate" not in result
     assert len(calls) == 1
+
+
+# --- looser quote matching -------------------------------------------------------------------
+
+_PBS_TEXT = (
+    "The Department of Justice charged a Chinese CEO with smuggling powerful AI chips made by "
+    "Nvidia into China, on behalf of the Singapore-based cloud computing company Megaspeed. "
+    "It comes after news broke last month of Jensen Huang\ufffds affair with a former Megaspeed "
+    "executive and alleged Chinese intelligence asset. Amna Nawaz discussed the indictment."
+)
+
+
+def test_quote_with_mojibake_in_the_article_matches():
+    # the scraped text holds U+FFFD where an apostrophe was; the model copies a plain apostrophe
+    quote = "It comes after news broke last month of Jensen Huang's affair with a former Megaspeed executive."
+    assert _quote_in_article(quote, _PBS_TEXT)
+
+
+def test_replacement_character_stands_for_a_letter_too():
+    assert _quote_in_article("The caf\u00e9 owner was charged on Monday.", "The caf\ufffd owner was charged on Monday.")
+
+
+def test_pbs_megaspeed_quote_with_dropped_comma_and_word_matches():
+    # real case: the model dropped the comma and wrote "on behalf of" with a changed word order
+    quote = (
+        "The Department of Justice charged a Chinese CEO with smuggling powerful AI chips made by "
+        "Nvidia into China on behalf of the Singapore-based cloud computing company Megaspeed."
+    )
+    assert _quote_in_article(quote, "DOJ says Chinese CEO helped Megaspeed smuggle Nvidia chips\n" + _PBS_TEXT)
+
+
+def test_dashes_and_unicode_forms_are_normalized():
+    article = "The Singapore\u2011based firm paid \u00a31m \u2014 a record \u2014 to settle."
+    assert _quote_in_article("The Singapore-based firm paid \u00a31m - a record - to settle.", article)
+
+
+def test_quote_matching_does_not_accept_words_spread_over_sentences():
+    article = "The grocer shut its online shop. Hackers took records. Police are investigating the breach."
+    assert not _quote_in_article("Hackers breached the grocer and Police shut its online shop records.", article)
+
+
+def test_unrelated_quote_is_still_rejected():
+    assert not _quote_in_article("The president signed the bill into law on Monday.", _PBS_TEXT)
+
+
+def test_t2_kept_when_quote_is_close_but_not_exact(monkeypatch):
+    sloppy = "Hackers breached the customer database holding 14 million records."  # one word swapped
+    gate_reply = json.dumps({"criterion": "breach_or_health_data", "evidence_quote": sloppy})
+    result, _ = _enrich(monkeypatch, [_first_pass("T2"), gate_reply])
+    assert result["tier"] == "T2"
+    assert result["_t2_gate"]["result"] == "kept"
