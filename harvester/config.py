@@ -3,7 +3,7 @@ from __future__ import annotations
 import os
 import re
 from pathlib import Path
-from typing import Literal
+from typing import Any, Literal
 
 import yaml
 from pydantic import BaseModel, Field, field_validator
@@ -28,6 +28,12 @@ class FeedConfig(BaseModel):
 class T2GateItem(BaseModel):
     id: str
     text: str
+    # Numeric items only (see harvester/enrich/t2_figures.py): `figures` maps the field names
+    # the second pass must copy out of the article to a description shown to the model;
+    # `rule` names the check applied to them in code, with its thresholds in `params`.
+    figures: dict[str, str] = Field(default_factory=dict)
+    rule: str | None = None
+    params: dict[str, Any] = Field(default_factory=dict)
 
 
 class TierCriteria(BaseModel):

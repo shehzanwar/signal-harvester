@@ -11,9 +11,10 @@ from typing import Any
 import httpx
 from pydantic import ValidationError
 
-from harvester.config import ProfileConfig
+from harvester.config import ProfileConfig, T2GateItem
 from harvester.enrich.prompts import PROMPT_VERSION, build_system_prompt, build_user_message
 from harvester.enrich.schemas import EnrichmentResult
+from harvester.enrich.t2_figures import check_figures
 from harvester.taste import resolve_taste_match
 
 log = logging.getLogger(__name__)
@@ -109,9 +110,23 @@ _T2_GATE_SYSTEM = (
     "Items:\n{items}\n\n"
     "Opinion, analysis, previews, forecasts, statements, plans, proposals, warnings, explainers "
     "and profiles do not qualify: answer none. If you are unsure, answer none.\n\n"
+    "Some items ask for figures. Copy each figure exactly as the article states it (a number, or "
+    "the word asked for), or use null if the article does not give it. Never calculate, convert "
+    "or estimate a figure; the thresholds are applied afterwards by other code.\n\n"
     'Reply with JSON only: {{"criterion": "<item id, or none>", "evidence_quote": "<one sentence '
-    'copied word for word from the article that shows the event happened; empty if none>"}}'
+    'copied word for word from the article that shows the event happened; empty if none>", '
+    '"figures": {{"<figure name>": <value or null>, ...}}}}'
 )
+
+
+def _gate_items_text(gate: list[T2GateItem]) -> str:
+    lines = []
+    for item in gate:
+        line = f"- {item.id}: {item.text}"
+        if item.figures:
+            line += "\n    figures to return: " + "; ".join(f"{name} = {desc}" for name, desc in item.figures.items())
+        lines.append(line)
+    return "\n".join(lines)
 
 
 _FFFD = "\ufffd"
@@ -289,9 +304,8 @@ class EnrichmentClient:
         text = article.get("extracted_text") or article.get("summary") or ""
         text = text[: cfg.llm.max_article_tokens * 4]
         title = article.get("title", "")
-        ids = {item.id for item in gate}
-        items = "\n".join(f"- {item.id}: {item.text}" for item in gate)
-        system = _T2_GATE_SYSTEM.format(items=items)
+        by_id = {item.id: item for item in gate}
+        system = _T2_GATE_SYSTEM.format(items=_gate_items_text(gate))
         info: dict[str, Any] = {"first_pass": "T2", "criterion": None, "quote": None, "result": "error"}
         try:
             reply = self._call_llamacpp(f"Title: {title}\n\n{text}", override_system=system)
@@ -302,21 +316,24 @@ class EnrichmentClient:
             criterion = str(data.get("criterion", "none")).strip()
             quote = str(data.get("evidence_quote", "")).strip()
             info["criterion"], info["quote"] = criterion, quote
-            if criterion not in ids:
+            if criterion not in by_id:
                 info["result"] = "demoted_no_item"
             elif len(quote) < 15 or not _quote_in_article(quote, f"{title}\n{text}"):
                 info["result"] = "demoted_bad_quote"
             else:
-                info["result"] = "kept"
+                info["figures"] = data.get("figures")
+                passes, detail = check_figures(by_id[criterion], data.get("figures"))
+                info["figures_detail"] = detail
+                info["result"] = "kept" if passes else "demoted_figures"
         except (RuntimeError, ValueError, TypeError, AttributeError) as exc:
             log.warning("t2_gate_error id=%s error=%s - keeping T2", article.get("id", "?"), exc)
             info["result"] = "error"
         if info["result"].startswith("demoted"):
-            why = (
-                "no T2 criterion applies"
-                if info["result"] == "demoted_no_item"
-                else "the evidence quote is not in the article"
-            )
+            why = {
+                "demoted_no_item": "no T2 criterion applies",
+                "demoted_bad_quote": "the evidence quote is not in the article",
+                "demoted_figures": f"{criterion}: {info.get('figures_detail')}",
+            }[info["result"]]
             storage["tier"] = "T3"
             storage["tier_rationale"] = f"T2 not confirmed ({why}). {storage.get('tier_rationale', '')}"[:500]
         storage["_t2_gate"] = info

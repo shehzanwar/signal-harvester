@@ -316,18 +316,44 @@ tiers:
   T2_gate:
     - id: rate_surprise
       text: "Central bank decision that surprises consensus (a hold when a cut was expected, or an emergency action)"
+      figures:
+        decision: "what the central bank decided: cut, hike, hold or emergency_action"
+        expected_decision: "what the article says markets or economists expected: cut, hike or hold; null if it does not say"
+      rule: decision_surprise
     - id: data_surprise
       text: "Major economic data release (CPI, NFP, GDP) whose confirmed number differs meaningfully from forecast (more than 0.3pp or a 2+ sigma surprise); in-line prints do not count"
+      figures:
+        actual: "the released number, as a percentage figure (3.1 for 3.1%)"
+        expected: "the forecast or consensus for the same number, as a percentage figure; null if the article does not give it"
+        unit: "percent if the numbers are percentages, otherwise other"
+      rule: abs_gap
+      params: {threshold: 0.3, require_unit: percent}
     - id: law_enacted
       text: "Legislation enacted into law, or an executive order taking immediate effect (not debate, committee vote or amendment stage)"
     - id: conflict_escalation
       text: "Armed conflict with a ceasefire signed, a formal declaration, or 100+ confirmed casualties in a single event"
+      figures:
+        event_kind: "ceasefire_signed, formal_declaration, casualties (a single attack or battle with a stated death toll) or other"
+        amount: "number of people confirmed killed in the single event; 0 if none are reported killed; null if not stated"
+      rule: kind_min
+      params: {numeric_kind: casualties, free_kinds: [ceasefire_signed, formal_declaration], threshold: 100}
     - id: earnings_surprise
       text: "Earnings beating or missing by more than 10% for a major index constituent"
+      figures:
+        actual: "the reported earnings-per-share figure (or the reported revenue if no EPS is given)"
+        expected: "the analyst estimate or consensus for that same figure; null if the article does not give it"
+      rule: relative_gap
+      params: {threshold: 0.10}
     - id: deal_signed
       text: "Trade deal or sanctions regime officially signed and in force"
     - id: sports_major
       text: "Confirmed player transfer above 50 million pounds, a season-ending injury to a world-class athlete during active competition, or the result of a championship final or world-title bout"
+      figures:
+        event_kind: "transfer (a confirmed signing or sale), season_ending_injury, championship_result or other"
+        amount: "the transfer fee in millions, in the currency the article uses (112 for 112 million); null if no fee is stated"
+        currency: "GBP, EUR or USD, as the article states the fee"
+      rule: kind_min
+      params: {numeric_kind: transfer, free_kinds: [season_ending_injury, championship_result], threshold: 50, rates: {GBP: 1.0, EUR: 0.85, USD: 0.75}}
     - id: product_launch
       text: "Major product launch from Apple, Google, Microsoft, Meta or Amazon with a confirmed ship date"
     - id: cve_exploited
@@ -338,6 +364,11 @@ tiers:
       text: "Nationwide protests confirmed at record scale ('largest in a decade' or more), or a declared national state of emergency"
     - id: breach_or_health_data
       text: "Confirmed data breach affecting 10M+ people or shutting down a major service, or new official or peer-reviewed data measuring a large change in deaths or disease"
+      figures:
+        event_kind: "breach (a confirmed data breach), service_shutdown (a major service taken offline), health_data (new official or peer-reviewed deaths or disease data) or other"
+        amount: "number of people the article says were affected by the breach (14000000 for 14 million); null if not stated"
+      rule: kind_min
+      params: {numeric_kind: breach, free_kinds: [service_shutdown, health_data], threshold: 10000000}
     - id: governing_power_shift
       text: "A formal step that would change who governs a country (a government-formation or no-confidence vote, or a coalition collapse), or the result of a main opposition party leadership contest"
 
