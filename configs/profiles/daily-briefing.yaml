@@ -283,7 +283,13 @@ tiers:
     negotiations are T3); confirmed player transfer exceeding £50M or season-ending injury
     to a world-class athlete during active competition; major product launch from a tier-1
     company (Apple, Google, Microsoft, Meta, Amazon) with a ship date already confirmed;
-    CVE with active exploitation in the wild and a vendor patch available.
+    CVE with active exploitation in the wild and a vendor patch available; criminal
+    charges or a conviction of a national-level figure (head of state or government,
+    minister, governor, CEO of a major company), or a major national-security or sanctions
+    enforcement case; nationwide protests confirmed at record scale ("largest in a decade"
+    or more) or a declared national state of emergency; a confirmed data breach affecting
+    10M+ people or shutting down a major service, or new official or peer-reviewed data
+    measuring a large change in deaths or disease.
     NOT T2: opinion columns; analyst speculation or upgrades/downgrades; unconfirmed
     rumours; earnings previews or guidance-only updates; economic data that lands in line
     with consensus; political debates, committee hearings, procedural votes, or any
@@ -302,6 +308,38 @@ tiers:
     Context, analysis, and FYI content. Opinion pieces; market commentary without new data;
     political previews and speculation; sports previews, match previews, or lower-profile
     results; feature journalism; historical retrospectives; routine corporate updates.
+  # Closed list for the T2 second pass: a first-pass T2 stays T2 only if the model names one of
+  # these ids and quotes the article sentence that shows it (see EnrichmentClient._check_t2).
+  # Off until the owner rules on the golden T2 labels the list does not cover (see the
+  # 2026-12-09 held-out test: precision 27% -> 56%, but 7 of 9 golden T2 stories fail it).
+  T2_gate_enabled: false
+  T2_gate:
+    - id: rate_surprise
+      text: "Central bank decision that surprises consensus (a hold when a cut was expected, or an emergency action)"
+    - id: data_surprise
+      text: "Major economic data release (CPI, NFP, GDP) whose confirmed number differs meaningfully from forecast (more than 0.3pp or a 2+ sigma surprise); in-line prints do not count"
+    - id: law_enacted
+      text: "Legislation enacted into law, or an executive order taking immediate effect (not debate, committee vote or amendment stage)"
+    - id: conflict_escalation
+      text: "Armed conflict with a ceasefire signed, a formal declaration, or 100+ confirmed casualties in a single event"
+    - id: earnings_surprise
+      text: "Earnings beating or missing by more than 10% for a major index constituent"
+    - id: deal_signed
+      text: "Trade deal or sanctions regime officially signed and in force"
+    - id: sports_major
+      text: "Confirmed player transfer above 50 million pounds, a season-ending injury to a world-class athlete during active competition, or the result of a championship final or world-title bout"
+    - id: product_launch
+      text: "Major product launch from Apple, Google, Microsoft, Meta or Amazon with a confirmed ship date"
+    - id: cve_exploited
+      text: "CVE with active exploitation in the wild and a vendor patch available"
+    - id: national_figure_charged
+      text: "Criminal charges or a conviction of a national-level figure (head of state or government, minister, governor, CEO of a major company), or a major national-security or sanctions enforcement case"
+    - id: record_protests
+      text: "Nationwide protests confirmed at record scale ('largest in a decade' or more), or a declared national state of emergency"
+    - id: breach_or_health_data
+      text: "Confirmed data breach affecting 10M+ people or shutting down a major service, or new official or peer-reviewed data measuring a large change in deaths or disease"
+    - id: governing_power_shift
+      text: "A formal step that would change who governs a country (a government-formation or no-confidence vote, or a coalition collapse), or the result of a main opposition party leadership contest"
 
 llm:
   backend: llamacpp

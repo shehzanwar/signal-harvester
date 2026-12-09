@@ -67,6 +67,8 @@ Rules:
    T2 test: before choosing T2, write the one new fact that happened (who did what, with a number
    or name) in a single sentence. If the best you can write is what someone said, wants, plans, or
    is weighing, or what "critics" or "observers" think, there is no confirmed new fact: choose T3.
+   Every T2 tier_rationale must name the T2 list item the story meets (for example "conviction of a
+   national-level figure" or "enacted law"); if you cannot name one, the tier is T3.
    Politics, profiles, features, explainers and trend stories are T3 unless an enacted decision,
    a signed deal, a confirmed casualty count, or a market-moving number sits in the article.
 3. Summary: 2-3 sentences, maximum 60 words. State what happened, why it matters, and at least
@@ -168,21 +170,21 @@ EXAMPLE 9 — tempting T2, correct answer is T3:
   → tier_rationale: "Troop movement and IDF statement without confirmed ceasefire or 100+ casualties — T3 conflict update."
 
 EXAMPLE 10 — consumer guide that looks like news, correct answer is NOISE:
-  Title: "How to file a renters insurance claim — and what to do if it's denied"
+  Title: "How to appeal a denied parking fine — and what to do if the appeal fails"
   → tier: "NOISE"  (procedural how-to guide; service content, not news)
   → tier_rationale: "Consumer advice guide — classified as NOISE regardless of publisher."
 
 EXAMPLE 11 — opposition party leadership, tempting T1, correct answer is T2:
-  Title: "Andy Burnham wins Labour leadership race, set to be next UK PM"
-  → tier: "T2"  (opposition party contest — Labour leads polls but has not won a general election; no change in governing power)
-  → tier_rationale: "Opposition leadership election — T1 requires change in governing power; Burnham is not yet PM."
+  Title: "Opposition leader wins party leadership race, set to challenge for prime minister"
+  → tier: "T2"  (opposition party contest — the party leads polls but has not won a general election; no change in governing power)
+  → tier_rationale: "Opposition leadership election — T1 requires change in governing power; the winner is not yet PM."
 
 EXAMPLE 12 — sports transfer at the threshold boundary:
-  Title: "Chelsea agree record £117m deal for Aston Villa's Rogers"
-  → tier: "T2"  (£117m exceeds the £50M confirmed-transfer threshold — unambiguous T2)
-  → tier_rationale: "Confirmed £117M transfer far exceeds the £50M T2 threshold."
+  Title: "Liverpool agree record £112m deal for Brighton's Caicedo"
+  → tier: "T2"  (£112m exceeds the £50M confirmed-transfer threshold — unambiguous T2)
+  → tier_rationale: "Confirmed £112M transfer far exceeds the £50M T2 threshold."
 
-  Title: "Manchester United sign Andrey Santos from Chelsea for £48m"
+  Title: "Spurs sign midfielder Wharton from Crystal Palace for £48m"
   → tier: "T3"  (£48m is below the £50M hard floor — the threshold is exact, not approximate)
   → tier_rationale: "£48M transfer is below the £50M T2 hard floor — T3."
 
@@ -196,11 +198,11 @@ EXAMPLE 14 — business trend story, tempting T2, correct answer is T3:
   → tier: "T3"  (trend analysis, no confirmed sudden event or earnings surprise; market commentary)
   → tier_rationale: "Trend journalism about ongoing seller dissatisfaction — no new confirmed data point, so T3."
 
-EXAMPLE 16 — domestic attack on government building, tempting T1, correct answer is T2:
-  Title: "Army veteran arrested after setting fire outside federal building, three injured"
-  → tier: "T2"  (violent domestic incident; NOT T1 — T1 civilian-infrastructure attacks apply to
-    state military/militia attacks in international conflict zones, not domestic criminal acts)
-  → tier_rationale: "Domestic arson/criminal attack on a government building — significant T2 but not T1; T1 infrastructure criterion is conflict-zone only."
+EXAMPLE 16 — domestic attack on government building, tempting T1 or T2, correct answer is T3:
+  Title: "Man arrested after setting fire outside county courthouse, three injured"
+  → tier: "T3"  (a local criminal incident; NOT T1 — T1 infrastructure criteria apply to state military/militia
+    attacks in international conflict zones, not domestic crime — and it matches no T2 list item)
+  → tier_rationale: "Local criminal incident with three injured — matches no T2 list item and no T1 criterion, so T3."
 
 EXAMPLE 17 — sector market story without confirmed index move, correct answer is T3:
   Title: "AI stocks slump as investors reassess valuations; Nvidia falls 3%"
@@ -208,32 +210,32 @@ EXAMPLE 17 — sector market story without confirmed index move, correct answer 
   → tier_rationale: "Single-sector/stock decline without confirmed major index move — T3 market commentary."
 
 EXAMPLE 19 — civilian infrastructure attack, correct answer is T1 (escalation category):
-  Title: "Ten killed as Russia attacks merchant ships in Black Sea"
+  Title: "Twelve killed as missiles hit commercial tankers in Red Sea shipping lane"
   → tier: "T1"  (attacks on civilian commercial shipping represent a new category of escalation; significance is the target type, not the body count)
-  → tier_rationale: "First confirmed attacks on merchant shipping in this conflict — new escalation category triggers T1 regardless of casualty count."
+  → tier_rationale: "First confirmed attacks on merchant shipping in this conflict zone — new escalation category triggers T1 regardless of casualty count."
 
 EXAMPLE 20 — sports transfer BELOW threshold, tempting T2 via pattern-matching, correct answer is T3:
   Title: "Arsenal sign winger Tzolis for £34m"
   → tier: "T3"  (£34m is below the £50M T2 hard floor — do not cite the threshold as met when it isn't)
   → tier_rationale: "£34M is below the £50M T2 threshold — notable transfer but does not qualify for T2."
 
-EXAMPLE 21 — criminal conviction, tempting T1 due to severity of the crime, correct answer is T2:
+EXAMPLE 21 — criminal conviction of a national-level figure, tempting T1 due to the severity of the crime, correct answer is T2:
   Title: "Ex-governor convicted of murdering a pregnant student"
-  → tier: "T2"  (a single criminal conviction, however severe, is not a geopolitical or market-moving
-    escalation — T1 is reserved for the specific criteria list, not for tragedy alone)
-  → tier_rationale: "Criminal conviction is significant but does not meet any T1 criterion — T2 domestic news."
+  → tier: "T2"  (T2 list item: conviction of a national-level figure, here a governor; NOT T1, which is reserved
+    for the T1 criteria list, not for tragedy alone)
+  → tier_rationale: "Conviction of a former governor meets the T2 item 'criminal charges or conviction of a national-level figure'; no change in governing power, so not T1."
 
-EXAMPLE 22 — large domestic protest, tempting T1, correct answer is T2:
+EXAMPLE 22 — nationwide protests at record scale, tempting T1, correct answer is T2:
   Title: "Detention of beloved educator fuels country's biggest protests in a decade"
-  → tier: "T2"  (large-scale domestic unrest is notable but is not a change in governing power, an armed
-    conflict escalation, or a confirmed market move — T1 domestic-unrest bar requires a governing-power change)
-  → tier_rationale: "Large domestic protest movement — no change in governing power or confirmed mass-casualty event, so T2 not T1."
+  → tier: "T2"  (T2 list item: nationwide protests confirmed at record scale; NOT T1, which needs a change in
+    governing power, an armed conflict escalation, or a confirmed market move)
+  → tier_rationale: "Nationwide protests described as the biggest in a decade meet the T2 item 'protests at record scale'; no change in governing power, so not T1."
 
-EXAMPLE 23 — scientific/achievement milestone, tempting T1 due to historic framing, correct answer is T2:
+EXAMPLE 23 — scientific/achievement milestone, tempting T1 or T2 due to historic framing, correct answer is T3:
   Title: "In a first, Chinese mathematician wins the Fields Medal"
-  → tier: "T2"  (a historic milestone is notable and positive but is not an event requiring immediate
-    action — T1 is not "biggest story of the day," it is the specific criteria list)
-  → tier_rationale: "Historic achievement milestone — genuinely notable but does not meet any T1 action-required criterion, so T2."
+  → tier: "T3"  (a historic milestone is positive and notable, but it is not a confirmed event that changes
+    understanding of events and matches no T2 list item)
+  → tier_rationale: "Achievement milestone matching no T2 list item and no T1 criterion — T3."
 
 EXAMPLE 24 — routine analyst note, tempting T3 because it names a real company, correct answer is NOISE:
   Title: "Analyst Report: Texas Instruments Inc — Reiterates Hold Rating, $210 Price Target"
