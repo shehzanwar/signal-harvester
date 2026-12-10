@@ -1,0 +1,162 @@
+# Private site: your phone, anywhere, PC on or off
+
+After each daily run the PC builds a private copy of the site and uploads it
+straight to Cloudflare Pages. It adds what the public demo never has: the text of
+free articles, library links, taste-profile matches, and feedback and follow
+buttons. Cloudflare Access asks for a sign-in before anything is served. The
+GitHub Pages demo stays as the public backup.
+
+Private data goes from this PC to Cloudflare only. It never goes through GitHub.
+
+Do the steps in order: the site holds nothing private until the login is proven.
+Commands are PowerShell, run from the project folder. Never paste a password,
+card number or token into a chat.
+
+## 1. Your Cloudflare account (you)
+
+1. **Turn on two-factor sign-in:** dashboard, then your profile, then
+   Authentication.
+2. **Zero Trust:** open Zero Trust in the dashboard. If it asks you to choose a
+   plan, choose **Free** ($0). Cloudflare may ask for a card even for the free
+   plan.
+3. **Second sign-in method:** Zero Trust, then Settings, then Authentication,
+   then Login methods. Keep **One-time PIN** and add **Google** or **GitHub**, so
+   an email problem can't lock you out.
+
+## 2. API token (you)
+
+Profile, then **API Tokens**, then **Create Token**, then **Custom token**:
+
+| Permission | Level | Why |
+|---|---|---|
+| Account, Cloudflare Pages | Edit | upload and delete deployments |
+| Account, D1 | Edit | the table where taps wait |
+| Account, Account Analytics | Read | the 80% limit warnings |
+
+- **Account Resources:** include only your account.
+- **TTL:** leave the dates empty, so the token does not expire.
+
+Cloudflare can't narrow a token to a single Pages project or database: it can
+reach every Pages project and D1 database in this account. Never use the Global
+API Key.
+
+Copy `.env.example`'s Cloudflare block into `.env` and fill in
+`CLOUDFLARE_API_TOKEN`, `CLOUDFLARE_ACCOUNT_ID` (shown on the Workers & Pages
+page) and `CF_PAGES_PROJECT` (a name such as `signal-harvester-yourname`; it
+becomes the address `<name>.pages.dev`).
+
+## 3. Create the project and database (once)
+
+Install the pinned uploader:
+
+```powershell
+cd cloudflare; npm ci; cd ..
+```
+
+These create things in your Cloudflare account. Each one reads the token from the
+variables set here, for this window only:
+
+```powershell
+Get-Content .env | Where-Object { $_ -match '^(CLOUDFLARE_API_TOKEN|CLOUDFLARE_ACCOUNT_ID)=' } | ForEach-Object { $k, $v = $_ -split '=', 2; Set-Item "env:$k" $v }
+```
+
+```powershell
+node cloudflare\node_modules\wrangler\bin\wrangler.js pages project create <name> --production-branch main
+```
+
+```powershell
+node cloudflare\node_modules\wrangler\bin\wrangler.js d1 create signal-harvester-taps
+```
+
+Put the printed `database_id` in `.env` as `CF_D1_DATABASE_ID`, then create the
+table:
+
+```powershell
+node cloudflare\node_modules\wrangler\bin\wrangler.js d1 execute signal-harvester-taps --remote --file cloudflare\schema.sql
+```
+
+Upload an empty page, so the project has something to put a login on:
+
+```powershell
+.venv\Scripts\python.exe -m harvester private-deploy --placeholder
+```
+
+If Cloudflare gave the project a different address than `<name>.pages.dev`, set
+`CF_PAGES_HOST` to it in `.env`.
+
+## 4. The login (you)
+
+Access must cover **both** `<name>.pages.dev` and `*.<name>.pages.dev` (every
+upload also gets its own address).
+
+1. Workers & Pages, your project, **Settings**, **Enable access policy**. This
+   protects the preview addresses only.
+2. Select **Manage** on that policy, then **Configure** the application. Add a
+   second public hostname so the app covers both `*` and no subdomain.
+3. If the dashboard won't take both in one app: delete the `*` from the
+   subdomain, save, then go back to the project and enable the access policy
+   again. You now have two apps; give both the same settings below.
+
+Settings for the app (or both):
+
+- **Policy "Owner":** action Allow, include Emails: your email and a backup email.
+- **Policy "PC":** action **Service Auth**, include the service token below.
+- **Session duration:** 30 days (set it on the application and the policy).
+- **Login methods:** One-time PIN and your second method.
+
+**Service token** (how the PC reads your taps): Zero Trust, Access, Service
+credentials, Service tokens, Create. Choose **Non-expiring**. Put its Client ID
+and Client Secret in `.env` as `CF_ACCESS_CLIENT_ID` and
+`CF_ACCESS_CLIENT_SECRET`. The secret is shown once.
+
+Then set in `.env`:
+
+- `CF_ACCESS_TEAM_DOMAIN`: `<team>.cloudflareaccess.com`
+- `CF_ACCESS_AUD`: the application's **AUD tag** (under Additional settings). With
+  two apps, both tags separated by a comma.
+
+## 5. Prove the login, then upload
+
+Every line must say `asks for login`:
+
+```powershell
+.venv\Scripts\python.exe -m harvester private-check
+```
+
+Open `https://<name>.pages.dev` in a private browser window too: you should get
+the Cloudflare sign-in page, not the site.
+
+Then upload. It checks the login again before sending anything, and afterwards:
+
+```powershell
+.venv\Scripts\python.exe -m harvester private-deploy
+```
+
+On the phone, open the address, sign in once, and use **Add to Home Screen**.
+
+## What happens each day
+
+`publish.cmd` pulls your taps, runs the pipeline, pushes the public demo's data,
+then uploads the private site. You get an ntfy alert when:
+
+- the upload fails twice (the site keeps the previous day's stories);
+- any address serves something other than the login. The PC then uploads an empty
+  page over the site and deletes the exposed deployments;
+- usage passes 80% of a free-plan limit.
+
+## If something goes wrong
+
+- **"Sign in again" in the app:** your 30 days are up. Tap it.
+- **Locked out:** in the Cloudflare dashboard, edit the app's Allow policy. Your
+  two-factor sign-in to Cloudflare is the way back in.
+- **Lost phone:** Zero Trust, Settings, Authentication: revoke sessions, and
+  remove the phone from your email account.
+- **Leaked token:** delete it in the dashboard and make a new one.
+- **Turn the private site off:** delete the Pages project, and remove the `CF_`
+  and `CLOUDFLARE_` lines from `.env`.
+
+Block keys from ever being committed (once per clone):
+
+```powershell
+git config core.hooksPath .githooks
+```

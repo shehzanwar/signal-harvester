@@ -4,9 +4,11 @@ import { MAX_DRAG, usePanelSwipeDismiss } from "../hooks/usePanelSwipeDismiss";
 import { recordEngagement } from "../lib/affinity";
 import { clusterSiblings } from "../lib/clusters";
 import { formatRelative } from "../lib/format";
+import { IS_PRIVATE } from "../lib/session";
 import { useFocusTrap } from "../lib/hooks";
 import type { Article } from "../types";
 import { DetailHeader } from "./detail/DetailHeader";
+import { FeedbackSection } from "./detail/FeedbackSection";
 import { SectionHeading } from "./detail/SectionHeading";
 import { SentimentSection } from "./detail/SentimentSection";
 import { SocialSection } from "./detail/SocialSection";
@@ -125,7 +127,7 @@ export function DetailPanel({
           {whyRanked && whyRanked.length > 0 && <WhyRankedSection rows={whyRanked} />}
 
           {/* Less like this — mute this story's tags */}
-          {onMute && article.tags.length > 0 && (
+          {!IS_PRIVATE && onMute && article.tags.length > 0 && (
             <button
               onClick={() => onMute(article)}
               className="text-xs px-3 py-1.5 rounded border border-neutral-700 text-neutral-400 hover:border-red-700 hover:text-red-400 transition-colors"
@@ -180,6 +182,8 @@ export function DetailPanel({
           {hasCluster && <StoryTimeline article={article} siblings={siblings} />}
 
           {hasSocial && <SocialSection signals={social} title={article.title} />}
+
+          {IS_PRIVATE && <FeedbackSection key={article.id} article={article} onMute={onMute} />}
         </div>
 
         {/* Footer */}

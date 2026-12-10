@@ -133,6 +133,16 @@ def main() -> None:
     pub.add_argument("--remote", default="origin")
     pub.add_argument("--no-push", action="store_true", help="Build the commit but do not push it")
 
+    # private site (Cloudflare Pages)
+    priv = sub.add_parser("private-deploy", help="Build and upload the private site")
+    priv.add_argument(
+        "--placeholder", action="store_true",
+        help="Upload an empty page instead (to set up the login before any data goes up)",
+    )
+    priv.add_argument("--no-upload", action="store_true", help="Build the folder but upload nothing")
+    sub.add_parser("private-check", help="Check that every private address asks for a login")
+    sub.add_parser("pull-taps", help="Save feedback and follow taps from the private site")
+
     # obsidian
     obs = sub.add_parser("obsidian", help="Export articles to an Obsidian vault")
     obs.add_argument(
@@ -366,6 +376,21 @@ def main() -> None:
         cfg = load_profile(args.profile)
         export_site(cfg, out_dir=args.out)
         return
+
+    if args.command in ("private-deploy", "private-check"):
+        from harvester import private_site
+        from harvester.config import load_profile
+
+        cfg = load_profile(args.profile)
+        if args.command == "private-check":
+            sys.exit(private_site.check())
+        sys.exit(private_site.deploy(cfg, placeholder=args.placeholder, send=not args.no_upload))
+
+    if args.command == "pull-taps":
+        from harvester.config import load_profile
+        from harvester.taps import pull_taps
+
+        sys.exit(pull_taps(load_profile(args.profile)))
 
     if args.command == "publish-data":
         from harvester.publish import PublishError, publish_data

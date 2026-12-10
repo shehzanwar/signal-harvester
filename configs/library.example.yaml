@@ -1,5 +1,5 @@
 # Copy to configs/library.local.yaml (git-ignored) and fill in your library.
-# The private reader shows an "Open via library" button on links to these outlets.
+# The private site shows an "Open via library" button on links to these outlets.
 # Store only the library's name and its access pages. No card number: you sign in
 # on the library's own page, and the card stays in your phone's password manager.
 libraries:

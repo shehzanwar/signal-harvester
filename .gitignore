@@ -24,6 +24,9 @@ logs/
 frontend/node_modules/
 frontend/dist/
 frontend/dist-static/
+frontend/dist-private/
+cloudflare/node_modules/
+cloudflare/.wrangler/
 frontend/.vite/
 
 # IDE
@@ -37,6 +40,7 @@ frontend/.vite/
 .env.*
 !.env.example
 !frontend/.env.static
+!frontend/.env.private
 
 # Which library you use says where you live (see configs/library.example.yaml)
 configs/library.local.yaml

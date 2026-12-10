@@ -7,6 +7,7 @@
     "dev": "vite",
     "build": "tsc -b && vite build",
     "build:static": "tsc -b && vite build --mode static --outDir dist-static",
+    "build:private": "tsc -b && vite build --mode private --outDir dist-private",
     "preview": "vite preview",
     "lint": "eslint src"
   },

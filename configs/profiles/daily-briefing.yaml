@@ -6,10 +6,7 @@ dashboard_title: "Daily Briefing"
 # Override per-feed with max_articles: N for outliers.
 max_articles_per_feed: 20
 
-# The public demo, which the phone falls back to when the PC is off.
-public_demo_url: https://shehzanwar.github.io/signal-harvester/
-
-# Outlets whose text is never shown in the private reader, even when an
+# Outlets whose text is never shown on the private site, even when an
 # aggregator feed links to them. Library links are in configs/library.local.yaml.
 paywalled_domains:
   - nytimes.com

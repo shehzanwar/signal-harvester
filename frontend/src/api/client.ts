@@ -1,3 +1,4 @@
+import { IS_PRIVATE, privateFetch } from "../lib/session";
 import type {
   Article,
   ArticleDetail,
@@ -30,7 +31,9 @@ async function get<T>(path: string): Promise<T> {
 
 // ── Static data helpers ──────────────────────────────────────────────────────
 async function getStatic<T>(file: string): Promise<T> {
-  const res = await fetch(`${DATA_BASE}/${file}`);
+  const url = `${DATA_BASE}/${file}`;
+  // Behind a login, an expired session must not look like data.
+  const res = IS_PRIVATE ? await privateFetch(url) : await fetch(url);
   if (!res.ok) throw new Error(`${res.status} ${res.statusText}`);
   return res.json() as Promise<T>;
 }
@@ -67,13 +70,9 @@ export const api = {
   memories: (): Promise<ArticlesResponse> =>
     getStatic<ArticlesResponse>("memories.json"),
 
-  // Static: every story fetched on one day, keyed by id.
-  detailDay: (day: string): Promise<Record<string, ArticleDetail>> =>
-    getStatic<Record<string, ArticleDetail>>(`detail/${day}.json`),
-
-  // Live: one story, with the library link and the text of free articles.
-  detail: (id: string): Promise<ArticleDetail> =>
-    get<ArticleDetail>(`/articles/${encodeURIComponent(id)}`),
+  // Static only: the details of one day's stories (or one month's), keyed by id.
+  detailFile: (name: string): Promise<Record<string, ArticleDetail>> =>
+    getStatic<Record<string, ArticleDetail>>(`detail/${name}.json`),
 
   stats: (): Promise<Stats> =>
     IS_STATIC ? getStatic<Stats>("stats.json") : get<Stats>("/stats"),
