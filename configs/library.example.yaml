@@ -1,0 +1,14 @@
+# Copy to configs/library.local.yaml (git-ignored) and fill in your library.
+# The private reader shows an "Open via library" button on links to these outlets.
+# Store only the library's name and its access pages. No card number: you sign in
+# on the library's own page, and the card stays in your phone's password manager.
+libraries:
+  mylibrary:
+    name: Example Public Library
+    links:
+      nytimes.com: https://library.example.org/resource/#new-york-times
+      theathletic.com: https://library.example.org/resource/#new-york-times
+      wsj.com: https://library.example.org/resource/#wall-street-journal
+      washingtonpost.com: https://library.example.org/resource/#washington-post
+      # PressReader gives whole issues, so this opens the library's PressReader.
+      economist.com: https://login.library.example.org/login?url=https://www.pressreader.com

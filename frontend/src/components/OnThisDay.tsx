@@ -9,6 +9,8 @@ const TARGETS = [
 
 interface Props {
   articles: Article[];
+  /** Static mode: T1 cards older than the loaded set. */
+  memories?: Article[];
   onOpen: (article: Article) => void;
 }
 
@@ -18,7 +20,7 @@ interface Props {
  * harvester/config.py: T2/untiered 90 days, T3 21 days, T1 kept forever),
  * so "a month ago" reliably still has data to show, not an empty gap.
  */
-export function OnThisDay({ articles, onOpen }: Props) {
+export function OnThisDay({ articles, memories: older = [], onOpen }: Props) {
   const memories = useMemo(() => {
     const now = new Date();
     const results: { label: string; article: Article }[] = [];
@@ -27,14 +29,16 @@ export function OnThisDay({ articles, onOpen }: Props) {
       const target = new Date(now.getTime() - days * 86_400_000);
       const dayStr = `${target.getFullYear()}-${String(target.getMonth() + 1).padStart(2, "0")}-${String(target.getDate()).padStart(2, "0")}`;
 
-      const fromDay = articles.filter((a) => a.tier === "T1" && a.published_at?.startsWith(dayStr));
+      const onDay = (a: Article) => a.tier === "T1" && !!a.published_at?.startsWith(dayStr);
+      const loaded = articles.filter(onDay);
+      const fromDay = loaded.length > 0 ? loaded : older.filter(onDay);
       if (fromDay.length === 0) continue;
 
       const top = fromDay.slice().sort((a, b) => (b.social_score ?? 0) - (a.social_score ?? 0))[0];
       results.push({ label, article: top });
     }
     return results;
-  }, [articles]);
+  }, [articles, older]);
 
   const { events, error } = useWikipediaOnThisDay();
   const [expanded, setExpanded] = useState<number | null>(null);

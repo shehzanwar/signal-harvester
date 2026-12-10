@@ -86,6 +86,24 @@ class QueriesMixin(StoreBase):
                     art["social_score"] += s["score"] or 0
         return results
 
+    def get_article_detail(self, article_id: str) -> dict[str, Any] | None:
+        """One enriched article with its extracted text, for the private reader."""
+        with self._conn() as con:
+            row = con.execute(
+                """SELECT a.id, a.feed_name, a.url, a.extracted_text,
+                          e.tier_rationale, e.sentiment_rationale,
+                          e.predicted_reaction_rationale, e.entities, e.enriched_at
+                   FROM articles a
+                   JOIN enrichments e ON a.id = e.article_id
+                   WHERE a.id = ? AND a.status = 'enriched'""",
+                (article_id,),
+            ).fetchone()
+        if row is None:
+            return None
+        detail = dict(row)
+        detail["entities"] = json.loads(detail["entities"]) if detail.get("entities") else []
+        return detail
+
     def get_articles_page(
         self,
         *,
@@ -105,9 +123,12 @@ class QueriesMixin(StoreBase):
         params: list[Any] = []
 
         if today_only:
-            today = datetime.now(UTC).strftime("%Y-%m-%d")
-            conditions.append("a.fetched_at >= ?")
-            params.append(today)
+            # The latest day with stories, not the clock's UTC date: after 5pm
+            # Pacific the UTC date is already tomorrow and the list would be empty.
+            conditions.append(
+                "a.fetched_at >= (SELECT substr(MAX(fetched_at), 1, 10)"
+                " FROM articles WHERE status = 'enriched')"
+            )
         if tier:
             conditions.append("e.tier = ?")
             params.append(tier.upper())

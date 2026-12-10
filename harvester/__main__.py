@@ -118,13 +118,20 @@ def main() -> None:
     )
 
     # export
-    exp = sub.add_parser("export", help="Export static snapshot site to a directory")
+    exp = sub.add_parser("export", help="Export the public demo's data files")
     exp.add_argument(
         "--out",
-        default="site",
+        default="output/site-data",
         metavar="DIR",
-        help="Output directory (default: site/)",
+        help="Output directory (default: output/site-data)",
     )
+
+    # publish-data
+    pub = sub.add_parser("publish-data", help="Force-push the exported data to its orphan branch")
+    pub.add_argument("--dir", default="output/site-data", metavar="DIR", help="Export directory")
+    pub.add_argument("--branch", default="data-briefing", help="Data branch (must start with data-)")
+    pub.add_argument("--remote", default="origin")
+    pub.add_argument("--no-push", action="store_true", help="Build the commit but do not push it")
 
     # obsidian
     obs = sub.add_parser("obsidian", help="Export articles to an Obsidian vault")
@@ -358,6 +365,18 @@ def main() -> None:
 
         cfg = load_profile(args.profile)
         export_site(cfg, out_dir=args.out)
+        return
+
+    if args.command == "publish-data":
+        from harvester.publish import PublishError, publish_data
+
+        try:
+            publish_data(
+                Path(args.dir), branch=args.branch, remote=args.remote, push=not args.no_push
+            )
+        except PublishError as exc:
+            print(f"Publish failed: {exc}", file=sys.stderr)
+            sys.exit(1)
         return
 
     # ── obsidian ──────────────────────────────────────────────────────────────

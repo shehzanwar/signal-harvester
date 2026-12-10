@@ -1,4 +1,5 @@
 import { useEffect } from "react";
+import { useArticleDetail } from "../hooks/useArticleDetail";
 import { MAX_DRAG, usePanelSwipeDismiss } from "../hooks/usePanelSwipeDismiss";
 import { recordEngagement } from "../lib/affinity";
 import { clusterSiblings } from "../lib/clusters";
@@ -10,6 +11,7 @@ import { SectionHeading } from "./detail/SectionHeading";
 import { SentimentSection } from "./detail/SentimentSection";
 import { SocialSection } from "./detail/SocialSection";
 import { StoryTimeline } from "./detail/StoryTimeline";
+import { LibraryLink, ReaderView } from "./detail/ReaderSection";
 import { EntitiesSection, TagsSection } from "./detail/TagChips";
 import { WhyRankedSection } from "./detail/WhyRankedSection";
 
@@ -26,7 +28,7 @@ interface Props {
 }
 
 export function DetailPanel({
-  article,
+  article: card,
   clusterMembers,
   whyRanked,
   onClose,
@@ -46,7 +48,8 @@ export function DetailPanel({
   }, [onClose]);
 
   const { panelRef, dragY, dragging, handlers } = usePanelSwipeDismiss(onClose);
-  useFocusTrap(!!article, panelRef);
+  useFocusTrap(!!card, panelRef);
+  const article = useArticleDetail(card);
 
   if (!article) return null;
 
@@ -172,13 +175,16 @@ export function DetailPanel({
 
           {article.tags.length > 0 && <TagsSection tags={article.tags} />}
 
+          {article.reader_text && <ReaderView key={article.id} text={article.reader_text} />}
+
           {hasCluster && <StoryTimeline article={article} siblings={siblings} />}
 
           {hasSocial && <SocialSection signals={social} title={article.title} />}
         </div>
 
         {/* Footer */}
-        <div className="p-4 border-t border-neutral-800">
+        <div className="p-4 border-t border-neutral-800 space-y-2">
+          {article.library && <LibraryLink library={article.library} />}
           <a
             href={article.url}
             target="_blank"

@@ -38,6 +38,9 @@ frontend/.vite/
 !.env.example
 !frontend/.env.static
 
+# Which library you use says where you live (see configs/library.example.yaml)
+configs/library.local.yaml
+
 # Claude Code project settings
 .claude/
 

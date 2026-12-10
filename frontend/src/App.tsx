@@ -4,6 +4,7 @@ import { AppFooter } from "./components/app/AppFooter";
 import { FilterSheet } from "./components/app/FilterSheet";
 import { LoadError, LoadingSkeleton, ReadingProgressBar } from "./components/app/FeedStatus";
 import { LazyDetailPanel, LazyPrefsPanel, LazyStatsPanel } from "./components/app/LazyPanels";
+import { LoadOlder } from "./components/app/LoadOlder";
 import { ModeToolbar } from "./components/app/ModeToolbar";
 import { NicheFilterRow, TagFilterRow } from "./components/app/NicheTagFilters";
 import { PullIndicator } from "./components/app/PullIndicator";
@@ -41,11 +42,10 @@ import type { Article } from "./types";
 export default function App() {
   const [search, setSearch] = useState("");
   const debouncedSearch = useDebouncedValue(search, 300);
-  // Static mode (GitHub Pages) defaults to today-only so the first paint
-  // loads articles-today.json (a fraction of the size) instead of the full
-  // export; live mode is already paginated server-side so it keeps the old
-  // default. Either way the user can toggle "Today only" off in Filters.
-  const [todayOnly, setTodayOnly] = useState(IS_STATIC_MODE);
+  // The demo and phones start on today-only (the demo's first paint then loads
+  // just today's cards); the desktop dashboard starts on everything. Either way
+  // "Today only" can be toggled off.
+  const [todayOnly, setTodayOnly] = useState(() => IS_STATIC_MODE || window.innerWidth < 640);
   const [compact, setCompact] = useState(false);
   const [hideRead, setHideRead] = useState(false);
   const [filterSheet, setFilterSheet] = useState(false);
@@ -63,6 +63,7 @@ export default function App() {
   const {
     profile, stats, meta, trendsData, articlesData, isLoading, error,
     isServerSearch, allArticles, historicalArticles, showing, total, truncated, queryClient,
+    hasOlder, loadingOlder, loadOlder, memories,
   } = useArticlesData(todayOnly, debouncedSearch);
 
   const title = profile?.dashboard_title ?? "Signal Harvester";
@@ -225,7 +226,7 @@ export default function App() {
             current category filter is more useful than an empty section
             every time a filter happens to be active. */}
         {articlesData && sortMode === "tiered" && !briefMode && (
-          <OnThisDay articles={historicalArticles} onOpen={openDetail} />
+          <OnThisDay articles={historicalArticles} memories={memories} onOpen={openDetail} />
         )}
 
         {/* Blindspots: only shown in the main tiered view, not brief/For You —
@@ -273,6 +274,8 @@ export default function App() {
             statsSlot={stats ? <KPIStrip stats={stats} title={title} meta={meta ?? null} streak={streak} inline /> : undefined}
           />
         )}
+
+        {articlesData && hasOlder && <LoadOlder loading={loadingOlder} onLoad={loadOlder} />}
       </main>
 
       <AppFooter profile={profile} />

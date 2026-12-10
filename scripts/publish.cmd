@@ -1,10 +1,10 @@
 @echo off
-REM End-to-end publish: run pipeline -> build static site -> export data -> git push
+REM End-to-end publish: run pipeline -> export data -> push it to data-briefing
+REM The site itself is built and deployed by .github/workflows/deploy.yml.
 REM
 REM Prerequisites:
 REM   1. git init && git remote add origin <your-github-url>
-REM   2. npm install in frontend/ (done once)
-REM   3. Create a gh-pages or Cloudflare Pages branch targeting site/
+REM   2. GitHub Pages set to deploy from GitHub Actions
 REM
 REM Usage:
 REM   scripts\publish.cmd                         (uses default profile)
@@ -52,7 +52,7 @@ REM already completed, e.g. the 06:00 task ran and someone then double-clicks
 REM this script, or a catch-up start (StartWhenAvailable) overlaps a manual run.
 REM `briefing-exists` exits 0 only if a productive run finished today (local
 REM date); any other outcome -- including an error -- falls through and runs.
-REM Build/export/push below still run, so a day where the pipeline succeeded but
+REM Export and push below still run, so a day where the pipeline succeeded but
 REM the push failed can be recovered by simply re-running this script.
 REM Set HARVESTER_FORCE=1 to run the pipeline regardless.
 SET SKIP_PIPELINE=0
@@ -63,11 +63,11 @@ IF NOT "%HARVESTER_FORCE%"=="1" (
 IF "%SKIP_PIPELINE%"=="1" (
     ECHO.
     ECHO Today's briefing already exists -- skipping steps 1-2 ^(health check + pipeline^). Set HARVESTER_FORCE=1 to override.
-    GOTO BUILD_AND_PUBLISH
+    GOTO PUBLISH
 )
 
 ECHO.
-ECHO [1/5] Checking llama-server is up... (log: %HEALTHTEMPLOG%)
+ECHO [1/4] Checking llama-server is up... (log: %HEALTHTEMPLOG%)
 REM Replaces the old every-5-minutes watchdog scheduled task (which polled
 REM whether the backend was healthy 24/7, whether or not a run was about
 REM to happen) with a single check right before the one time per day it
@@ -79,7 +79,7 @@ REM backend still warming up.
 powershell.exe -NoProfile -ExecutionPolicy Bypass -File "%PROJECT_DIR%\scripts\ensure_llamaserver.ps1" >> "%HEALTHTEMPLOG%" 2>&1
 
 ECHO.
-ECHO [2/5] Running pipeline...
+ECHO [2/4] Running pipeline...
 REM Task Scheduler's "Start a Program" action does not capture stdout/stderr
 REM on its own -- without this redirect, a scheduled run's pipeline output
 REM (including stage-by-stage social/comments logging) is discarded entirely
@@ -130,32 +130,22 @@ IF NOT EXIST "logs" MKDIR "logs" >NUL 2>&1
 COPY /Y "%HEALTHTEMPLOG%" "%HEALTHLOGFILE%" >NUL 2>&1
 COPY /Y "%PIPETEMPLOG%" "%LOGFILE%" >NUL 2>&1
 
-:BUILD_AND_PUBLISH
+:PUBLISH
 ECHO.
-ECHO [3/5] Building static frontend...
-CD "%PROJECT_DIR%\frontend"
-CALL npm run build:static
-IF ERRORLEVEL 1 (
-    ECHO Frontend build failed. Aborting publish.
-    EXIT /B 1
-)
-CD /D "%PROJECT_DIR%"
-
-ECHO.
-ECHO [4/5] Exporting data to site/...
-python -m harvester --profile "%PROFILE%" export --out site
+ECHO [3/4] Exporting data to output\site-data...
+python -m harvester --profile "%PROFILE%" export --out output\site-data
 IF ERRORLEVEL 1 (
     ECHO Export failed. Aborting publish.
     EXIT /B 1
 )
 
 ECHO.
-ECHO [5/5] Committing and pushing site/...
-git add site/
-git commit -m "snapshot: %DATE% %TIME%"
-git push origin main
+ECHO [4/4] Pushing data to the data-briefing branch...
+REM One force-pushed commit on its own branch: nothing is committed to main.
+REM The push is retried once if it fails.
+python -m harvester --profile "%PROFILE%" publish-data --dir output\site-data
 IF ERRORLEVEL 1 (
-    ECHO Git push failed. Check your remote is configured.
+    ECHO Publish failed. Check your remote is configured.
     EXIT /B 1
 )
 
