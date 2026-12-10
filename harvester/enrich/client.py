@@ -330,7 +330,7 @@ class EnrichmentClient:
                 info["result"] = "demoted_bad_quote"
             else:
                 info["figures"] = data.get("figures")
-                passes, detail = check_figures(by_id[criterion], data.get("figures"))
+                passes, detail = check_figures(by_id[criterion], data.get("figures"), quote)
                 info["figures_detail"] = detail
                 info["result"] = "kept" if passes else "demoted_figures"
         except (RuntimeError, ValueError, TypeError, AttributeError) as exc:

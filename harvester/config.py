@@ -34,6 +34,8 @@ class T2GateItem(BaseModel):
     figures: dict[str, str] = Field(default_factory=dict)
     rule: str | None = None
     params: dict[str, Any] = Field(default_factory=dict)
+    # Regexes; if set, the evidence quote must match one of them for the item's rule to pass.
+    quote_cues: list[str] = Field(default_factory=list)
 
 
 class TierCriteria(BaseModel):

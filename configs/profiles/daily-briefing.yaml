@@ -314,6 +314,9 @@ tiers:
   # (harvester/enrich/t2_figures.py). Benchmark: golden 50/50 x3 (T1 18/18, T2 9/9); 60 held-out
   # articles: T2 precision 29% -> 86%, recall 75% unchanged. Costs ~0.9 s per first-pass T2.
   T2_gate_enabled: true
+  # FROZEN 2026-12-10: no more items, no wording or order changes. Further changes wait for
+  # feedback-button data (real keep/demote verdicts), because the 8B model is sensitive to the
+  # list's wording and order and every change needs a golden + held-out re-probe.
   T2_gate:
     # List order matters to the 8B model. Probed 2026-12-10: new items go last, and
     # national_figure_charged sits 11th: higher up it grabs the Virgin Islands housing story
@@ -324,11 +327,10 @@ tiers:
       # The finer rule (other banks and holds only on a stated surprise) lives in code, not here.
       text: "Central bank rate decision: a hike or cut by the Fed, ECB, Bank of England or Bank of Japan, a hold that surprises consensus, or an emergency action"
       figures:
-        bank: "the central bank's name as the article gives it"
         decision: "what the central bank decided: cut, hike, hold or emergency_action"
         expected_decision: "what the article says markets or economists expected: cut, hike or hold; null if it does not say"
       rule: decision_surprise
-      params: {any_change_banks: [fed, federal reserve, ecb, european central bank, bank of england, boe, bank of japan, boj]}
+      params: {any_change_banks: [fed, federal reserve, fomc, ecb, european central bank, bank of england, boe, bank of japan, boj]}
     - id: data_surprise
       text: "Major economic data release (CPI, NFP, GDP) whose confirmed number differs meaningfully from forecast (more than 0.3pp or a 2+ sigma surprise); in-line prints do not count"
       figures:
@@ -339,6 +341,11 @@ tiers:
       params: {threshold: 0.3, require_unit: percent}
     - id: law_enacted
       text: "Legislation enacted into law, or an executive order taking immediate effect (not debate, committee vote or amendment stage)"
+      figures:
+        stage: "signed_into_law (the head of state signed it), executive_order_in_effect, passed_one_chamber (passed by one house or by a committee only), committee_or_debate, proposed or other"
+      rule: kind_min
+      params: {kind_field: stage, free_kinds: [signed_into_law, executive_order_in_effect]}
+      quote_cues: ['\b(sign(s|ed|ing)?|law|enact\w*|executive order|decree)\b']
     - id: conflict_escalation
       text: "Armed conflict with a ceasefire signed, a formal declaration, or 100+ confirmed casualties in a single event"
       figures:
@@ -355,6 +362,11 @@ tiers:
       params: {threshold: 0.10}
     - id: deal_signed
       text: "Trade deal or sanctions regime officially signed and in force"
+      figures:
+        status: "signed (both sides signed), in_force, talks (negotiations, memorandum or intent to sign), proposed or other"
+      rule: kind_min
+      params: {kind_field: status, free_kinds: [signed, in_force]}
+      quote_cues: ['\b(sign(s|ed|ing)?|in force|into force|took effect|takes effect|came into effect|ratif\w*|agree\w*)\b']
     - id: sports_major
       text: "Confirmed player transfer above 50 million pounds, a season-ending injury to a world-class athlete during active competition, or the result of a championship final or world-title bout"
       figures:
@@ -371,6 +383,11 @@ tiers:
       text: "Nationwide protests confirmed at record scale ('largest in a decade' or more), or a declared national state of emergency"
     - id: national_figure_charged
       text: "Criminal charges or a conviction of a national-level figure (head of state or government, minister, governor, CEO of a major company), or a major national-security or sanctions enforcement case"
+      figures:
+        action: "charged (a named person formally charged by prosecutors), indicted, convicted (found guilty or sentenced), investigated, accused (allegations or an agency finding, no criminal charge) or other"
+      rule: kind_min
+      params: {kind_field: action, free_kinds: [charged, indicted, convicted]}
+      quote_cues: ['\b(charge[sd]?|charging|indict\w*|convict\w*|sentenc\w*|guilty|jail\w*|prison|arrest\w*|plead\w*|smuggl\w*|prosecut\w*)\b']
     - id: breach_or_health_data
       text: "Confirmed data breach affecting 10M+ people or shutting down a major service, or new official or peer-reviewed data measuring a large change in deaths or disease"
       figures:
@@ -380,6 +397,11 @@ tiers:
       params: {numeric_kind: breach, free_kinds: [service_shutdown, health_data], threshold: 10000000}
     - id: governing_power_shift
       text: "A formal step that would change who governs a country (a government-formation or no-confidence vote, or a coalition collapse), or the result of a main opposition party leadership contest"
+      figures:
+        event: "confidence_vote (a vote on keeping or forming a government), coalition_collapse, government_formed, opposition_leader_elected (a vote that picked the main opposition party leader) or other (including party-internal rules and candidacies)"
+      rule: kind_min
+      params: {kind_field: event, free_kinds: [confidence_vote, coalition_collapse, government_formed, opposition_leader_elected]}
+      quote_cues: ['\b(no[- ]confidence|confidence|coalition|collaps\w*|sworn in|elected|elects|new government|present\w* (a |the )?government|form(s|ed|ing)? (a |the |his |her )?(new )?government|leadership (contest|race|election|vote))\b']
     - id: top_court_ruling
       text: "Final ruling by a country's highest court that decides a case (not oral arguments, filings or lower courts)"
       figures:

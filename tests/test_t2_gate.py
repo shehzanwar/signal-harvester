@@ -419,11 +419,13 @@ def test_colombia_president_drone_attack_is_kept_with_one_death(monkeypatch):
 
 def test_expected_fed_hike_is_kept_even_when_the_expected_decision_is_missing():
     item = _item("rate_surprise")
-    assert check_figures(item, {"bank": "Federal Reserve", "decision": "hike", "expected_decision": None})[0]
-    assert check_figures(item, {"bank": "the Fed", "decision": "cut"})[0]
-    assert check_figures(item, {"bank": "European Central Bank", "decision": "hike", "expected_decision": "hike"})[0]
-    assert check_figures(item, {"bank": "Bank of Japan", "decision": "hike"})[0]
-    assert check_figures(item, {"bank": "Bank of England", "decision": "cut"})[0]
+    hike = {"decision": "hike", "expected_decision": None}
+    assert check_figures(item, hike, "The Federal Reserve raised its target interest rate a quarter point Wednesday")[0]
+    assert check_figures(item, {"decision": "cut"}, "The Fed lowered rates on Wednesday.")[0]
+    assert check_figures(item, {"decision": "hike", "expected_decision": "hike"}, "The European Central Bank raised rates.")[0]
+    assert check_figures(item, {"decision": "hike"}, "The Bank of Japan lifted its policy rate to 1%.")[0]
+    assert check_figures(item, {"decision": "cut"}, "The FOMC voted to cut rates.")[0]
+    assert check_figures(item, {"decision": "cut"}, "The BoE cut Bank Rate by a quarter point.")[0]
 
 
 def test_hong_kong_follow_on_hike_is_demoted(monkeypatch):
@@ -440,13 +442,29 @@ def test_hong_kong_follow_on_hike_is_demoted(monkeypatch):
 
 def test_other_banks_and_holds_still_need_a_stated_surprise():
     item = _item("rate_surprise")
-    assert not check_figures(item, {"bank": "Federal Reserve", "decision": "hold", "expected_decision": "hold"})[0]
-    assert not check_figures(item, {"bank": "Federal Reserve", "decision": "hold", "expected_decision": None})[0]
-    assert check_figures(item, {"bank": "Federal Reserve", "decision": "hold", "expected_decision": "cut"})[0]
-    assert check_figures(item, {"bank": "Reserve Bank of Australia", "decision": "hike", "expected_decision": "hold"})[0]
-    assert not check_figures(item, {"bank": "Reserve Bank of Australia", "decision": "hike", "expected_decision": "hike"})[0]
-    assert check_figures(item, {"bank": "Swiss National Bank", "decision": "emergency_action"})[0]
-    assert not check_figures(item, {"bank": "Feddan Bank", "decision": "hike", "expected_decision": None})[0]  # not the Fed
+    fed = "The Federal Reserve left rates unchanged."
+    assert not check_figures(item, {"decision": "hold", "expected_decision": "hold"}, fed)[0]
+    assert not check_figures(item, {"decision": "hold", "expected_decision": None}, fed)[0]
+    assert check_figures(item, {"decision": "hold", "expected_decision": "cut"}, fed)[0]
+    rba = "The Reserve Bank of Australia raised rates."
+    assert check_figures(item, {"decision": "hike", "expected_decision": "hold"}, rba)[0]
+    assert not check_figures(item, {"decision": "hike", "expected_decision": "hike"}, rba)[0]
+    assert not check_figures(item, {"decision": "hike", "expected_decision": None}, rba)[0]
+    assert check_figures(item, {"decision": "emergency_action"}, "The Swiss National Bank intervened.")[0]
+    assert not check_figures(item, {"decision": "hike"}, "Feddan Bank raised its rate.")[0]  # "fed" is not a word here
+
+
+def test_a_hike_needs_the_listed_bank_named_in_the_quote():
+    item = _item("rate_surprise")
+    hike = {"decision": "hike", "expected_decision": None}
+    # the model says Fed, but the quote does not name it
+    assert not check_figures(item, hike, "Policymakers raised the key rate by a quarter point.")[0]
+    assert not check_figures(item, hike)[0]  # no quote at all
+    # a follow-on by another authority that mentions the Fed afterwards is not a Fed move
+    assert not check_figures(item, hike, "The Hong Kong Monetary Authority followed the US Federal Reserve in raising interest rates.")[0]
+    assert not check_figures(item, hike, "The Reserve Bank of India followed the Fed with a hike.")[0]
+    # but the Fed acting first, or a Federal Reserve Bank, is the Fed
+    assert check_figures(item, hike, "The Fed raised rates, and the Hong Kong Monetary Authority followed.")[0]
 
 
 def test_malformed_gate_reply_is_retried_once_and_then_used(monkeypatch):
@@ -473,3 +491,129 @@ def test_text_after_the_json_object_is_ignored(monkeypatch):
     result, calls = _enrich(monkeypatch, [_first_pass("T2"), reply])
     assert result["tier"] == "T3"  # parsed on the first try: no retry call
     assert len(calls) == 2
+
+
+# --- kind fields: stories from the 2026-12-09 run ----------------------------------------------
+
+def _run_gate(monkeypatch, article_id, title, text, criterion, quote, figures):
+    article = {"id": article_id, "title": title, "extracted_text": text}
+    reply = {"criterion": criterion, "evidence_quote": quote, "figures": figures}
+    return _enrich_real_gate(monkeypatch, article, reply)[0]
+
+
+def _demoted(result):
+    assert result["tier"] == "T3"
+    assert result["_t2_gate"]["result"] == "demoted_figures"
+
+
+def test_house_shutdown_bill_passing_one_chamber_is_demoted(monkeypatch):
+    text = ("The House passed a short-term government funding bill Wednesday, moving ahead with its own plan to avert "
+            "a shutdown ahead of Friday's deadline. House and Senate Republican leaders are pursuing competing plans.")
+    _demoted(_run_gate(monkeypatch, "h", "House passes bill to avert government shutdown", text, "law_enacted",
+                       "The House passed a short-term government funding bill Wednesday", {"stage": "passed_one_chamber"}))
+
+
+def test_signed_law_and_executive_order_in_effect_are_kept(monkeypatch):
+    text = "The president signed the funding bill into law on Friday, ending the shutdown threat."
+    result = _run_gate(monkeypatch, "l", "President signs funding bill", text, "law_enacted",
+                       "The president signed the funding bill into law on Friday, ending the shutdown threat.",
+                       {"stage": "signed_into_law"})
+    assert result["tier"] == "T2"
+    assert check_figures(_item("law_enacted"), {"stage": "executive_order_in_effect"})[0]
+    assert not check_figures(_item("law_enacted"), {"stage": "committee_or_debate"})[0]
+    assert not check_figures(_item("law_enacted"), {})[0]
+
+
+def test_tf1_m6_talks_are_demoted_but_a_signed_deal_is_kept(monkeypatch):
+    text = ("French broadcaster TF1 has entered negotiations to acquire rival M6 in a deal worth just over $2 billion. "
+            "The Bouygues Group has signed a memorandum of understanding to begin exclusive talks over the deal.")
+    _demoted(_run_gate(monkeypatch, "tf", "France's TF1 In Talks To Buy M6 In $2B Deal", text, "deal_signed",
+                       "French broadcaster TF1 has entered negotiations to acquire rival M6 in a deal worth just over $2 billion.",
+                       {"status": "talks"}))
+    signed = _run_gate(monkeypatch, "tr", "US and Japan sign trade deal",
+                       "The United States and Japan signed a trade agreement on Tuesday that cuts tariffs on cars.",
+                       "deal_signed", "The United States and Japan signed a trade agreement on Tuesday that cuts tariffs on cars.",
+                       {"status": "signed"})
+    assert signed["tier"] == "T2"
+    assert check_figures(_item("deal_signed"), {"status": "in_force"})[0]
+
+
+def test_nvidia_huang_pay_cut_is_demoted_but_a_conviction_is_kept(monkeypatch):
+    text = ("Nvidia has cut Jensen Huang's salary to $1 after reinstating him as chief executive and warned it may face "
+            "large fines for potential breaches of US export restrictions, new filings show.")
+    _demoted(_run_gate(monkeypatch, "nv", "Nvidia cuts Jensen Huang's pay to $1 and warns of potential fines", text,
+                       "national_figure_charged", text, {"action": "other"}))
+    kept = _run_gate(monkeypatch, "az", "Azerbaijan opposition leader Karimli sentenced to 17 years in prison",
+                     "Azerbaijan opposition leader Karimli sentenced to 17 years in prison. A court in Baku sentenced him.",
+                     "national_figure_charged", "Azerbaijan opposition leader Karimli sentenced to 17 years in prison",
+                     {"action": "convicted"})
+    assert kept["tier"] == "T2"
+    item = _item("national_figure_charged")
+    assert check_figures(item, {"action": "indicted"})[0]
+    assert not check_figures(item, {"action": "investigated"})[0]
+    assert not check_figures(item, {"action": "accused"})[0]
+
+
+def test_hong_kong_following_the_fed_is_demoted_even_if_the_model_names_the_fed(monkeypatch):
+    text = ("The Hong Kong Monetary Authority followed the US Federal Reserve in raising interest rates for the second "
+            "time in three months, a move that adds pressure on banks and a property market recovery.")
+    _demoted(_run_gate(monkeypatch, "hk", "Hong Kong Follows Fed Rate Hike, Testing Property Rebound", text, "rate_surprise",
+                       "The Hong Kong Monetary Authority followed the US Federal Reserve in raising interest rates for the second time in three months",
+                       {"decision": "hike", "expected_decision": "hike"}))
+
+
+def test_fed_hike_with_the_fed_named_in_the_quote_is_kept(monkeypatch):
+    text = ("The Federal Reserve raised its target interest rate a quarter point Wednesday and released projections "
+            "showing nearly all of the central bank's top leaders think at least two more rate hikes will be needed.")
+    result = _run_gate(monkeypatch, "fed", "Fed raises rates, sees more to come in '27", text, "rate_surprise",
+                       "The Federal Reserve raised its target interest rate a quarter point Wednesday",
+                       {"decision": "hike", "expected_decision": None})
+    assert result["tier"] == "T2"
+    assert "named in the quote" in result["_t2_gate"]["figures_detail"]
+
+
+def test_senate_democrat_term_limits_are_demoted_but_a_confidence_vote_is_kept(monkeypatch):
+    text = ("Senate Democrats reached an historic agreement Wednesday to impose restrictions on the number of terms "
+            "their party's members can serve in committee leadership, following a similar move from House Democrats.")
+    _demoted(_run_gate(monkeypatch, "sd", "Senate Dems agree to committee leadership term limits for first time", text,
+                       "governing_power_shift",
+                       "Senate Democrats reached an historic agreement Wednesday to impose restrictions on the number of terms their party's members can serve in committee leadership",
+                       {"event": "other"}))
+    kept = _run_gate(monkeypatch, "cv", "Parliament votes no confidence in government",
+                     "Parliament voted no confidence in the government on Tuesday, bringing it down by 52 votes.",
+                     "governing_power_shift", "Parliament voted no confidence in the government on Tuesday, bringing it down by 52 votes.",
+                     {"event": "confidence_vote"})
+    assert kept["tier"] == "T2"
+    item = _item("governing_power_shift")
+    for event in ("coalition_collapse", "government_formed", "opposition_leader_elected"):
+        assert check_figures(item, {"event": event})[0]
+    assert not check_figures(item, {"event": "other"})[0]
+
+
+def test_a_mislabelled_kind_is_still_demoted_when_the_quote_lacks_the_event_wording(monkeypatch):
+    # the model labels these with a qualifying kind to fit the item it chose; the quote gives it away
+    nvidia = ("Nvidia has cut Jensen Huang's salary to $1 after reinstating him as chief executive and warned it may face "
+              "large fines for potential breaches of US export restrictions, new filings show.")
+    _demoted(_run_gate(monkeypatch, "nv2", "Nvidia cuts Jensen Huang's pay to $1", nvidia, "national_figure_charged",
+                       nvidia, {"action": "charged"}))
+    senate = ("Senate Democrats reached an historic agreement Wednesday to impose restrictions on the number of terms "
+              "their party's members can serve in committee leadership.")
+    _demoted(_run_gate(monkeypatch, "sd2", "Senate Dems agree to committee leadership term limits", senate,
+                       "governing_power_shift", senate, {"event": "government_formed"}))
+    vi = ("The U.S. government announced Monday it suspended funding for the U.S. Virgin Islands' housing authority "
+          "after an investigation found widespread corruption.")
+    _demoted(_run_gate(monkeypatch, "vi", "Virgin Islands housing authority accused of corruption", vi, "national_figure_charged",
+                       vi, {"action": "charged"}))
+
+
+def test_quote_cues_accept_the_wording_of_real_kept_stories():
+    nf = _item("national_figure_charged")
+    assert check_figures(nf, {"action": "charged"}, "Federal prosecutors allege Sam Shao helped Megaspeed procure servers.")[0]
+    assert check_figures(nf, {"action": "convicted"}, "He was sentenced to 20 years in jail, with hard labour.")[0]
+    gps = _item("governing_power_shift")
+    assert check_figures(gps, {"event": "government_formed"}, "Eisenkot's bloc will present a government to the Israeli parliament on Thursday.")[0]
+    assert check_figures(gps, {"event": "confidence_vote"}, "The government lost a no-confidence vote.")[0]
+    assert check_figures(_item("deal_signed"), {"status": "signed"}, "Nvidia agreed to secret terms with Chinese regulators.")[0]
+    assert check_figures(_item("law_enacted"), {"stage": "signed_into_law"}, "The president signed the bill on Friday.")[0]
+    # quote=None means the cue check is skipped (figure rules on their own)
+    assert check_figures(nf, {"action": "charged"})[0]

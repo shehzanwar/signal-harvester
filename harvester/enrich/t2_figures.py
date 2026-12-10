@@ -54,7 +54,7 @@ def _gap(item: T2GateItem, figures: dict[str, Any]) -> tuple[float, float] | str
     return actual, expected
 
 
-def _relative_gap(item: T2GateItem, figures: dict[str, Any]) -> tuple[bool, str]:
+def _relative_gap(item: T2GateItem, figures: dict[str, Any], quote: str = "") -> tuple[bool, str]:
     pair = _gap(item, figures)
     if isinstance(pair, str):
         return False, pair
@@ -67,7 +67,7 @@ def _relative_gap(item: T2GateItem, figures: dict[str, Any]) -> tuple[bool, str]
     return ok, f"{actual:g} vs {expected:g} is {gap:.1%}; needs more than {threshold:.0%}"
 
 
-def _abs_gap(item: T2GateItem, figures: dict[str, Any]) -> tuple[bool, str]:
+def _abs_gap(item: T2GateItem, figures: dict[str, Any], quote: str = "") -> tuple[bool, str]:
     pair = _gap(item, figures)
     if isinstance(pair, str):
         return False, pair
@@ -77,29 +77,50 @@ def _abs_gap(item: T2GateItem, figures: dict[str, Any]) -> tuple[bool, str]:
     return round(gap, 6) > threshold, f"{actual:g} vs {expected:g} differs by {gap:g}; needs more than {threshold:g}"
 
 
-def _decision_surprise(item: T2GateItem, figures: dict[str, Any]) -> tuple[bool, str]:
-    """Emergency action passes. A cut or hike by a bank listed in params.any_change_banks passes
-    whatever was expected. Anything else (a hold, or a change by another bank) passes only if
-    the article says a different decision was expected; no stated expectation fails."""
+_OTHER_BANK = re.compile(
+    r"\b(monetary authority|reserve bank|national bank|bundesbank|banque|banco|bank of (?!england\b|japan\b)\w+)"
+)
+
+
+def _named_major_bank(quote: str, aliases: list[str]) -> str | None:
+    """The listed bank (alias) the evidence quote names, or None. The listed bank must be the
+    first bank the quote mentions: "The Hong Kong Monetary Authority followed the US Federal
+    Reserve" is about the Hong Kong authority, not the Fed."""
+    text = " ".join(quote.lower().split())
+    found = [(m.start(), alias) for alias in aliases if (m := re.search(rf"\b{re.escape(alias)}\b", text))]
+    if not found:
+        return None
+    start, alias = min(found)
+    other = _OTHER_BANK.search(text)
+    if other and other.start() < start:
+        return None
+    return alias
+
+
+def _decision_surprise(item: T2GateItem, figures: dict[str, Any], quote: str) -> tuple[bool, str]:
+    """Emergency action passes. A cut or hike passes whatever was expected if the evidence quote
+    names one of params.any_change_banks as the acting bank. Anything else (a hold, or a change
+    by a bank the quote does not name) passes only if the article says a different decision was
+    expected; no stated expectation fails."""
     decision, expected = _text(figures, "decision"), _text(figures, "expected_decision")
     if not decision:
         return False, "decision missing"
     if decision == "emergency_action":
         return True, "emergency action"
-    bank = " ".join(str(figures.get("bank") or "").lower().split())
-    if decision in ("cut", "hike") and any(
-        re.search(rf"\b{re.escape(alias)}\b", bank) for alias in item.params.get("any_change_banks", [])
-    ):
-        return True, f"{decision} by {bank}: any change by this bank counts"
+    bank = _named_major_bank(quote, item.params.get("any_change_banks", [])) if decision in ("cut", "hike") else None
+    if bank:
+        return True, f"{decision} by {bank} (named in the quote): any change by this bank counts"
     if expected not in ("cut", "hike", "hold"):
         return False, "expected decision missing"
     return decision != expected, f"decided {decision}, expected {expected}"
 
 
-def _kind_min(item: T2GateItem, figures: dict[str, Any]) -> tuple[bool, str]:
-    """Event kinds in params.free_kinds pass on their own; params.numeric_kind needs
+def _kind_min(item: T2GateItem, figures: dict[str, Any], quote: str = "") -> tuple[bool, str]:
+    """The figure named by params.kind_field (default event_kind) is a closed enum. Kinds in
+    params.free_kinds pass on their own; params.numeric_kind needs
     amount (x the currency rate, if params.rates is set) of at least params.threshold."""
-    kind = _text(figures, "event_kind")
+    kind_field = item.params.get("kind_field", "event_kind")
+    kind = _text(figures, kind_field)
     if kind in item.params.get("free_kinds", []):
         return True, f"{kind}"
     if kind != item.params.get("numeric_kind"):
@@ -117,7 +138,7 @@ def _kind_min(item: T2GateItem, figures: dict[str, Any]) -> tuple[bool, str]:
     return amount >= threshold, f"{kind} amount {amount:g}; needs at least {threshold:g}"
 
 
-RULES: dict[str, Callable[[T2GateItem, dict[str, Any]], tuple[bool, str]]] = {
+RULES: dict[str, Callable[[T2GateItem, dict[str, Any], str], tuple[bool, str]]] = {
     "relative_gap": _relative_gap,
     "abs_gap": _abs_gap,
     "decision_surprise": _decision_surprise,
@@ -125,12 +146,22 @@ RULES: dict[str, Callable[[T2GateItem, dict[str, Any]], tuple[bool, str]]] = {
 }
 
 
-def check_figures(item: T2GateItem, figures: Any) -> tuple[bool, str]:
-    """(passes, reason) for the figures the model returned for `item`. Items without a rule pass."""
+def check_figures(item: T2GateItem, figures: Any, quote: str | None = None) -> tuple[bool, str]:
+    """(passes, reason) for the figures the model returned for `item`. Items without a rule pass.
+
+    `quote` is the evidence quote. If the item has quote_cues (regexes), a story whose
+    rule passes is still demoted unless the quote matches one of them: the model picks the
+    event kind itself and will label "accused of corruption" as "charged" to fit the item it
+    chose, but it cannot make the quote contain words the article does not use. quote=None
+    skips the cue check (unit tests of the figure rules alone)."""
     if not item.rule:
         return True, "no numeric rule"
     if item.rule not in RULES:
         raise ValueError(f"unknown T2 gate rule {item.rule!r} on item {item.id}")
     if not isinstance(figures, dict):
         return False, "no figures returned"
-    return RULES[item.rule](item, figures)
+    ok, detail = RULES[item.rule](item, figures, quote or "")
+    cues = item.quote_cues
+    if ok and cues and quote is not None and not any(re.search(cue, quote, re.IGNORECASE) for cue in cues):
+        return False, f"{detail}, but the quote has no wording of that event"
+    return ok, detail
