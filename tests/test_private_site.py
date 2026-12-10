@@ -103,13 +103,27 @@ LOGIN = httpx.Response(302, headers={"location": f"https://{TEAM}/cdn-cgi/access
     ],
 )
 def test_anything_but_the_access_login_counts_as_exposed(response: httpx.Response) -> None:
-    bad = private_site.exposed_addresses(["p.pages.dev"], TEAM, delay=0, get=lambda url: response)
-    assert len(bad) == len(private_site._CHECK_PATHS)
+    exposed, unreachable = private_site.check_addresses(
+        ["p.pages.dev"], TEAM, delay=0, get=lambda url: response
+    )
+    assert len(exposed) == len(private_site._CHECK_PATHS) and unreachable == []
+
+
+@pytest.mark.parametrize("response", [None, httpx.Response(522)])
+def test_an_address_that_serves_nothing_is_not_called_exposed(response) -> None:
+    def get(url: str) -> httpx.Response:
+        if response is None:
+            raise httpx.ConnectError("certificate not ready")
+        return response
+
+    exposed, unreachable = private_site.check_addresses(["new.p.pages.dev"], TEAM, delay=0, get=get)
+    assert exposed == [] and len(unreachable) == len(private_site._CHECK_PATHS)
 
 
 def test_login_redirect_passes_and_a_slow_new_address_is_retried() -> None:
     answers = [httpx.Response(404), LOGIN, LOGIN, LOGIN]
-    assert private_site.exposed_addresses(["p.pages.dev"], TEAM, delay=0, get=lambda u: answers.pop(0)) == []
+    result = private_site.check_addresses(["p.pages.dev"], TEAM, delay=0, get=lambda u: answers.pop(0))
+    assert result == ([], [])
 
 
 class FakeApi:
@@ -138,7 +152,8 @@ class FakeApi:
 @pytest.fixture
 def cloud(monkeypatch: pytest.MonkeyPatch, tmp_path: Path):
     """Fake everything outside the PC; record uploads and alerts."""
-    state: dict = {"uploads": [], "alerts": [], "checks": [], "exposed_after": 99, "fail": 0}
+    state: dict = {"uploads": [], "alerts": [], "checks": [], "exposed_after": 99, "fail": 0,
+                   "unreachable": []}
     api = FakeApi(SETTINGS)
     dist = tmp_path / "dist"
     dist.mkdir()
@@ -152,12 +167,13 @@ def cloud(monkeypatch: pytest.MonkeyPatch, tmp_path: Path):
 
     def exposed(hosts, team, **kwargs):
         state["checks"].append(hosts)
-        return ["https://p.pages.dev/"] if len(state["checks"]) > state["exposed_after"] else []
+        bad = ["https://p.pages.dev/"] if len(state["checks"]) > state["exposed_after"] else []
+        return bad, list(state["unreachable"])
 
     monkeypatch.setattr(private_site, "Api", lambda s: api)
     monkeypatch.setattr(private_site, "build_frontend", lambda: dist)
     monkeypatch.setattr(private_site, "upload_stage", upload_stage)
-    monkeypatch.setattr(private_site, "exposed_addresses", exposed)
+    monkeypatch.setattr(private_site, "check_addresses", exposed)
     monkeypatch.setattr(private_site, "notify", lambda title, msg, **kw: state["alerts"].append(msg))
     state["api"] = api
     return state
@@ -190,6 +206,20 @@ def test_exposure_after_upload_takes_the_site_down(cfg, cloud, tmp_path) -> None
     assert "Nothing is published here" in cloud["uploads"][1]
     assert {"0", "1"} <= set(cloud["api"].deleted)
     assert any("EXPOSED" in a for a in cloud["alerts"])
+
+
+def test_unreachable_deployment_address_alerts_but_takes_nothing_down(cfg, cloud, tmp_path) -> None:
+    cloud["unreachable"] = ["https://h0.p.pages.dev/"]
+    assert _deploy(cfg, tmp_path) == 1
+    assert cloud["uploads"] == ["app"], "no empty page over a good upload"
+    assert cloud["api"].deleted == ["2"], "only the usual pruning"
+    assert any("could not check" in a for a in cloud["alerts"])
+
+
+def test_no_upload_when_the_main_address_cannot_be_checked(cfg, cloud, tmp_path) -> None:
+    cloud["unreachable"] = ["https://p.pages.dev/"]
+    assert _deploy(cfg, tmp_path) == 1
+    assert cloud["uploads"] == []
 
 
 def test_upload_is_retried_once_then_alerts(cfg, cloud, tmp_path) -> None:

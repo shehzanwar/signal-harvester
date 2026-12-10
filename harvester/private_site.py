@@ -164,23 +164,31 @@ def is_login_redirect(res: httpx.Response, team_domain: str) -> bool:
             and target.path.startswith("/cdn-cgi/access/login"))
 
 
-def exposed_addresses(
-    hosts: list[str], team_domain: str, *, attempts: int = 5, delay: float = 12,
+def check_addresses(
+    hosts: list[str], team_domain: str, *, attempts: int = 10, delay: float = 15,
     get: Callable[[str], httpx.Response] | None = None,
-) -> list[str]:
-    """URLs that did not answer a signed-out request with the Access login.
+) -> tuple[list[str], list[str]]:
+    """Ask for each address signed out. Returns (exposed, unreachable) URLs.
 
-    A 200 counts at once. Anything else that is not the login (a new address that
-    is not up yet) is retried before it counts.
+    Exposed: the site answered with something other than the Access login. A 200
+    counts at once; other answers are retried first, as a new address may still be
+    coming up. Unreachable: no answer, or a Cloudflare server error, on every
+    try. Nothing was served, so that is not an exposure; a new deployment's
+    address can take minutes to accept connections.
     """
     def fetch(url: str) -> httpx.Response:
         return httpx.get(url, follow_redirects=False, timeout=30)
 
     get = get or fetch
-    bad: list[str] = []
+    exposed: list[str] = []
+    unreachable: list[str] = []
+    waited: set[str] = set()  # hosts already found unreachable: do not wait again
     for host in hosts:
         for path in _CHECK_PATHS:
             url = f"https://{host}{path}"
+            if host in waited:
+                unreachable.append(url)
+                continue
             for attempt in range(1, attempts + 1):
                 try:
                     res = get(url)
@@ -188,11 +196,18 @@ def exposed_addresses(
                     res = None
                 if res is not None and is_login_redirect(res, team_domain):
                     break
-                if (res is not None and res.status_code == 200) or attempt == attempts:
-                    bad.append(url)
+                if res is not None and res.status_code == 200:
+                    exposed.append(url)
+                    break
+                if attempt == attempts:
+                    if res is None or res.status_code >= 500:
+                        unreachable.append(url)
+                        waited.add(host)
+                    else:
+                        exposed.append(url)
                     break
                 time.sleep(delay)
-    return bad
+    return exposed, unreachable
 
 
 def _hosts_of(deployment: dict) -> list[str]:
@@ -241,11 +256,16 @@ def check(settings: Settings | None = None) -> int:
     except CloudflareError as exc:
         print(f"Could not list the addresses: {exc}")
         return 1
-    bad = exposed_addresses(hosts, s.team_domain)
+    exposed, unreachable = check_addresses(hosts, s.team_domain)
     for host in hosts:
-        state = "EXPOSED" if any(urlsplit(u).hostname == host for u in bad) else "asks for login"
+        if any(urlsplit(u).hostname == host for u in exposed):
+            state = "EXPOSED"
+        elif any(urlsplit(u).hostname == host for u in unreachable):
+            state = "not reachable yet; run this again in a few minutes"
+        else:
+            state = "asks for login"
         print(f"  {host:<48} {state}")
-    return 1 if bad else 0
+    return 1 if exposed or unreachable else 0
 
 
 # ── limits ────────────────────────────────────────────────────────────────────
@@ -313,9 +333,12 @@ def deploy(
         api = Api(s)
         if not placeholder:
             # Never send private data to a site that is not already behind the login.
-            open_now = exposed_addresses(_all_hosts(api, api.deployments()), s.team_domain)
-            if open_now:
-                _alert(f"Not uploading: no login on {', '.join(open_now)}", "urgent")
+            hosts = _all_hosts(api, api.deployments())
+            exposed, unreachable = check_addresses(hosts, s.team_domain)
+            # The main address is listed first and must show the login itself.
+            exposed += [u for u in unreachable if urlsplit(u).hostname == hosts[0]]
+            if exposed:
+                _alert(f"Not uploading: no login seen on {', '.join(exposed)}", "urgent")
                 return 1
         for attempt in (1, 2):
             try:
@@ -337,17 +360,22 @@ def deploy(
         deployments = api.deployments()
         for old in deployments[_KEEP_DEPLOYMENTS:]:
             api.delete_deployment(old["id"])
-        bad = exposed_addresses(_all_hosts(api, deployments[:_KEEP_DEPLOYMENTS]), s.team_domain)
+        bad, unreachable = check_addresses(
+            _all_hosts(api, deployments[:_KEEP_DEPLOYMENTS]), s.team_domain
+        )
     except Exception as exc:
         # Listing failed: still check the main address, which needs no API.
-        bad = exposed_addresses([s.host], s.team_domain)
+        bad, unreachable = check_addresses([s.host], s.team_domain)
         _alert(f"Uploaded, but not every address could be checked: {exc}", "urgent")
         if not bad:
             return 1
-        deployments = []
     if bad:
         _alert(f"EXPOSED without a login: {', '.join(bad)}. Taking it down.", "urgent")
         _contain(s, api, bad, work)
+        return 1
+    if unreachable:
+        _alert(f"Uploaded, but could not check: {', '.join(unreachable)}. "
+               "Run private-check in a few minutes.")
         return 1
 
     _warn_near_limits(_measure(api, stage))
