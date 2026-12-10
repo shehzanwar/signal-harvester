@@ -105,6 +105,15 @@ def load_golden():
 def load_batch(n):
     con = sqlite3.connect("file:output/daily-briefing/daily-briefing.db?mode=ro", uri=True)
     con.row_factory = sqlite3.Row
+    pinned = os.environ.get("BENCH_BATCH_IDS")  # json file: list or dict of article ids to use as the batch
+    if pinned:
+        ids = list(json.load(open(pinned, encoding="utf-8")))
+        marks = ",".join("?" * len(ids))
+        rows = con.execute(
+            f"SELECT id,title,url,feed_name,published_at,summary,extracted_text FROM articles WHERE id IN ({marks}) ORDER BY id",
+            ids,
+        ).fetchall()
+        return "pinned", [dict(r) for r in rows]
     day = con.execute(
         "SELECT date(started_at) d FROM runs ORDER BY started_at DESC LIMIT 1"
     ).fetchone()["d"]

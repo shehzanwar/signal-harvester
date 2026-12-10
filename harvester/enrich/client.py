@@ -119,6 +119,18 @@ _T2_GATE_SYSTEM = (
 )
 
 
+def _parse_gate_reply(reply: str) -> dict[str, Any]:
+    """The first JSON object in a second-pass reply. Text after it (a second object, a note) is
+    ignored; no object, or one that is not valid JSON, raises ValueError."""
+    start = reply.find("{")
+    if start < 0:
+        raise ValueError("no JSON object in the second-pass reply")
+    data, _ = json.JSONDecoder().raw_decode(reply[start:])
+    if not isinstance(data, dict):
+        raise ValueError("the second-pass reply is not a JSON object")
+    return data
+
+
 def _gate_items_text(gate: list[T2GateItem]) -> str:
     lines = []
     for item in gate:
@@ -308,11 +320,7 @@ class EnrichmentClient:
         system = _T2_GATE_SYSTEM.format(items=_gate_items_text(gate))
         info: dict[str, Any] = {"first_pass": "T2", "criterion": None, "quote": None, "result": "error"}
         try:
-            reply = self._call_llamacpp(f"Title: {title}\n\n{text}", override_system=system)
-            match = re.search(r"\{.*\}", reply, re.DOTALL)
-            if not match:
-                raise ValueError("no JSON object in the second-pass reply")
-            data = json.loads(match.group(0))
+            data = self._gate_reply(f"Title: {title}\n\n{text}", system, article.get("id", "?"))
             criterion = str(data.get("criterion", "none")).strip()
             quote = str(data.get("evidence_quote", "")).strip()
             info["criterion"], info["quote"] = criterion, quote
@@ -337,6 +345,21 @@ class EnrichmentClient:
             storage["tier"] = "T3"
             storage["tier_rationale"] = f"T2 not confirmed ({why}). {storage.get('tier_rationale', '')}"[:500]
         storage["_t2_gate"] = info
+
+    def _gate_reply(self, user_msg: str, system: str, article_id: str) -> dict[str, Any]:
+        """One second-pass call, parsed. A malformed reply gets one retry with the parse error
+        fed back (as the first pass does); a second bad reply raises ValueError, and the caller
+        keeps T2."""
+        reply = self._call_llamacpp(user_msg, override_system=system)
+        try:
+            return _parse_gate_reply(reply)
+        except ValueError as exc:
+            log.warning("t2_gate_malformed_reply id=%s error=%s - retrying once", article_id, exc)
+            history = [
+                {"role": "assistant", "content": reply},
+                {"role": "user", "content": _RETRY_FEEDBACK.format(error=exc)},
+            ]
+            return _parse_gate_reply(self._call_llamacpp(user_msg, override_system=system, history=history))
 
     def _enrich_llamacpp(
         self,

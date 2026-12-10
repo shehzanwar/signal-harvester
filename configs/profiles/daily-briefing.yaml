@@ -315,12 +315,20 @@ tiers:
   # articles: T2 precision 29% -> 86%, recall 75% unchanged. Costs ~0.9 s per first-pass T2.
   T2_gate_enabled: true
   T2_gate:
+    # List order matters to the 8B model. Probed 2026-12-10: new items go last, and
+    # national_figure_charged sits 11th: higher up it grabs the Virgin Islands housing story
+    # (golden T3); lower down, DOJ/Megaspeed (T2) comes back as none. Re-probe before reordering.
     - id: rate_surprise
-      text: "Central bank decision that surprises consensus (a hold when a cut was expected, or an emergency action)"
+      # Wording matters: a longer or differently ordered version of this sentence made the 8B model
+      # answer "none" for unrelated stories (Ghana sentence, Morgan Stanley) in the 2026-12-09 probe.
+      # The finer rule (other banks and holds only on a stated surprise) lives in code, not here.
+      text: "Central bank rate decision: a hike or cut by the Fed, ECB, Bank of England or Bank of Japan, a hold that surprises consensus, or an emergency action"
       figures:
+        bank: "the central bank's name as the article gives it"
         decision: "what the central bank decided: cut, hike, hold or emergency_action"
         expected_decision: "what the article says markets or economists expected: cut, hike or hold; null if it does not say"
       rule: decision_surprise
+      params: {any_change_banks: [fed, federal reserve, ecb, european central bank, bank of england, boe, bank of japan, boj]}
     - id: data_surprise
       text: "Major economic data release (CPI, NFP, GDP) whose confirmed number differs meaningfully from forecast (more than 0.3pp or a 2+ sigma surprise); in-line prints do not count"
       figures:
@@ -359,10 +367,10 @@ tiers:
       text: "Major product launch from Apple, Google, Microsoft, Meta or Amazon with a confirmed ship date"
     - id: cve_exploited
       text: "CVE with active exploitation in the wild and a vendor patch available"
-    - id: national_figure_charged
-      text: "Criminal charges or a conviction of a national-level figure (head of state or government, minister, governor, CEO of a major company), or a major national-security or sanctions enforcement case"
     - id: record_protests
       text: "Nationwide protests confirmed at record scale ('largest in a decade' or more), or a declared national state of emergency"
+    - id: national_figure_charged
+      text: "Criminal charges or a conviction of a national-level figure (head of state or government, minister, governor, CEO of a major company), or a major national-security or sanctions enforcement case"
     - id: breach_or_health_data
       text: "Confirmed data breach affecting 10M+ people or shutting down a major service, or new official or peer-reviewed data measuring a large change in deaths or disease"
       figures:
@@ -372,6 +380,18 @@ tiers:
       params: {numeric_kind: breach, free_kinds: [service_shutdown, health_data], threshold: 10000000}
     - id: governing_power_shift
       text: "A formal step that would change who governs a country (a government-formation or no-confidence vote, or a coalition collapse), or the result of a main opposition party leadership contest"
+    - id: top_court_ruling
+      text: "Final ruling by a country's highest court that decides a case (not oral arguments, filings or lower courts)"
+      figures:
+        event_kind: "final_ruling (the highest court has decided the case), oral_argument, filing, lower_court or other"
+      rule: kind_min
+      params: {free_kinds: [final_ruling]}
+    - id: leader_attack
+      text: "Confirmed attack or assassination attempt on a sitting head of state or government"
+      figures:
+        event_kind: "attack_on_leader (a confirmed attack or assassination attempt against a sitting head of state or government) or other"
+      rule: kind_min
+      params: {free_kinds: [attack_on_leader]}
 
 llm:
   backend: llamacpp

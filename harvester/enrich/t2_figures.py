@@ -78,11 +78,19 @@ def _abs_gap(item: T2GateItem, figures: dict[str, Any]) -> tuple[bool, str]:
 
 
 def _decision_surprise(item: T2GateItem, figures: dict[str, Any]) -> tuple[bool, str]:
+    """Emergency action passes. A cut or hike by a bank listed in params.any_change_banks passes
+    whatever was expected. Anything else (a hold, or a change by another bank) passes only if
+    the article says a different decision was expected; no stated expectation fails."""
     decision, expected = _text(figures, "decision"), _text(figures, "expected_decision")
     if not decision:
         return False, "decision missing"
     if decision == "emergency_action":
         return True, "emergency action"
+    bank = " ".join(str(figures.get("bank") or "").lower().split())
+    if decision in ("cut", "hike") and any(
+        re.search(rf"\b{re.escape(alias)}\b", bank) for alias in item.params.get("any_change_banks", [])
+    ):
+        return True, f"{decision} by {bank}: any change by this bank counts"
     if expected not in ("cut", "hike", "hold"):
         return False, "expected decision missing"
     return decision != expected, f"decided {decision}, expected {expected}"

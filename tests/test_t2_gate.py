@@ -104,7 +104,7 @@ def test_quote_match_ignores_case_whitespace_and_curly_quotes(monkeypatch):
 
 
 def test_t2_kept_when_gate_reply_is_unparseable(monkeypatch):
-    result, _ = _enrich(monkeypatch, [_first_pass("T2"), "I think this is notable."])
+    result, _ = _enrich(monkeypatch, [_first_pass("T2"), "I think this is notable.", "Still not JSON."])
     assert result["tier"] == "T2"
     assert result["_t2_gate"]["result"] == "error"
 
@@ -360,3 +360,116 @@ def test_item_without_a_rule_keeps_on_item_and_quote_alone(monkeypatch):
     gate_reply = json.dumps({"criterion": "breach_or_health_data", "evidence_quote": _QUOTE})
     result, _ = _enrich(monkeypatch, [_first_pass("T2"), gate_reply])  # test list items have no rule
     assert result["tier"] == "T2"
+
+
+# --- top court rulings, attacks on leaders, wider central-bank rule, malformed-reply retry --------
+
+_SCOTUS_RULING = (
+    "In a 9-0 decision today, the Supreme Court adopted a broad definition of the word consumer in a 1988 law "
+    "that protects the privacy of customers who buy goods or services from video providers. The court ruled "
+    "against media giant Paramount, which argued for a narrow definition of consumer."
+)
+_SCOTUS_ARGUMENT = (
+    "WASHINGTON (AP) - The Supreme Court wrestled Tuesday with a strict Arizona law that requires proof of "
+    "citizenship for voter registration. The high court heard arguments in an appeal from the Republican "
+    "National Committee after lower courts found the provisions ran afoul of federal voting laws."
+)
+_COLOMBIA = (
+    "Colombian President Abelardo De La Espriella said on Wednesday that a drone attack in the southwestern "
+    "city of Pasto, which killed one person, appeared to have been directed at him. He called the incident "
+    "a terrorist attack and said the drone missed the helicopter assigned for his travel in the city."
+)
+
+
+def test_supreme_court_9_0_ruling_is_kept(monkeypatch):
+    article = {"id": "sc", "title": "Supreme Court's 9-0 ruling against Paramount helps users fight privacy violations",
+               "extracted_text": _SCOTUS_RULING}
+    reply = {"criterion": "top_court_ruling", "evidence_quote": "In a 9-0 decision today, the Supreme Court adopted a broad "
+             "definition of the word consumer in a 1988 law that protects the privacy of customers who buy goods or services from video providers.",
+             "figures": {"event_kind": "final_ruling"}}
+    result, _ = _enrich_real_gate(monkeypatch, article, reply)
+    assert result["tier"] == "T2"
+    assert result["_t2_gate"]["result"] == "kept"
+
+
+def test_supreme_court_oral_argument_is_demoted(monkeypatch):
+    article = {"id": "sa", "title": "Supreme Court hears RNC appeal over Arizona citizenship proof",
+               "extracted_text": _SCOTUS_ARGUMENT}
+    reply = {"criterion": "top_court_ruling",
+             "evidence_quote": "The Supreme Court wrestled Tuesday with a strict Arizona law that requires proof of citizenship for voter registration.",
+             "figures": {"event_kind": "oral_argument"}}
+    result, _ = _enrich_real_gate(monkeypatch, article, reply)
+    assert result["tier"] == "T3"
+    assert result["_t2_gate"]["result"] == "demoted_figures"
+    # a model that names the item but gives no kind is demoted as well
+    assert not check_figures(_item("top_court_ruling"), {})[0]
+    assert not check_figures(_item("top_court_ruling"), {"event_kind": "lower_court"})[0]
+
+
+def test_colombia_president_drone_attack_is_kept_with_one_death(monkeypatch):
+    article = {"id": "co", "title": "Colombia president says he was targeted by drone strike", "extracted_text": _COLOMBIA}
+    reply = {"criterion": "leader_attack",
+             "evidence_quote": "Colombian President Abelardo De La Espriella said on Wednesday that a drone attack in the southwestern city of Pasto, which killed one person, appeared to have been directed at him.",
+             "figures": {"event_kind": "attack_on_leader"}}
+    result, _ = _enrich_real_gate(monkeypatch, article, reply)
+    assert result["tier"] == "T2"
+    assert result["_t2_gate"]["result"] == "kept"
+    assert not check_figures(_item("leader_attack"), {"event_kind": "other"})[0]
+
+
+def test_expected_fed_hike_is_kept_even_when_the_expected_decision_is_missing():
+    item = _item("rate_surprise")
+    assert check_figures(item, {"bank": "Federal Reserve", "decision": "hike", "expected_decision": None})[0]
+    assert check_figures(item, {"bank": "the Fed", "decision": "cut"})[0]
+    assert check_figures(item, {"bank": "European Central Bank", "decision": "hike", "expected_decision": "hike"})[0]
+    assert check_figures(item, {"bank": "Bank of Japan", "decision": "hike"})[0]
+    assert check_figures(item, {"bank": "Bank of England", "decision": "cut"})[0]
+
+
+def test_hong_kong_follow_on_hike_is_demoted(monkeypatch):
+    article = {"id": "hk", "title": "Hong Kong Follows Fed Rate Hike, Testing Property Rebound",
+               "extracted_text": "The Hong Kong Monetary Authority followed the US Federal Reserve in raising interest rates "
+               "for the second time in three months, a move that adds pressure on banks and a property market recovery."}
+    reply = {"criterion": "rate_surprise",
+             "evidence_quote": "The Hong Kong Monetary Authority followed the US Federal Reserve in raising interest rates for the second time in three months",
+             "figures": {"bank": "Hong Kong Monetary Authority", "decision": "hike", "expected_decision": None}}
+    result, _ = _enrich_real_gate(monkeypatch, article, reply)
+    assert result["tier"] == "T3"
+    assert result["_t2_gate"]["result"] == "demoted_figures"
+
+
+def test_other_banks_and_holds_still_need_a_stated_surprise():
+    item = _item("rate_surprise")
+    assert not check_figures(item, {"bank": "Federal Reserve", "decision": "hold", "expected_decision": "hold"})[0]
+    assert not check_figures(item, {"bank": "Federal Reserve", "decision": "hold", "expected_decision": None})[0]
+    assert check_figures(item, {"bank": "Federal Reserve", "decision": "hold", "expected_decision": "cut"})[0]
+    assert check_figures(item, {"bank": "Reserve Bank of Australia", "decision": "hike", "expected_decision": "hold"})[0]
+    assert not check_figures(item, {"bank": "Reserve Bank of Australia", "decision": "hike", "expected_decision": "hike"})[0]
+    assert check_figures(item, {"bank": "Swiss National Bank", "decision": "emergency_action"})[0]
+    assert not check_figures(item, {"bank": "Feddan Bank", "decision": "hike", "expected_decision": None})[0]  # not the Fed
+
+
+def test_malformed_gate_reply_is_retried_once_and_then_used(monkeypatch):
+    good = json.dumps({"criterion": "breach_or_health_data", "evidence_quote": _QUOTE})
+    result, calls = _enrich(monkeypatch, [_first_pass("T2"), '{"criterion": "breach_or_health_data" "evidence_quote":', good])
+    assert result["tier"] == "T2"
+    assert result["_t2_gate"]["result"] == "kept"
+    assert len(calls) == 3
+    # the retry shows the model its bad reply and the parse error
+    roles = [m["role"] for m in calls[2]["messages"]]
+    assert roles[-2:] == ["assistant", "user"]
+    assert "invalid" in calls[2]["messages"][-1]["content"].lower()
+
+
+def test_malformed_gate_reply_twice_keeps_t2(monkeypatch):
+    result, calls = _enrich(monkeypatch, [_first_pass("T2"), "not json", '{"criterion": '])
+    assert result["tier"] == "T2"
+    assert result["_t2_gate"]["result"] == "error"
+    assert len(calls) == 3
+
+
+def test_text_after_the_json_object_is_ignored(monkeypatch):
+    reply = json.dumps({"criterion": "none", "evidence_quote": ""}) + '\n{"note": "second object"}'
+    result, calls = _enrich(monkeypatch, [_first_pass("T2"), reply])
+    assert result["tier"] == "T3"  # parsed on the first try: no retry call
+    assert len(calls) == 2
