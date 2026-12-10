@@ -1,0 +1,11 @@
+{
+  "name": "signal-harvester-private-site",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "test": "node --test test/functions.test.js"
+  },
+  "devDependencies": {
+    "wrangler": "4.168.0"
+  }
+}

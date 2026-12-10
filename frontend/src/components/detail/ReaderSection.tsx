@@ -2,7 +2,7 @@ import { useState } from "react";
 import type { Article } from "../../types";
 import { SectionHeading } from "./SectionHeading";
 
-/** Private reader only: the extracted text of a free article. */
+/** Private site only: the extracted text of a free article. */
 export function ReaderView({ text }: { text: string }) {
   const [open, setOpen] = useState(false);
   return (
@@ -29,7 +29,7 @@ export function ReaderView({ text }: { text: string }) {
   );
 }
 
-/** Private reader only: the library's access page for a paywalled outlet. */
+/** Private site only: the library's access page for a paywalled outlet. */
 export function LibraryLink({ library }: { library: NonNullable<Article["library"]> }) {
   return (
     <a

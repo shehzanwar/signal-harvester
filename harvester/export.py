@@ -1,11 +1,14 @@
-"""Export pipeline data as static JSON for the public demo site.
+"""Export pipeline data as static JSON for the public demo and the private site.
 
 Usage: python -m harvester --profile <profile> export [--out output/site-data]
 
-Writes <out>/data/*.json only. The frontend is built separately by the deploy
-workflow, which copies these files into the build. The demo is public, so every
-field is listed explicitly below: article text, the RSS teaser, taste-profile
-matches and anything else not on a list never leaves the machine.
+Writes <out>/data/*.json only; the frontend is built separately. The demo is
+public, so every field is listed explicitly below: article text, the RSS teaser,
+taste-profile matches and anything else not on a list never leaves the machine.
+
+The private export (private=True) is for the owner's site behind a login. It adds
+taste matches, library links and the text of free articles, and bundles the
+detail of older days into one file per month so the file count stays flat.
 
 Layout (all under data/):
   meta.json, profile.json, stats.json, trends.json
@@ -24,6 +27,7 @@ from datetime import UTC, date, datetime, timedelta
 from pathlib import Path
 from typing import Any
 
+from harvester.access import is_free, library_link
 from harvester.cluster import attach_cluster_metadata
 from harvester.config import ProfileConfig
 from harvester.enrich.prompts import PROMPT_VERSION
@@ -41,14 +45,17 @@ DETAIL_FIELDS = (
     "tier_rationale", "sentiment_rationale", "predicted_reaction_rationale",
     "entities", "enriched_at",
 )
+# Added by the private export only. publish.py refuses to publish such an export.
+PRIVATE_CARD_FIELDS = ("taste_match", "library")
 
 # "On This Day" shows T1 stories published 7 and 30 days ago. The margins keep it
 # working when the PC has been off for a few days since the last export.
 _MEMORY_AGES = (range(6, 11), range(29, 35))
 
 
-def _card(article: dict[str, Any]) -> dict[str, Any]:
-    card = {k: article.get(k) for k in CARD_FIELDS}
+def _card(article: dict[str, Any], private: bool) -> dict[str, Any]:
+    fields = CARD_FIELDS + PRIVATE_CARD_FIELDS if private else CARD_FIELDS
+    card = {k: article.get(k) for k in fields}
     if (card.get("cluster_size") or 1) <= 1:
         card["cluster_size"] = card["cluster_sources"] = None
     if not card.get("social_score"):
@@ -61,7 +68,7 @@ def _detail(article: dict[str, Any]) -> dict[str, Any]:
     return {k: article[k] for k in DETAIL_FIELDS if article.get(k) not in (None, "", [])}
 
 
-def export_site(cfg: ProfileConfig, out_dir: str = DEFAULT_OUT) -> None:
+def export_site(cfg: ProfileConfig, out_dir: str = DEFAULT_OUT, private: bool = False) -> None:
     data_dir = Path(out_dir) / "data"
     # Start empty so a month or day that dropped out of the database does not linger.
     if data_dir.exists():
@@ -79,6 +86,8 @@ def export_site(cfg: ProfileConfig, out_dir: str = DEFAULT_OUT) -> None:
     for a in articles:
         a["category"] = cat_map.get(a.get("feed_name", ""), "general")
         a["subcategory"] = subcat_map.get(a.get("feed_name", ""), "")
+        if private:
+            a["library"] = library_link(a.get("url", ""), cfg)
 
     # "Today" is the latest day with articles, not the clock's: the same rule the
     # live API uses, so a re-export in the evening does not come out empty.
@@ -96,14 +105,20 @@ def export_site(cfg: ProfileConfig, out_dir: str = DEFAULT_OUT) -> None:
     details: dict[str, dict[str, Any]] = {}
     memories: list[dict[str, Any]] = []
     for a, day in zip(articles, days, strict=True):
-        card = _card(a)
+        card = _card(a, private)
         if day >= week_start:
             week.append(card)
             if day == latest:
                 today.append(card)
         else:
             months.setdefault(day[:7] or "unknown", []).append(card)
-        details.setdefault(day or "unknown", {})[a["id"]] = _detail(a)
+        detail = _detail(a)
+        # Text is only kept for retention.raw_data_days, so only recent days have it.
+        if private and a.get("extracted_text") and is_free(a, cfg):
+            detail["reader_text"] = a["extracted_text"]
+        # Private: one file per day for the last week, one per month before that.
+        key = day if not private or day >= week_start else day[:7]
+        details.setdefault(key or "unknown", {})[a["id"]] = detail
         if a.get("tier") == "T1" and (a.get("published_at") or "")[:10] in memory_days:
             memories.append(card)
 
@@ -123,6 +138,9 @@ def export_site(cfg: ProfileConfig, out_dir: str = DEFAULT_OUT) -> None:
         "static": True,
         "archive": sorted(months, reverse=True),
     }
+    if private:
+        meta["private"] = True
+        meta["detail_days"] = sorted((d for d in details if len(d) == 10), reverse=True)
 
     sizes: dict[str, tuple[int, int]] = {}
 

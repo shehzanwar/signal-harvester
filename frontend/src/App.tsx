@@ -8,6 +8,7 @@ import { LoadOlder } from "./components/app/LoadOlder";
 import { ModeToolbar } from "./components/app/ModeToolbar";
 import { NicheFilterRow, TagFilterRow } from "./components/app/NicheTagFilters";
 import { PullIndicator } from "./components/app/PullIndicator";
+import { SignInAgain } from "./components/app/SignInAgain";
 import { DesktopToolbar, MobileSearch } from "./components/app/SearchToolbars";
 import { BatchBar } from "./components/BatchBar";
 import { BottomNav } from "./components/BottomNav";
@@ -42,10 +43,10 @@ import type { Article } from "./types";
 export default function App() {
   const [search, setSearch] = useState("");
   const debouncedSearch = useDebouncedValue(search, 300);
-  // The demo and phones start on today-only (the demo's first paint then loads
-  // just today's cards); the desktop dashboard starts on everything. Either way
-  // "Today only" can be toggled off.
-  const [todayOnly, setTodayOnly] = useState(() => IS_STATIC_MODE || window.innerWidth < 640);
+  // Static mode (the demo and the private site) defaults to today-only so the
+  // first paint loads just today's cards; the local dashboard starts on
+  // everything. Either way "Today only" can be toggled off.
+  const [todayOnly, setTodayOnly] = useState(IS_STATIC_MODE);
   const [compact, setCompact] = useState(false);
   const [hideRead, setHideRead] = useState(false);
   const [filterSheet, setFilterSheet] = useState(false);
@@ -140,6 +141,8 @@ export default function App() {
       onPointerUp={endPull}
       onPointerCancel={endPull}
     >
+      <SignInAgain />
+
       {pullDistance > 0 && (
         <PullIndicator pullDistance={pullDistance} threshold={PULL_THRESHOLD} refreshing={refreshing} />
       )}

@@ -1,6 +1,6 @@
 """Which stories are free to read, and which a library card opens.
 
-Used by the private reader only: nothing here is exported to the public demo.
+Used by the private export only: nothing here reaches the public demo.
 """
 from __future__ import annotations
 

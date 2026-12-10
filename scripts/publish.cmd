@@ -47,6 +47,11 @@ SET PIPETEMPLOG=%TEMP%\signalharvester-pipeline-%LOGSTAMP%.log
 SET HEALTHLOGFILE=logs\healthcheck-%LOGSTAMP%.log
 SET LOGFILE=logs\pipeline-run-%LOGSTAMP%.log
 
+REM Feedback and follow taps from the private site, before anything else. A
+REM failure here is harmless: the taps wait on the site for the next run.
+IF NOT EXIST "logs" MKDIR "logs" >NUL 2>&1
+python -m harvester --profile "%PROFILE%" pull-taps >> "logs\taps-%LOGSTAMP%.log" 2>&1
+
 REM Skip the (45-60 min, GPU-heavy) health check + pipeline when today's run
 REM already completed, e.g. the 06:00 task ran and someone then double-clicks
 REM this script, or a catch-up start (StartWhenAvailable) overlaps a manual run.
@@ -144,7 +149,17 @@ ECHO [4/4] Pushing data to the data-briefing branch...
 REM One force-pushed commit on its own branch: nothing is committed to main.
 REM The push is retried once if it fails.
 python -m harvester --profile "%PROFILE%" publish-data --dir output\site-data
-IF ERRORLEVEL 1 (
+SET PUBLISH_RC=%ERRORLEVEL%
+
+REM The private site goes from this PC straight to Cloudflare, after the GitHub
+REM push and whether or not that push worked. Failures send an ntfy alert and do
+REM not fail the run. Does nothing until Cloudflare is set up in .env.
+ECHO.
+ECHO Uploading the private site... (log: logs\private-site-%LOGSTAMP%.log)
+python -m harvester --profile "%PROFILE%" private-deploy >> "logs\private-site-%LOGSTAMP%.log" 2>&1
+IF ERRORLEVEL 1 ECHO Private site upload failed. See the log.
+
+IF NOT "%PUBLISH_RC%"=="0" (
     ECHO Publish failed. Check your remote is configured.
     EXIT /B 1
 )

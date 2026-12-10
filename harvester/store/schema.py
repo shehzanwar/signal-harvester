@@ -115,6 +115,17 @@ CREATE TABLE IF NOT EXISTS taste_profile (
     updated_at  TEXT NOT NULL
 );
 
+-- Feedback and follow taps from the private site (see harvester/taps.py). The id
+-- is made on the phone, so a tap pulled twice is stored once. Never pruned.
+CREATE TABLE IF NOT EXISTS feedback (
+    id         TEXT PRIMARY KEY,
+    article_id TEXT,
+    action     TEXT NOT NULL,
+    value      TEXT,
+    created_at TEXT NOT NULL,
+    pulled_at  TEXT NOT NULL
+);
+
 CREATE INDEX IF NOT EXISTS idx_articles_status     ON articles(status);
 CREATE INDEX IF NOT EXISTS idx_articles_fetched_at ON articles(fetched_at);
 CREATE INDEX IF NOT EXISTS idx_enrichments_tier    ON enrichments(tier);

@@ -162,12 +162,10 @@ class ProfileConfig(BaseModel):
     # framing (see prompts/enrichment.md rule 2) is a soft target the model
     # can still miss on volatile days; this is the hard backstop.
     t1_daily_cap: int = 15
-    # Outlets whose text the private reader must not show, whatever feed linked them.
+    # Outlets whose text the private site must not show, whatever feed linked them.
     paywalled_domains: list[str] = Field(default_factory=list)
     # Usually set in the git-ignored configs/library.local.yaml (see load_profile).
     libraries: dict[str, LibraryConfig] = Field(default_factory=dict)
-    # Where the phone goes when the private reader cannot be reached.
-    public_demo_url: str | None = None
 
     @field_validator("feeds")
     @classmethod

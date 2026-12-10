@@ -86,24 +86,6 @@ class QueriesMixin(StoreBase):
                     art["social_score"] += s["score"] or 0
         return results
 
-    def get_article_detail(self, article_id: str) -> dict[str, Any] | None:
-        """One enriched article with its extracted text, for the private reader."""
-        with self._conn() as con:
-            row = con.execute(
-                """SELECT a.id, a.feed_name, a.url, a.extracted_text,
-                          e.tier_rationale, e.sentiment_rationale,
-                          e.predicted_reaction_rationale, e.entities, e.enriched_at
-                   FROM articles a
-                   JOIN enrichments e ON a.id = e.article_id
-                   WHERE a.id = ? AND a.status = 'enriched'""",
-                (article_id,),
-            ).fetchone()
-        if row is None:
-            return None
-        detail = dict(row)
-        detail["entities"] = json.loads(detail["entities"]) if detail.get("entities") else []
-        return detail
-
     def get_articles_page(
         self,
         *,

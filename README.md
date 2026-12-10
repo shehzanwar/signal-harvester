@@ -110,6 +110,9 @@ Full setup guide: [docs/setup.md](docs/setup.md)
 | `eval` | Score a model/prompt combo against the golden set |
 | `export` | Export the public demo's data files |
 | `publish-data` | Force-push the exported data to the `data-briefing` branch |
+| `private-deploy` | Build and upload the private site, then check it asks for a login |
+| `private-check` | Check that every private address asks for a login |
+| `pull-taps` | Save feedback and follow taps from the private site |
 | `obsidian` | Export articles to an Obsidian vault |
 | `briefing-exists` | Exit 0 if a productive run already finished today (used by `publish.cmd` to skip duplicate work) |
 
@@ -254,16 +257,16 @@ Implementation notes for the mobile, ranking and feature work: [docs/mobile-perf
 
 There are two surfaces:
 
-| | Public demo | Private reader |
+| | Public demo | Private site |
 |---|---|---|
-| Where | GitHub Pages | The dashboard on your PC, reached over Tailscale ([setup](docs/private-reader.md)) |
-| Shows | Headlines, AI summaries, tiers, links out | The same, plus the text of free articles and library links |
-| Build | `npm run build:static` (in CI), base `/signal-harvester/` | `npm run build`, base `/` |
-| Data | JSON files pushed by the PC | The live FastAPI backend |
+| Where | GitHub Pages | Cloudflare Pages behind a login ([setup](docs/private-site.md)) |
+| Shows | Headlines, AI summaries, tiers, links out | The same, plus free-article text, library links, taste matches, feedback and follow buttons |
+| Build | `npm run build:static` (in CI), base `/signal-harvester/` | `npm run build:private` (on the PC), base `/` |
+| Data | JSON files pushed to GitHub | JSON files uploaded straight to Cloudflare |
 
 `scripts/publish.cmd` runs the pipeline, exports the demo's data and force-pushes it as a single commit to the orphan `data-briefing` branch. [deploy.yml](.github/workflows/deploy.yml) then builds the frontend from `main`, adds that data and deploys. `main` gets no data commits. The export lists every field it publishes, so article text and personal fields stay on the PC.
 
-Building the static target into `frontend/dist/` (for example with `build -- --mode static`) breaks the private reader, which would then look for JSON files that don't exist on that server.
+The local FastAPI dashboard is separate: `npm run build` into `frontend/dist/`. Building a static target into that folder breaks it, since it would then look for JSON files that don't exist on that server.
 
 **Frontend vs. backend changes need different steps.** `docker-compose.yml` bind-mounts `./frontend/dist` into the `api` container, so `npm run build` updates the live dashboard immediately. It does **not** mount `harvester/`: that Python source is baked into the image at build time, so any change to `harvester/**` (API routes, DB schema, pipeline logic) needs an explicit rebuild:
 

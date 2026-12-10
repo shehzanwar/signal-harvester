@@ -5,19 +5,14 @@ from typing import Any
 
 from fastapi import FastAPI, HTTPException, Query
 from fastapi.middleware.cors import CORSMiddleware
-from fastapi.middleware.gzip import GZipMiddleware
 from fastapi.responses import FileResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
 
-from harvester.access import is_free, library_link
 from harvester.cluster import attach_cluster_metadata
 from harvester.config import ProfileConfig
 from harvester.store.db import Database
 
 _FRONTEND_DIST = Path(__file__).parent.parent / "frontend" / "dist"
-# Kept out of list responses: the text is fetched one story at a time, and only
-# for free outlets.
-_LIST_OMIT = ("extracted_text", "summary", "raw_response", "latency_ms", "guid")
 
 
 def build_app(cfg: ProfileConfig | None = None) -> FastAPI:
@@ -33,8 +28,6 @@ def build_app(cfg: ProfileConfig | None = None) -> FastAPI:
         allow_methods=["GET"],
         allow_headers=["*"],
     )
-
-    app.add_middleware(GZipMiddleware, minimum_size=1000)
 
     def _db() -> Database:
         if cfg is None:
@@ -62,25 +55,7 @@ def build_app(cfg: ProfileConfig | None = None) -> FastAPI:
         for a in articles:
             a["category"] = cat_map.get(a.get("feed_name", ""), "general")
             a["subcategory"] = subcat_map.get(a.get("feed_name", ""), "")
-            for key in _LIST_OMIT:
-                a.pop(key, None)
-            link = library_link(a.get("url", ""), cfg) if cfg else None
-            if link:
-                a["library"] = link
         return {"total": total, "items": articles}
-
-    @app.get("/api/articles/{article_id}")
-    def article_detail(article_id: str) -> dict[str, Any]:
-        detail = _db().get_article_detail(article_id)
-        if detail is None or cfg is None:
-            raise HTTPException(404, detail="No such article.")
-        text = detail.pop("extracted_text", None)
-        if text and is_free(detail, cfg):
-            detail["reader_text"] = text
-        link = library_link(detail["url"], cfg)
-        if link:
-            detail["library"] = link
-        return detail
 
     @app.get("/api/stats")
     def stats() -> dict[str, Any]:
@@ -110,7 +85,6 @@ def build_app(cfg: ProfileConfig | None = None) -> FastAPI:
             "feeds": [{"name": f.name, "url": f.url, "trust": f.trust} for f in cfg.feeds],
             "model": cfg.llm.model,
             "niches": {key: {"label": n.label, "emoji": n.emoji} for key, n in cfg.niches.items()},
-            "public_demo_url": cfg.public_demo_url,
         }
 
     # Serve built frontend as static files so `python -m harvester serve` is one-command demo

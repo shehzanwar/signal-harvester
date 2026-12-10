@@ -57,7 +57,7 @@ export interface Article {
   // social signals — aggregated across providers (hn, lemmy, mastodon)
   social?: SocialSignal[];
   social_score?: number;
-  // Private reader only; never present in the public demo's data.
+  // Private site only; never present in the public demo's data.
   library?: { name: string; url: string };
   reader_text?: string;
 }
@@ -70,7 +70,6 @@ export type ArticleDetail = Pick<
   | "predicted_reaction_rationale"
   | "entities"
   | "enriched_at"
-  | "library"
   | "reader_text"
 >;
 
@@ -116,7 +115,6 @@ export interface ProfileInfo {
   // configured, absent entirely on older backends/static exports predating
   // this field.
   niches?: Record<string, { label: string; emoji: string }>;
-  public_demo_url?: string | null;
 }
 
 export interface ArticlesResponse {
@@ -161,4 +159,6 @@ export interface StaticMeta {
   static: boolean;
   // Months with an archive file, newest first.
   archive?: string[];
+  // Private site: days with their own detail file; older days are in a month file.
+  detail_days?: string[];
 }

@@ -1,0 +1,10 @@
+#!/bin/sh
+# Blocks commits that contain key-like strings.
+# Enable once per clone: git config core.hooksPath .githooks
+for py in .venv/Scripts/python.exe .venv/bin/python python python3; do
+    if command -v "$py" >/dev/null 2>&1 && "$py" -c "" >/dev/null 2>&1; then
+        exec "$py" scripts/check_secrets.py
+    fi
+done
+echo "pre-commit: no Python found to run the secret scan" >&2
+exit 1

@@ -51,9 +51,12 @@ def _git(repo: Path, *args: str, env: dict[str, str] | None = None, cwd: Path | 
 def _check_export(data_dir: Path) -> int:
     """Refuse to replace the live data with a missing or empty export."""
     try:
-        total = int(json.loads((data_dir / "meta.json").read_text(encoding="utf-8"))["total_articles"])
+        meta = json.loads((data_dir / "meta.json").read_text(encoding="utf-8"))
+        total = int(meta["total_articles"])
     except (OSError, ValueError, KeyError) as exc:
         raise PublishError(f"No usable export in {data_dir} (meta.json): {exc}") from exc
+    if meta.get("private"):
+        raise PublishError(f"{data_dir} is a private export; it must never go to GitHub.")
     if total <= 0 or not (data_dir / "index-today.json").is_file():
         raise PublishError(f"Export in {data_dir} is empty; not publishing it.")
     return total
