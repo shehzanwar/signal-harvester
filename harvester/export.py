@@ -1,16 +1,26 @@
-"""Export pipeline data as static JSON for a portfolio snapshot site.
+"""Export pipeline data as static JSON for the public demo site.
 
-Usage: python -m harvester --profile <profile> export [--out site/]
+Usage: python -m harvester --profile <profile> export [--out output/site-data]
 
-Copies frontend/dist/ into site/ and writes site/data/*.json with the same
-shapes as the live API endpoints.  The frontend in static mode (VITE_STATIC=true)
-reads these files instead of calling /api/*.
+Writes <out>/data/*.json only. The frontend is built separately by the deploy
+workflow, which copies these files into the build. The demo is public, so every
+field is listed explicitly below: article text, the RSS teaser, taste-profile
+matches and anything else not on a list never leaves the machine.
+
+Layout (all under data/):
+  meta.json, profile.json, stats.json, trends.json
+  index-today.json    cards fetched on the latest run day
+  index-7d.json       cards fetched in the 7 days up to that day
+  archive/YYYY-MM.json  older cards by month, loaded on scroll or search
+  detail/YYYY-MM-DD.json  {id: rationales, entities}, loaded when a story is opened
+  memories.json       older T1 cards for the "On This Day" panel
 """
 from __future__ import annotations
 
+import gzip
 import json
 import shutil
-from datetime import UTC, datetime
+from datetime import UTC, date, datetime, timedelta
 from pathlib import Path
 from typing import Any
 
@@ -19,74 +29,84 @@ from harvester.config import ProfileConfig
 from harvester.enrich.prompts import PROMPT_VERSION
 from harvester.store.db import Database
 
-_FRONTEND_ROOT = Path(__file__).parent.parent / "frontend"
-# Prefer the dedicated static build (VITE_STATIC=true, base=/signal-harvester/)
-# over the live-API Docker build so exports stay self-contained.
-_FRONTEND_DIST = (
-    _FRONTEND_ROOT / "dist-static"
-    if (_FRONTEND_ROOT / "dist-static").exists()
-    else _FRONTEND_ROOT / "dist"
+DEFAULT_OUT = "output/site-data"
+
+CARD_FIELDS = (
+    "id", "feed_name", "url", "title", "published_at", "fetched_at", "tier",
+    "enrich_summary", "sentiment_label", "sentiment_score", "tags", "niches",
+    "category", "subcategory", "cluster_id", "cluster_size", "cluster_sources",
+    "social", "social_score", "predicted_reaction_label", "predicted_reaction_score",
+)
+DETAIL_FIELDS = (
+    "tier_rationale", "sentiment_rationale", "predicted_reaction_rationale",
+    "entities", "enriched_at",
 )
 
-# Fields to strip from articles before publishing (raw body, performance data)
-_STRIP_FIELDS = {"extracted_text", "summary", "raw_response", "latency_ms"}
+# "On This Day" shows T1 stories published 7 and 30 days ago. The margins keep it
+# working when the PC has been off for a few days since the last export.
+_MEMORY_AGES = (range(6, 11), range(29, 35))
 
 
-def export_site(cfg: ProfileConfig, out_dir: str = "site") -> None:
-    out = Path(out_dir)
-    data_dir = out / "data"
-    data_dir.mkdir(parents=True, exist_ok=True)
+def _card(article: dict[str, Any]) -> dict[str, Any]:
+    card = {k: article.get(k) for k in CARD_FIELDS}
+    if (card.get("cluster_size") or 1) <= 1:
+        card["cluster_size"] = card["cluster_sources"] = None
+    if not card.get("social_score"):
+        card["social_score"] = None
+    # tags stays even when empty (the UI reads its length).
+    return {k: v for k, v in card.items() if k == "tags" or v not in (None, "", [])}
+
+
+def _detail(article: dict[str, Any]) -> dict[str, Any]:
+    return {k: article[k] for k in DETAIL_FIELDS if article.get(k) not in (None, "", [])}
+
+
+def export_site(cfg: ProfileConfig, out_dir: str = DEFAULT_OUT) -> None:
+    data_dir = Path(out_dir) / "data"
+    # Start empty so a month or day that dropped out of the database does not linger.
+    if data_dir.exists():
+        shutil.rmtree(data_dir)
+    (data_dir / "archive").mkdir(parents=True)
+    (data_dir / "detail").mkdir()
 
     db = Database.from_config(cfg)
-
-    # ── Copy built frontend ──────────────────────────────────────────────────
-    if _FRONTEND_DIST.exists():
-        for item in _FRONTEND_DIST.iterdir():
-            dest = out / item.name
-            if item.is_dir():
-                if dest.exists():
-                    shutil.rmtree(dest)
-                shutil.copytree(item, dest)
-            else:
-                shutil.copy2(item, dest)
-        print(f"Copied frontend dist -> {out}/")
-    else:
-        print(
-            "WARNING: frontend/dist not found. "
-            "Run 'cd frontend && npm run build' before exporting."
-        )
-
-    # ── Fetch from DB ────────────────────────────────────────────────────────
     articles = db.get_enriched_articles()
-    clean = []
-    for art in articles:
-        a: dict[str, Any] = {
-            k: v for k, v in art.items() if k not in _STRIP_FIELDS
-        }
-        clean.append(a)
 
-    # Populate cluster_size / cluster_sources from cluster_id so the static site
-    # shows "N sources" badges — the live API does this at api.py:55.
-    attach_cluster_metadata(clean)
-
-    # Tag each article with its feed's category/subcategory for the dashboard nav.
+    # Over the whole set, so a cluster split across files still counts every source.
+    attach_cluster_metadata(articles)
     cat_map = cfg.feed_category_map()
     subcat_map = cfg.feed_subcategory_map()
-    for a in clean:
+    for a in articles:
         a["category"] = cat_map.get(a.get("feed_name", ""), "general")
         a["subcategory"] = subcat_map.get(a.get("feed_name", ""), "")
 
-    # Today tier: same "today" definition as the live API's today_only filter
-    # (get_articles_page / get_enriched_articles use fetched_at >= today's UTC
-    # date) so static and live modes agree on what counts as "today". Filtered
-    # from the already-clustered `clean` list, not re-queried, so cluster_size
-    # stays correct (a cluster's sibling articles from before the cutoff must
-    # still count toward its size).
-    today_cutoff = datetime.now(UTC).strftime("%Y-%m-%d")
-    today = [a for a in clean if (a.get("fetched_at") or "") >= today_cutoff]
+    # "Today" is the latest day with articles, not the clock's: the same rule the
+    # live API uses, so a re-export in the evening does not come out empty.
+    days = [(a.get("fetched_at") or "")[:10] for a in articles]
+    latest = max(days, default="") or datetime.now(UTC).strftime("%Y-%m-%d")
+    latest_date = date.fromisoformat(latest)
+    week_start = (latest_date - timedelta(days=6)).isoformat()
+    memory_days = {
+        (latest_date - timedelta(days=age)).isoformat() for ages in _MEMORY_AGES for age in ages
+    }
 
-    stats = db.get_stats()
-    trends = db.get_trends(days=30)
+    today: list[dict[str, Any]] = []
+    week: list[dict[str, Any]] = []
+    months: dict[str, list[dict[str, Any]]] = {}
+    details: dict[str, dict[str, Any]] = {}
+    memories: list[dict[str, Any]] = []
+    for a, day in zip(articles, days, strict=True):
+        card = _card(a)
+        if day >= week_start:
+            week.append(card)
+            if day == latest:
+                today.append(card)
+        else:
+            months.setdefault(day[:7] or "unknown", []).append(card)
+        details.setdefault(day or "unknown", {})[a["id"]] = _detail(a)
+        if a.get("tier") == "T1" and (a.get("published_at") or "")[:10] in memory_days:
+            memories.append(card)
+
     profile_info = {
         "profile": cfg.profile,
         "dashboard_title": cfg.dashboard_title,
@@ -98,31 +118,42 @@ def export_site(cfg: ProfileConfig, out_dir: str = "site") -> None:
     meta = {
         "exported_at": datetime.now(UTC).isoformat(),
         "prompt_version": PROMPT_VERSION,
-        "total_articles": len(clean),
+        "total_articles": len(articles),
         "profile": cfg.profile,
         "static": True,
+        "archive": sorted(months, reverse=True),
     }
 
-    # ── Write data files ─────────────────────────────────────────────────────
-    def write(name: str, obj: Any) -> int:
-        path = data_dir / name
-        text = json.dumps(obj, ensure_ascii=False, default=str)
-        path.write_text(text, encoding="utf-8")
-        return len(text)
+    sizes: dict[str, tuple[int, int]] = {}
 
-    sizes = {
-        "articles.json": write("articles.json", {"total": len(clean), "items": clean}),
-        "articles-today.json": write("articles-today.json", {"total": len(today), "items": today}),
-        "stats.json": write("stats.json", stats),
-        "trends.json": write("trends.json", trends),
-        "profile.json": write("profile.json", profile_info),
-        "meta.json": write("meta.json", meta),
-    }
+    def write(name: str, obj: Any) -> None:
+        raw = json.dumps(obj, ensure_ascii=False, default=str, separators=(",", ":")).encode("utf-8")
+        (data_dir / name).write_bytes(raw)
+        sizes[name] = (len(raw), len(gzip.compress(raw, 6)))
 
-    print("\nData files written:")
-    for name, size in sizes.items():
-        print(f"  site/data/{name:<20} {size/1024:.1f} KB")
+    write("index-today.json", {"total": len(today), "items": today})
+    write("index-7d.json", {"total": len(week), "items": week})
+    for month, items in months.items():
+        write(f"archive/{month}.json", {"total": len(items), "items": items})
+    for day, entries in details.items():
+        write(f"detail/{day}.json", entries)
+    write("memories.json", {"total": len(memories), "items": memories})
+    write("stats.json", db.get_stats())
+    write("trends.json", db.get_trends(days=30))
+    write("profile.json", profile_info)
+    write("meta.json", meta)
 
-    print(f"\nExport complete: {len(clean)} articles -> {out_dir}/")
-    print(f"Preview locally: python -m http.server 8080 --directory {out_dir}")
-    print("Deploy: push site/ to GitHub Pages or Cloudflare Pages.")
+    def report(label: str, names: list[str]) -> None:
+        raw = sum(sizes[n][0] for n in names)
+        gz = sum(sizes[n][1] for n in names)
+        print(f"  {label:<28} {raw / 1024:>9.1f} KB  {gz / 1024:>8.1f} KB gzipped")
+
+    print(f"\nData files written to {data_dir}:")
+    for name in ("index-today.json", "index-7d.json", "memories.json"):
+        report(name, [name])
+    report(f"archive/ ({len(months)} files)", [n for n in sizes if n.startswith("archive/")])
+    report(f"detail/ ({len(details)} files)", [n for n in sizes if n.startswith("detail/")])
+    report("first paint (today + small)", [
+        "index-today.json", "meta.json", "profile.json", "stats.json", "trends.json",
+    ])
+    print(f"\nExport complete: {len(articles)} articles")

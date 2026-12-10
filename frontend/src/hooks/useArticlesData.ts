@@ -1,7 +1,15 @@
-import { useQuery, useQueryClient, type QueryClient } from "@tanstack/react-query";
-import { useEffect } from "react";
+import { useQueries, useQuery, useQueryClient, type QueryClient, type UseQueryResult } from "@tanstack/react-query";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import { IS_STATIC_MODE, api } from "../api/client";
 import type { Article, ArticlesResponse, ProfileInfo, StaticMeta, Stats, TrendsResponse } from "../types";
+
+// Outside the hook so react-query only re-runs it when a month's data changes.
+function combineArchive(results: UseQueryResult<ArticlesResponse>[]) {
+  return {
+    items: results.flatMap((r) => r.data?.items ?? []),
+    pending: results.some((r) => r.isLoading),
+  };
+}
 
 export interface ArticlesDataResult {
   profile: ProfileInfo | undefined;
@@ -13,21 +21,26 @@ export interface ArticlesDataResult {
   error: unknown;
   isServerSearch: boolean;
   allArticles: Article[];
-  /** Full dataset regardless of the todayOnly toggle — see the hook's own comment. */
+  /** The last 7 days plus any older months loaded, regardless of the todayOnly toggle. */
   historicalArticles: Article[];
   showing: number;
   total: number;
   truncated: boolean;
   queryClient: QueryClient;
+  /** Static mode only: there is an older month that is not loaded yet. */
+  hasOlder: boolean;
+  loadingOlder: boolean;
+  loadOlder: () => void;
+  /** Static mode only: older T1 cards for On This Day. */
+  memories: Article[];
 }
 
 /**
  * All server/query state the dashboard is built on: profile, stats, trends,
- * and the tiered (today-only vs. full) article set, plus the background
- * prefetch that makes toggling "Today only" off instant in static mode
- * (Task 1.1) and the reactive `historicalArticles` read that keeps
- * OnThisDay/BlindspotPanel/StatsPanel from being starved to "today" by
- * that same default (Task 4.5).
+ * and the articles. The static demo is split into files: today's cards, the
+ * last 7 days (prefetched after first paint, so turning "Today only" off is
+ * instant and the look-back panels have data), and one file per older month,
+ * loaded on scroll or when searching.
  */
 export function useArticlesData(todayOnly: boolean, debouncedSearch: string): ArticlesDataResult {
   const { data: profile } = useQuery({
@@ -56,49 +69,80 @@ export function useArticlesData(todayOnly: boolean, debouncedSearch: string): Ar
   // debouncedSearch is in the queryKey when live: FTS5 search runs server-side.
   // Static mode ignores search params (no server), so the key stays stable.
   const isServerSearch = !IS_STATIC_MODE && debouncedSearch.length > 0;
+  // The demo has no search server, so a search needs every month on the client.
+  const isStaticSearch = IS_STATIC_MODE && debouncedSearch.length > 0;
+  const scopeTodayOnly = todayOnly && !isStaticSearch;
   const queryClient = useQueryClient();
   const { data: articlesData, isLoading, error } = useQuery({
-    queryKey: ["articles", todayOnly, IS_STATIC_MODE ? "" : debouncedSearch],
+    queryKey: ["articles", scopeTodayOnly, IS_STATIC_MODE ? "" : debouncedSearch],
     queryFn: () =>
       api.articles({
-        today_only: todayOnly,
+        today_only: scopeTodayOnly,
         search: isServerSearch ? debouncedSearch : undefined,
         limit: isServerSearch ? 200 : 2000,
       }),
     refetchInterval: IS_STATIC_MODE ? false : 120_000,
   });
 
-  // Static mode paints from articles-today.json first; once that's in,
-  // prefetch the full export in the background so switching "Today only"
-  // off (or searching, which needs the full set client-side) is instant
-  // instead of triggering a fresh multi-MB fetch on interaction.
+  // Static mode paints from today's cards first; once they are in, prefetch
+  // the 7-day index in the background.
   useEffect(() => {
-    if (IS_STATIC_MODE && todayOnly && articlesData) {
+    if (IS_STATIC_MODE && scopeTodayOnly && articlesData) {
       queryClient.prefetchQuery({
         queryKey: ["articles", false, ""],
         queryFn: () => api.articles({ today_only: false, limit: 2000 }),
       });
     }
-  }, [articlesData, todayOnly, queryClient]);
+  }, [articlesData, scopeTodayOnly, queryClient]);
 
-  // Reactive read of the full-dataset cache the prefetch above warms —
-  // enabled: false means this never fetches on its own, it just subscribes
-  // to whatever's already in the cache under that key (populated by the
-  // prefetchQuery call, or by the main query itself once todayOnly is
-  // toggled off). Needed by BlindspotPanel/OnThisDay/StatsPanel: all three
-  // look back multiple days or all-time, but in static mode's default view
-  // `articlesData` is today-only — without this they'd only ever see
-  // "today."
+  // Reactive read of the cache the prefetch above warms — enabled: false means
+  // it never fetches on its own. BlindspotPanel/OnThisDay/StatsPanel look back
+  // several days, but the static default view is today-only.
   const { data: fullArticlesData } = useQuery({
     queryKey: ["articles", false, ""],
     queryFn: () => api.articles({ today_only: false, limit: 2000 }),
     enabled: false,
   });
-  const historicalArticles = fullArticlesData?.items ?? articlesData?.items ?? [];
+  // Older months, newest first: none until asked for, all of them when searching.
+  const [olderMonths, setOlderMonths] = useState(0);
+  const months = useMemo(() => meta?.archive ?? [], [meta]);
+  const wanted = isStaticSearch ? months : scopeTodayOnly ? [] : months.slice(0, olderMonths);
+  const archive = useQueries({
+    queries: wanted.map((month) => ({
+      queryKey: ["archive", month],
+      queryFn: () => api.archive(month),
+      staleTime: Infinity,
+    })),
+    combine: combineArchive,
+  });
+  const loadOlder = useCallback(
+    () => setOlderMonths((n) => Math.min(n + 1, months.length)),
+    [months.length],
+  );
 
-  const allArticles = articlesData?.items ?? [];
-  const showing = articlesData?.items.length ?? 0;
-  const total = articlesData?.total ?? 0;
+  const { data: memoriesData } = useQuery({
+    queryKey: ["memories"],
+    queryFn: api.memories,
+    enabled: IS_STATIC_MODE && !!articlesData,
+    staleTime: Infinity,
+  });
+
+  const base = articlesData?.items;
+  const older = archive.items;
+  const allArticles = useMemo(
+    () => (older.length ? [...(base ?? []), ...older] : base ?? []),
+    [base, older],
+  );
+  const historicalArticles = useMemo(() => {
+    const recent = fullArticlesData?.items ?? base ?? [];
+    return older.length ? [...recent, ...older] : recent;
+  }, [fullArticlesData, base, older]);
+
+  const showing = allArticles.length;
+  const total =
+    IS_STATIC_MODE && !scopeTodayOnly
+      ? meta?.total_articles ?? showing
+      : articlesData?.total ?? 0;
   const truncated = showing < total;
 
   return {
@@ -116,5 +160,9 @@ export function useArticlesData(todayOnly: boolean, debouncedSearch: string): Ar
     total,
     truncated,
     queryClient,
+    hasOlder: IS_STATIC_MODE && !scopeTodayOnly && !isStaticSearch && olderMonths < months.length,
+    loadingOlder: archive.pending,
+    loadOlder,
+    memories: memoriesData?.items ?? [],
   };
 }

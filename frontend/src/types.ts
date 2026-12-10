@@ -11,7 +11,7 @@ export interface Article {
   fetched_at: string;
   extracted_text?: string;
   summary?: string;
-  status: string;
+  status?: string;
   // enrichment fields (joined)
   enrich_summary?: string;
   tier: Tier;
@@ -57,7 +57,22 @@ export interface Article {
   // social signals — aggregated across providers (hn, lemmy, mastodon)
   social?: SocialSignal[];
   social_score?: number;
+  // Private reader only; never present in the public demo's data.
+  library?: { name: string; url: string };
+  reader_text?: string;
 }
+
+/** The fields loaded only when a story is opened. */
+export type ArticleDetail = Pick<
+  Article,
+  | "tier_rationale"
+  | "sentiment_rationale"
+  | "predicted_reaction_rationale"
+  | "entities"
+  | "enriched_at"
+  | "library"
+  | "reader_text"
+>;
 
 export interface SocialSignal {
   source: string;
@@ -101,6 +116,7 @@ export interface ProfileInfo {
   // configured, absent entirely on older backends/static exports predating
   // this field.
   niches?: Record<string, { label: string; emoji: string }>;
+  public_demo_url?: string | null;
 }
 
 export interface ArticlesResponse {
@@ -143,4 +159,6 @@ export interface StaticMeta {
   total_articles: number;
   profile: string;
   static: boolean;
+  // Months with an archive file, newest first.
+  archive?: string[];
 }

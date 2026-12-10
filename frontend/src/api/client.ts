@@ -1,5 +1,6 @@
 import type {
   Article,
+  ArticleDetail,
   ArticlesResponse,
   ProfileInfo,
   Run,
@@ -44,9 +45,9 @@ export const api = {
     offset?: number;
   }): Promise<ArticlesResponse> => {
     if (IS_STATIC) {
-      // articles-today.json is a fraction of the size of the full export —
-      // route today_only requests there instead of loading everything.
-      return getStatic<ArticlesResponse>(params?.today_only ? "articles-today.json" : "articles.json");
+      // Today's cards for the first paint, otherwise the last 7 days. Older
+      // months come from archive(), loaded on scroll or search.
+      return getStatic<ArticlesResponse>(params?.today_only ? "index-today.json" : "index-7d.json");
     }
     const q = new URLSearchParams();
     if (params?.tier) q.set("tier", params.tier);
@@ -57,6 +58,22 @@ export const api = {
     const qs = q.toString();
     return get<ArticlesResponse>(`/articles${qs ? `?${qs}` : ""}`);
   },
+
+  // Static only: one month of cards older than the 7-day index.
+  archive: (month: string): Promise<ArticlesResponse> =>
+    getStatic<ArticlesResponse>(`archive/${month}.json`),
+
+  // Static only: older T1 cards for "On This Day".
+  memories: (): Promise<ArticlesResponse> =>
+    getStatic<ArticlesResponse>("memories.json"),
+
+  // Static: every story fetched on one day, keyed by id.
+  detailDay: (day: string): Promise<Record<string, ArticleDetail>> =>
+    getStatic<Record<string, ArticleDetail>>(`detail/${day}.json`),
+
+  // Live: one story, with the library link and the text of free articles.
+  detail: (id: string): Promise<ArticleDetail> =>
+    get<ArticleDetail>(`/articles/${encodeURIComponent(id)}`),
 
   stats: (): Promise<Stats> =>
     IS_STATIC ? getStatic<Stats>("stats.json") : get<Stats>("/stats"),

@@ -108,7 +108,8 @@ Full setup guide: [docs/setup.md](docs/setup.md)
 | `prompt-stats` | Prompt version coverage and stale-article count |
 | `validate-config` | Validate the profile YAML and exit |
 | `eval` | Score a model/prompt combo against the golden set |
-| `export` | Export the static snapshot site |
+| `export` | Export the public demo's data files |
+| `publish-data` | Force-push the exported data to the `data-briefing` branch |
 | `obsidian` | Export articles to an Obsidian vault |
 | `briefing-exists` | Exit 0 if a productive run already finished today (used by `publish.cmd` to skip duplicate work) |
 
@@ -176,7 +177,7 @@ llama-server -m /path/to/Qwen3-8B-Q5_K_M.gguf -c 16384 -np 1 -ngl 999 \
 |---|---|
 | [ci.yml](.github/workflows/ci.yml) | `ruff`, `mypy`, `pytest -m "not slow"` (including a full-pipeline snapshot test with a faked network and LLM), frontend `eslint` and `tsc -b` |
 | [golden-validate.yml](.github/workflows/golden-validate.yml) | `scripts/validate_golden.py` plus the unit tests on any change to `configs/profiles/**`, `prompts/**`, `tests/golden/**`, or `harvester/enrich/**` |
-| [pages.yml](.github/workflows/pages.yml) | Deploys the static dashboard to GitHub Pages |
+| [deploy.yml](.github/workflows/deploy.yml) | Builds the public demo from `main` and the data branch, and deploys it to GitHub Pages |
 
 ```bash
 python -m harvester eval --golden-set tests/golden   # score a model/prompt combo (needs llama-server)
@@ -221,7 +222,7 @@ Reddit is ingested as regular RSS feeds (subreddit `.rss` endpoints, see the `Re
 
 ### Mobile
 
-Below `640px`, a lightweight headline-card variant replaces `ArticleCard` everywhere in the feed, with swipe-left-to-save and swipe-right-to-read gestures (Pointer Events, so mouse drag works in a desktop browser too). The detail panel adds a drag handle and swipe-down-to-dismiss, and the page supports pull-to-refresh. A first-visit topic picker seeds "For You" with an initial affinity. The bottom nav's Today tab carries an unread badge and a progress ring. The "Background" tier (routinely 70%+ of all articles) is virtualized with `@tanstack/react-virtual`, and the static GitHub Pages export ships a same-day tier alongside the full history so first paint on a phone doesn't wait on a multi-MB JSON payload.
+Below `640px`, a lightweight headline-card variant replaces `ArticleCard` everywhere in the feed, with swipe-left-to-save and swipe-right-to-read gestures (Pointer Events, so mouse drag works in a desktop browser too). The detail panel adds a drag handle and swipe-down-to-dismiss, and the page supports pull-to-refresh. A first-visit topic picker seeds "For You" with an initial affinity. The bottom nav's Today tab carries an unread badge and a progress ring. The "Background" tier (routinely 70%+ of all articles) is virtualized with `@tanstack/react-virtual`, and the public demo loads today's cards first, the last 7 days next, and older months only on scroll or search, so first paint on a phone doesn't wait on a multi-MB payload.
 
 Implementation notes for the mobile, ranking and feature work: [docs/mobile-perf-plan.md](docs/mobile-perf-plan.md).
 
@@ -251,14 +252,18 @@ Implementation notes for the mobile, ranking and feature work: [docs/mobile-perf
 
 ## Deployment
 
-Two separate builds target two different destinations. They are **not** interchangeable:
+There are two surfaces:
 
-| Build | Command | Output | Base path | Mode | Target |
-|---|---|---|---|---|---|
-| Live API | `npm run build` | `frontend/dist/` | `/` | `IS_STATIC=false` | Docker (`docker compose up -d api`), talks to the live FastAPI backend |
-| Static snapshot | `npm run build:static` | `frontend/dist-static/` | `/signal-harvester/` | `IS_STATIC=true` | GitHub Pages, reads a pre-exported JSON snapshot, no backend required |
+| | Public demo | Private reader |
+|---|---|---|
+| Where | GitHub Pages | The dashboard on your PC, reached over Tailscale ([setup](docs/private-reader.md)) |
+| Shows | Headlines, AI summaries, tiers, links out | The same, plus the text of free articles and library links |
+| Build | `npm run build:static` (in CI), base `/signal-harvester/` | `npm run build`, base `/` |
+| Data | JSON files pushed by the PC | The live FastAPI backend |
 
-`scripts/publish.cmd` runs the static path: pipeline → `build:static` → `python -m harvester export` → commit `site/` → `git push origin main` (GitHub Pages serves the committed `site/`). It does **not** touch the Docker `dist/` build, so the always-on API container keeps serving the live build independently. Building the wrong target into `frontend/dist/` (for example by running `build -- --mode static`) breaks the live dashboard, since it will try to fetch a static JSON snapshot that doesn't exist on that server.
+`scripts/publish.cmd` runs the pipeline, exports the demo's data and force-pushes it as a single commit to the orphan `data-briefing` branch. [deploy.yml](.github/workflows/deploy.yml) then builds the frontend from `main`, adds that data and deploys. `main` gets no data commits. The export lists every field it publishes, so article text and personal fields stay on the PC.
+
+Building the static target into `frontend/dist/` (for example with `build -- --mode static`) breaks the private reader, which would then look for JSON files that don't exist on that server.
 
 **Frontend vs. backend changes need different steps.** `docker-compose.yml` bind-mounts `./frontend/dist` into the `api` container, so `npm run build` updates the live dashboard immediately. It does **not** mount `harvester/`: that Python source is baked into the image at build time, so any change to `harvester/**` (API routes, DB schema, pipeline logic) needs an explicit rebuild:
 
@@ -268,13 +273,11 @@ docker compose build api && docker compose up -d api
 
 Skipping this is a silent failure, not an error: the container keeps serving the old code with no indication anything is stale. If a new API endpoint 404s or a bugfix doesn't seem to apply against the Docker dashboard, rebuild first.
 
-[scripts/publish_site.cmd](scripts/publish_site.cmd) republishes the GitHub Pages snapshot from the current DB and frontend state *without* re-running the pipeline. Use it after a code-only change; use `publish.cmd` when you also need fresh data.
-
----
+[scripts/publish_site.cmd](scripts/publish_site.cmd) re-exports and pushes the demo's data from the current database *without* re-running the pipeline. A frontend-only change needs neither script: merging it to `main` rebuilds the demo.
 
 ## Scheduling
 
-One Windows Scheduled Task, independent of any terminal or logged-in app. **`SignalHarvester\DailyBriefing`** runs the full publish cycle (llama-server health check → pipeline → static frontend build → export → git commit and push) daily at 6 AM, and runs a missed job when the PC next wakes (`StartWhenAvailable`):
+One Windows Scheduled Task, independent of any terminal or logged-in app. **`SignalHarvester\DailyBriefing`** runs the full publish cycle (llama-server health check → pipeline → export → push to the `data-briefing` branch) daily at 6 AM, and runs a missed job when the PC next wakes (`StartWhenAvailable`):
 
 ```cmd
 schtasks /Create /TN "SignalHarvester\DailyBriefing" ^

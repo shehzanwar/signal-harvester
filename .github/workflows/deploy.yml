@@ -1,0 +1,107 @@
+name: Deploy to GitHub Pages
+
+# The only workflow that deploys Pages. Code comes from main; data comes from
+# orphan branches that hold a single commit each:
+#   data-briefing    force-pushed by the PC (scripts/publish.cmd)
+#   data-smartmoney  force-pushed by the Smart Money workflow (not built yet)
+# A push to a data branch starts this through scripts/data_branch_trigger.yml,
+# which that branch carries.
+on:
+  push:
+    branches: [main]
+    paths:
+      - "frontend/**"
+      - ".github/workflows/deploy.yml"
+  workflow_dispatch:
+  workflow_run:
+    workflows: ["Smart Money"] # stub: does not exist yet
+    types: [completed]
+  # Builds the site without deploying it.
+  pull_request:
+    paths:
+      - "frontend/**"
+      - ".github/workflows/deploy.yml"
+      - "harvester/export.py"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.event_name == 'pull_request' && format('pages-pr-{0}', github.ref) || 'pages' }}
+  cancel-in-progress: false
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+
+      - name: Build the frontend
+        working-directory: frontend
+        run: |
+          npm ci
+          npm run build:static
+
+      - name: Add the data
+        env:
+          EVENT: ${{ github.event_name }}
+        run: |
+          dist=frontend/dist-static
+          mkdir -p "$dist/data"
+
+          # A deploy without briefing data would blank the live site, so a missing
+          # branch fails the build. A pull request may use a test data branch.
+          branches="data-briefing"
+          if [ "$EVENT" = "pull_request" ]; then branches="data-briefing data-briefing-test"; fi
+          found=""
+          for branch in $branches; do
+            if git fetch --depth 1 origin "$branch"; then found="$branch"; break; fi
+          done
+          if [ -z "$found" ]; then echo "::error::No briefing data branch"; exit 1; fi
+          echo "Briefing data from $found"
+          git archive FETCH_HEAD data | tar -x -C "$dist"
+
+          if git fetch --depth 1 origin data-smartmoney; then
+            git archive FETCH_HEAD smart-money | tar -x -C "$dist/data"
+          else
+            echo "No Smart Money data yet."
+          fi
+
+      - name: Check the site
+        run: |
+          dist=frontend/dist-static
+          test -s "$dist/index.html"
+          test -s "$dist/data/meta.json"
+          test -s "$dist/data/index-today.json"
+          # The demo must never carry article text or the private reader's fields.
+          if grep -rlE '"(extracted_text|reader_text|raw_response|taste_match|library)":' "$dist/data"; then
+            echo "::error::Private fields in the public data"
+            exit 1
+          fi
+          echo "Initial data, gzipped:"
+          cat "$dist"/data/{index-today,meta,profile,stats,trends}.json | gzip -c | wc -c
+
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: frontend/dist-static
+
+  deploy:
+    needs: build
+    if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deploy.outputs.page_url }}
+    steps:
+      - name: Deploy to GitHub Pages
+        id: deploy
+        uses: actions/deploy-pages@v4

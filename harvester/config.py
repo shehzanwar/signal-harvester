@@ -23,6 +23,8 @@ class FeedConfig(BaseModel):
     # when a category actually has 2+ distinct non-empty values.
     subcategory: str = ""
     max_articles: int | None = None  # per-feed override; falls back to ProfileConfig.max_articles_per_feed
+    # What a reader can see without paying. Only "free" feeds get a reader view.
+    access: Literal["free", "metered", "paywalled"] = "free"
 
 
 class T2GateItem(BaseModel):
@@ -126,6 +128,14 @@ class TasteConfig(BaseModel):
     trakt_username: str | None = None
 
 
+class LibraryConfig(BaseModel):
+    """A public library whose card opens some paywalled outlets. Holds only the
+    library's name and its access pages, never a card number."""
+    name: str
+    # {outlet domain: access page URL}
+    links: dict[str, str] = Field(default_factory=dict)
+
+
 class ProfileConfig(BaseModel):
     profile: str
     dashboard_title: str = "Signal Harvester"
@@ -152,6 +162,12 @@ class ProfileConfig(BaseModel):
     # framing (see prompts/enrichment.md rule 2) is a soft target the model
     # can still miss on volatile days; this is the hard backstop.
     t1_daily_cap: int = 15
+    # Outlets whose text the private reader must not show, whatever feed linked them.
+    paywalled_domains: list[str] = Field(default_factory=list)
+    # Usually set in the git-ignored configs/library.local.yaml (see load_profile).
+    libraries: dict[str, LibraryConfig] = Field(default_factory=dict)
+    # Where the phone goes when the private reader cannot be reached.
+    public_demo_url: str | None = None
 
     @field_validator("feeds")
     @classmethod
@@ -196,6 +212,13 @@ def load_profile(path: str | Path) -> ProfileConfig:
         raise FileNotFoundError(f"Config not found: {p.absolute()}")
     with p.open(encoding="utf-8-sig") as f:
         data = yaml.safe_load(_interpolate_env(f.read()))
+    # Which library someone uses says where they live, so it stays out of the
+    # public repo: configs/library.local.yaml is read beside the profiles folder.
+    local = p.resolve().parent.parent / "library.local.yaml"
+    if local.exists() and isinstance(data, dict):
+        with local.open(encoding="utf-8-sig") as f:
+            extra = yaml.safe_load(f) or {}
+        data["libraries"] = {**(data.get("libraries") or {}), **(extra.get("libraries") or {})}
     try:
         return ProfileConfig.model_validate(data)
     except Exception as exc:
