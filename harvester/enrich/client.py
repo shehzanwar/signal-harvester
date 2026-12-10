@@ -350,7 +350,8 @@ class EnrichmentClient:
         """One second-pass call, parsed. A malformed reply gets one retry with the parse error
         fed back (as the first pass does); a second bad reply raises ValueError, and the caller
         keeps T2."""
-        reply = self._call_llamacpp(user_msg, override_system=system)
+        temp = self._cfg.llm.t2_gate_temperature
+        reply = self._call_llamacpp(user_msg, override_system=system, temperature=temp)
         try:
             return _parse_gate_reply(reply)
         except ValueError as exc:
@@ -359,7 +360,8 @@ class EnrichmentClient:
                 {"role": "assistant", "content": reply},
                 {"role": "user", "content": _RETRY_FEEDBACK.format(error=exc)},
             ]
-            return _parse_gate_reply(self._call_llamacpp(user_msg, override_system=system, history=history))
+            retry = self._call_llamacpp(user_msg, override_system=system, history=history, temperature=temp)
+            return _parse_gate_reply(retry)
 
     def _enrich_llamacpp(
         self,
@@ -432,6 +434,7 @@ class EnrichmentClient:
         *,
         override_system: str | None = None,
         history: list[dict[str, str]] | None = None,
+        temperature: float | None = None,
     ) -> str:
         payload: dict[str, Any] = {
             "model": self._cfg.llm.model,
@@ -440,7 +443,7 @@ class EnrichmentClient:
                 {"role": "user", "content": user_msg},
                 *(history or []),
             ],
-            "temperature": self._cfg.llm.temperature,
+            "temperature": self._cfg.llm.temperature if temperature is None else temperature,
             "top_p": self._cfg.llm.top_p,
             "top_k": self._cfg.llm.top_k,
             "repeat_penalty": self._cfg.llm.repeat_penalty,

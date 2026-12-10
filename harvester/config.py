@@ -59,6 +59,9 @@ class LLMConfig(BaseModel):
     num_ctx: int = 16384
     max_article_tokens: int = 3500
     temperature: float = 0.2
+    # The T2 second pass is a closed-choice check that cites a quote: the same article should
+    # always get the same answer, so it samples greedily (and benchmarks repeat).
+    t2_gate_temperature: float = 0.0
     top_p: float = 0.9
     top_k: int = 40
     repeat_penalty: float = 1.05

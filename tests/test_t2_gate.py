@@ -617,3 +617,16 @@ def test_quote_cues_accept_the_wording_of_real_kept_stories():
     assert check_figures(_item("law_enacted"), {"stage": "signed_into_law"}, "The president signed the bill on Friday.")[0]
     # quote=None means the cue check is skipped (figure rules on their own)
     assert check_figures(nf, {"action": "charged"})[0]
+
+
+def test_second_pass_samples_at_temperature_zero_and_the_first_pass_does_not(monkeypatch):
+    gate_reply = json.dumps({"criterion": "none", "evidence_quote": ""})
+    _, calls = _enrich(monkeypatch, [_first_pass("T2"), gate_reply])
+    assert calls[0]["temperature"] == 0.2  # the profile's enrichment temperature
+    assert calls[1]["temperature"] == 0.0
+
+
+def test_second_pass_retry_also_samples_at_temperature_zero(monkeypatch):
+    good = json.dumps({"criterion": "none", "evidence_quote": ""})
+    _, calls = _enrich(monkeypatch, [_first_pass("T2"), "not json", good])
+    assert [c["temperature"] for c in calls] == [0.2, 0.0, 0.0]
