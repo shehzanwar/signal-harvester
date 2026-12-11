@@ -50,11 +50,16 @@ class Follow:
     ignore: tuple[str, ...] = ()
     # Set for tapped names too short to look for in running text.
     tags_only: bool = False
+    # The owner's own settings (a "follow_settings" tap): other names to match, and
+    # the sections the follow is limited to. Empty `only` means every section.
+    also: tuple[str, ...] = ()
+    only: tuple[str, ...] = ()
 
     def as_dict(self) -> dict[str, Any]:
         out: dict[str, Any] = {"id": self.id, "label": self.label, "kind": self.kind,
                                "names": list(self.names)}
-        for key, value in (("guarded", self.guarded), ("needs", self.needs), ("not", self.ignore)):
+        for key, value in (("guarded", self.guarded), ("needs", self.needs), ("not", self.ignore),
+                           ("also", self.also), ("only", self.only)):
             if value:
                 out[key] = list(value)
         if self.tags_only:
@@ -76,7 +81,7 @@ def tapped_follow(value: str) -> Follow | None:
 def covers(follow: Follow, value: str) -> bool:
     """Is `value` (a tapped name) another way of writing this follow?"""
     name = normalise(value)
-    known = (follow.label, follow.id, *follow.names, *follow.guarded)
+    known = (follow.label, follow.id, *follow.names, *follow.guarded, *follow.also)
     return bool(name) and any(normalise(k) == name for k in known)
 
 
@@ -85,12 +90,19 @@ class Matcher:
 
     def __init__(self, follows: Sequence[Follow]) -> None:
         self._follows = [
-            (f, _spaced(f.names), _spaced(f.guarded), _spaced(f.needs), _spaced(f.ignore))
+            (f, _spaced(f.names), _spaced(f.also), _spaced(f.guarded), _spaced(f.needs),
+             _spaced(f.ignore))
             for f in follows
         ]
 
-    def match(self, title: str, summary: str, tags: Sequence[str]) -> dict[str, str]:
-        """{follow id: where it was named}, for every follow the story names."""
+    def match(
+        self, title: str, summary: str, tags: Sequence[str], category: str | None = None
+    ) -> dict[str, str]:
+        """{follow id: where it was named}, for every follow the story names.
+
+        `category` is the story's section. A follow limited to some sections is
+        skipped for a story in another one; None applies no limit.
+        """
         fields = (
             f" {normalise(title)} ",
             f" {normalise(summary)} ",
@@ -98,16 +110,18 @@ class Matcher:
             " " + " | ".join(normalise(t) for t in tags) + " ",
         )
         found: dict[str, str] = {}
-        for follow, names, guarded, needs, ignore in self._follows:
+        for follow, names, also, guarded, needs, ignore in self._follows:
+            if follow.only and category is not None and category not in follow.only:
+                continue
             texts = fields
             if ignore:
                 texts = tuple(_cut(text, ignore) for text in fields)  # type: ignore[assignment]
             if guarded and any(n in text for text in texts for n in needs):
                 names = names + guarded
             for place, text in zip(PLACES, texts, strict=True):
-                if follow.tags_only and place != "tag":
-                    continue
-                if any(n in text for n in names):
+                # A short tapped name only matches a tag; the other names match anywhere.
+                wanted = also if follow.tags_only and place != "tag" else names + also
+                if any(n in text for n in wanted):
                     found[follow.id] = place
                     break
         return found
@@ -129,7 +143,7 @@ def passing(follow: Follow, place: str, title: str, summary: str) -> bool:
     Only the new home page reads this. It does not change the match or the score.
     """
     heading, body = f" {normalise(title)} ", f" {normalise(summary)} "
-    names = _spaced(follow.names)
+    names = _spaced((*follow.names, *follow.also))
     if follow.kind == "person" and place == "title":
         record = " record " in heading or " records " in heading
         return record and not any(body.startswith(n) for n in names)

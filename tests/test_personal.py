@@ -91,6 +91,9 @@ TAPS = [
     _tap(4, "more", "tagged"),
     _tap(5, "less", "followed"),
     _tap(6, "wrong_tier", "other", "T1"),
+    _tap(8, "save", "flag-only"),
+    _tap(9, "follow_settings", None, json.dumps(
+        {"name": PRIVATE_FOLLOW, "also": ["Quuxshire"], "only": ["sports"]})),
 ]
 
 
@@ -128,10 +131,10 @@ def test_taps_never_reach_a_public_file(cfg: ProfileConfig, tmp_path: Path) -> N
     after = _export(cfg, tmp_path / "after")
     # Follows, mutes and weights change nothing at all in the demo's data.
     assert after == before
-    assert "personal.json" not in after
+    assert not {"personal.json", "saved.json", "names.json"} & set(after)
     everything = "".join(after.values()).lower()
     # The story's own title names the made-up club; its follow id must not appear.
-    for secret in ("zorblat-wanderers", PRIVATE_MUTE, "private gazette"):
+    for secret in ("zorblat-wanderers", PRIVATE_MUTE, "private gazette", "quuxshire"):
         assert secret not in everything
 
 
@@ -156,6 +159,48 @@ def test_private_export_applies_taps(cfg: ProfileConfig, tmp_path: Path) -> None
 
     # Replaying the same taps again gives the same result.
     assert _export(cfg, tmp_path / "again", private=True) == files
+
+
+def test_private_export_lists_saved_stories_and_names(cfg: ProfileConfig, tmp_path: Path) -> None:
+    db = Database.from_config(cfg)
+    with db._conn() as con:
+        con.execute("UPDATE enrichments SET entities = ? WHERE article_id = 'followed'",
+                    (json.dumps(["LeBron James", "Lakers"]),))
+    _pull(cfg, TAPS)
+    files = _export(cfg, tmp_path / "out", private=True)
+    saved = json.loads(files["saved.json"])["items"]
+    assert [s["id"] for s in saved] == ["flag-only"]
+    assert saved[0]["title"] == "A quiet transfer day" and "enriched_at" in saved[0]
+    assert json.loads(files["personal.json"])["saved"] == ["flag-only"]
+    assert sorted(json.loads(files["names.json"])["names"]) == [["Lakers", 1], ["LeBron James", 1]]
+
+    _pull(cfg, [_tap(10, "undo", None, _tap(8, "save")["id"])])
+    files = _export(cfg, tmp_path / "undone", private=True)
+    assert json.loads(files["saved.json"])["items"] == []
+    assert json.loads(files["personal.json"])["saved"] == []
+
+
+def test_every_choice_can_be_undone(cfg: ProfileConfig, tmp_path: Path) -> None:
+    """Follow, unfollow, mute, unmute, More, Less, Wrong tier and save: after the
+    undo, the next private export is the one there would have been without it."""
+    _pull(cfg, [_tap(1, "mute_topic", value="golf")])
+    before = _export(cfg, tmp_path / "before", private=True)
+    taps = [
+        _tap(2, "follow", "other", "Ferndale Rovers"), _tap(3, "unfollow", None, "la-lakers"),
+        _tap(4, "mute_source", "other", "BBC Sport"), _tap(5, "unmute_topic", None, "golf"),
+        _tap(6, "more", "tagged"), _tap(7, "less", "followed"),
+        _tap(8, "wrong_tier", "other", "T1"), _tap(9, "save", "other"),
+    ]
+    _pull(cfg, taps)
+    assert _export(cfg, tmp_path / "tapped", private=True) != before
+    _pull(cfg, [_tap(20 + i, "undo", None, t["id"]) for i, t in enumerate(taps)])
+    after = _export(cfg, tmp_path / "after", private=True)
+    for files in (before, after):
+        personal = json.loads(files["personal.json"])
+        del personal["pulled_at"]
+        files["personal.json"] = json.dumps(personal)
+    assert after == before
+    assert golden_candidates(Database.from_config(cfg)) == []
 
 
 def test_undo_restores_the_earlier_state(cfg: ProfileConfig) -> None:
@@ -197,10 +242,11 @@ def test_taps_stored_before_the_copies_get_one_at_the_next_pull(cfg: ProfileConf
         assert [r[0] for r in con.execute("SELECT tap_id FROM feedback_articles")] == ["old"]
 
 
-def test_publish_refuses_personal_json(cfg: ProfileConfig, tmp_path: Path) -> None:
+@pytest.mark.parametrize("name", ["personal.json", "saved.json", "names.json"])
+def test_publish_refuses_the_owners_files(cfg: ProfileConfig, tmp_path: Path, name: str) -> None:
     out = tmp_path / "out"
     export_site(cfg, out_dir=str(out))
     # Even in an export that does not call itself private.
-    (out / "data" / "detail" / "personal.json").write_text("{}", encoding="utf-8")
-    with pytest.raises(PublishError, match="personal.json"):
+    (out / "data" / "detail" / name).write_text("{}", encoding="utf-8")
+    with pytest.raises(PublishError, match=name):
         publish_data(out, push=False)
