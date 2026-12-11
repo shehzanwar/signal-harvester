@@ -1,5 +1,6 @@
 import { lazy, Suspense, useEffect } from "react";
 import { PullIndicator } from "./components/PullIndicator";
+import { EditionBanner } from "./components/EditionBanner";
 import { SignInAgain } from "./components/SignInAgain";
 import { Toast } from "./components/Toast";
 import { CardMenu } from "./hub/CardMenu";
@@ -88,6 +89,7 @@ export default function App() {
       >
         <div className="notch" aria-hidden="true" />
         <SignInAgain />
+        <EditionBanner />
         {pull.pullDistance > 0 && (
           <PullIndicator pullDistance={pull.pullDistance} threshold={pull.PULL_THRESHOLD} refreshing={pull.refreshing} />
         )}

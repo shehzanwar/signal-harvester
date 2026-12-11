@@ -1,0 +1,32 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>Reset the app</title>
+<style>body{font:16px/1.5 system-ui,sans-serif;max-width:32rem;margin:3rem auto;padding:0 1.25rem}</style>
+</head>
+<body>
+<!--
+  A way out if a broken version gets stuck on a phone. Open /reset.html once (the
+  service worker never answers for this page, so it always comes from the
+  network). It removes the service worker and every saved file, then returns to
+  the app, which installs fresh. Settings, saved stories and waiting taps are kept.
+-->
+<p id="msg">Resetting the app…</p>
+<script>
+(async () => {
+  const msg = document.getElementById("msg");
+  try {
+    for (const reg of await navigator.serviceWorker.getRegistrations()) await reg.unregister();
+    for (const name of await caches.keys()) await caches.delete(name);
+    try { localStorage.removeItem("signal-edition"); } catch (e) { /* storage disabled */ }
+    msg.textContent = "Done. Opening the app…";
+    setTimeout(() => location.replace("./"), 800);
+  } catch (e) {
+    msg.textContent = "Could not reset: " + e;
+  }
+})();
+</script>
+</body>
+</html>
