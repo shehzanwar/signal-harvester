@@ -16,6 +16,10 @@ _NOTICES = [
     "To display this content from YouTube, you must enable advertisement tracking.",
     "Please use Chrome browser for a more accessible video player",
     "- Published1 day ago",
+    "- Published 22 hours ago",
+    "- Published28 August",
+    "- Published28 April 2024",
+    "- Published",
     "This content is provided by , which may be using cookies and other technologies.",
     "To show you this content, we need your permission to use cookies.",
     "You can use the buttons below to amend your preferences to enable cookies or to allow those cookies just once.",
@@ -26,6 +30,15 @@ _STORY = [
     "The senate passed the cookie privacy bill on Tuesday after a long debate.",
     "Players said the content of the deal was provided by the league office.",
 ]
+
+
+def test_a_bullet_that_starts_like_the_byline_is_kept() -> None:
+    bullets = "\n".join([
+        "- Published figures show 4,200 deaths",
+        "- Published 3 days ago, the report drew criticism",
+        "- Published in March, the study covers 12 countries",
+    ])
+    assert strip_notices(bullets) == bullets
 
 
 def test_notices_are_dropped_and_the_story_kept() -> None:

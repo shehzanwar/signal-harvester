@@ -1,6 +1,10 @@
 """Benchmark one llama-server model: golden set x N runs + a real-batch sample.
 usage: bench_model.py <label> <port> <golden_runs> <batch_n>
-Never touches Discord/ntfy (only EnrichmentClient is used); live DB opened read-only."""
+Never touches Discord/ntfy (only EnrichmentClient is used); live DB opened read-only.
+
+BENCH_PAUSE_SECS (default 0) waits between stories, as the daily run's other work does.
+Results are saved after each pass. If nvidia-smi stops answering, the run is cut off with
+exit code 3 and the report says so under "aborted"."""
 
 import glob
 import json
@@ -33,6 +37,8 @@ label, port, golden_runs, batch_n = (
 )
 os.makedirs("output/bench", exist_ok=True)
 out_path = f"output/bench/bench_{label}.json"
+pause_secs = float(os.environ.get("BENCH_PAUSE_SECS") or 0)
+GPU_TIMEOUT_SECS = 15
 
 cfg = load_profile("configs/profiles/daily-briefing.yaml")
 cfg.llm.base_url = f"http://127.0.0.1:{port}/v1"
@@ -69,25 +75,63 @@ def _post(url, *a, **k):
 
 client_mod.httpx.post = _post
 
-# ---- VRAM sampler
+# ---- VRAM sampler, which also notices a card that has gone away
 vram = []
 stop = threading.Event()
+report = {"label": label, "golden_runs": [], "batch": None}
+save_lock = threading.Lock()
+
+
+def save():
+    with save_lock:
+        report["vram_peak_mib"] = max(vram) if vram else None
+        report["vram_samples"] = len(vram)
+        with open(out_path + ".tmp", "w") as f:
+            json.dump(report, f, indent=1)
+        os.replace(out_path + ".tmp", out_path)
+
+
+def read_vram():
+    """MiB in use, or None when there are no NVIDIA tools to ask."""
+    try:
+        v = subprocess.check_output(
+            ["nvidia-smi", "--query-gpu=memory.used", "--format=csv,noheader,nounits"],
+            text=True,
+            timeout=GPU_TIMEOUT_SECS,
+        )
+    except FileNotFoundError:
+        return None
+    return int(float(v.strip().splitlines()[0]))
 
 
 def sample():
-    while not stop.is_set():
+    misses = 0
+    while not stop.wait(2):
         try:
-            v = subprocess.check_output(
-                ["nvidia-smi", "--query-gpu=memory.used", "--format=csv,noheader,nounits"],
-                text=True,
-            ).strip()
-            vram.append(int(v.splitlines()[0]))
-        except Exception:
-            pass
-        stop.wait(2)
+            vram.append(read_vram())
+            misses = 0
+        except Exception as ex:
+            misses += 1
+            if misses < 2:  # one slow answer is not a lost card
+                continue
+            report["aborted"] = f"nvidia-smi stopped answering ({type(ex).__name__})"
+            save()
+            print(
+                f"[{label}] STOPPED: the graphics card stopped responding. "
+                f"Finished results are in {out_path}",
+                file=sys.stderr,
+                flush=True,
+            )
+            os._exit(3)  # the main thread may be minutes deep in request retries
 
 
-threading.Thread(target=sample, daemon=True).start()
+try:
+    first_sample = read_vram()
+except Exception as ex:
+    sys.exit(f"[{label}] the graphics card is not responding ({type(ex).__name__}); nothing run")
+if first_sample is not None:
+    vram.append(first_sample)
+    threading.Thread(target=sample, daemon=True).start()
 
 
 def load_golden():
@@ -131,7 +175,10 @@ def load_batch(n):
 
 def enrich_all(items, tag):
     res = []
-    for name, art, exp in items:
+    report["partial"] = {"set": tag, "results": res}  # kept if the run is cut off
+    for i, (name, art, exp) in enumerate(items):
+        if i and pause_secs:
+            time.sleep(pause_secs)  # outside the story's timing
         r_before = client.retry_stats()[0]
         c_before = len(calls)
         t0 = time.monotonic()
@@ -188,7 +235,7 @@ def summarize(res, tag):
     return s
 
 
-report = {"label": label, "golden_runs": [], "batch": None}
+report["pause_secs"] = pause_secs
 golden = load_golden()
 print(f"[{label}] golden articles: {len(golden)}", flush=True)
 for i in range(golden_runs):
@@ -207,6 +254,8 @@ for i in range(golden_runs):
         round(statistics.mean(c["pred_n"] for c in gen), 0) if gen else None
     )
     report["golden_runs"].append({"summary": s, "results": res})
+    report.pop("partial", None)
+    save()
     print(json.dumps(s), flush=True)
 
 if batch_n:
@@ -227,10 +276,9 @@ if batch_n:
         statistics.mean(c["prompt_n"] for c in calls[c0:] if c.get("prompt_n")), 0
     )
     report["batch"] = {"summary": s, "results": res}
+    report.pop("partial", None)
     print(json.dumps(s), flush=True)
 
 stop.set()
-report["vram_peak_mib"] = max(vram) if vram else None
-report["vram_samples"] = len(vram)
-json.dump(report, open(out_path, "w"), indent=1)
+save()
 print(f"[{label}] peak VRAM {report['vram_peak_mib']} MiB -> {out_path}", flush=True)

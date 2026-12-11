@@ -124,3 +124,27 @@ def test_metered_feed_stories_still_export(tmp_path: Path, private: bool) -> Non
         assert card["enrich_summary"].startswith("AI summary")
         assert card["url"].startswith("https://example.org/")
     assert all("reader_text" not in d for d in _read(data, "detail/2026-12-10.json").values())
+
+
+def test_a_retired_feeds_stories_keep_their_category(tmp_path: Path) -> None:
+    cfg = load_profile(_PROFILE)
+    cfg.output.root = str(tmp_path / "db")
+    db = Database.from_config(cfg)
+    db.init_schema()
+    _add(db, "money", 0)
+    with db._conn() as con:
+        con.execute("UPDATE articles SET feed_name='Yahoo Finance' WHERE id='money'")
+    export_site(cfg, out_dir=str(tmp_path / "out"))
+    data = tmp_path / "out" / "data"
+
+    card = _read(data, "index-today.json")["items"][0]
+    assert (card["category"], card["subcategory"]) == ("finance", "markets")
+    assert "Yahoo Finance" not in {f["name"] for f in _read(data, "profile.json")["feeds"]}
+
+
+def test_retired_feeds_are_not_fetched() -> None:
+    cfg = load_profile(_PROFILE)
+    retired = {f.name for f in cfg.retired_feeds}
+    assert len(retired) == 8
+    assert not retired & {f.name for f in cfg.feeds}
+    assert all(cfg.feed_category_map()[name] != "general" for name in retired)

@@ -7,6 +7,8 @@ import httpx
 
 from harvester.notify import notify
 
+_OK = httpx.Response(200, request=httpx.Request("POST", "https://ntfy.sh/t"))
+
 
 def test_notify_noop_without_topic(monkeypatch):
     monkeypatch.delenv("NTFY_TOPIC", raising=False)
@@ -26,10 +28,11 @@ def test_notify_posts_to_topic_url_with_headers(monkeypatch):
         captured["url"] = url
         captured["data"] = content
         captured["headers"] = headers
+        return _OK
 
     monkeypatch.setattr("harvester.notify.httpx.post", fake_post)
 
-    notify("Backend down", "3 articles skipped", priority="urgent", tags="warning,electric_plug")
+    assert notify("Backend down", "3 articles skipped", priority="urgent", tags="warning,electric_plug")
 
     assert captured["url"] == "https://ntfy.sh/my-secret-topic"
     assert captured["data"] == b"3 articles skipped"
@@ -41,7 +44,7 @@ def test_notify_posts_to_topic_url_with_headers(monkeypatch):
 def test_notify_omits_tags_header_when_not_given(monkeypatch):
     monkeypatch.setenv("NTFY_TOPIC", "t")
     captured = {}
-    monkeypatch.setattr("harvester.notify.httpx.post", lambda url, content=None, headers=None, timeout=None: captured.update(headers=headers))
+    monkeypatch.setattr("harvester.notify.httpx.post", lambda url, content=None, headers=None, timeout=None: captured.update(headers=headers) or _OK)
 
     notify("title", "message")
 
@@ -58,4 +61,11 @@ def test_notify_swallows_http_errors(monkeypatch):
 
     monkeypatch.setattr("harvester.notify.httpx.post", fake_post)
 
-    notify("title", "message")  # must not raise
+    assert notify("title", "message") is False  # and must not raise
+
+
+def test_notify_reports_a_refused_message(monkeypatch):
+    monkeypatch.setenv("NTFY_TOPIC", "t")
+    refused = httpx.Response(429, request=httpx.Request("POST", "https://ntfy.sh/t"))
+    monkeypatch.setattr("harvester.notify.httpx.post", lambda *a, **k: refused)
+    assert notify("title", "message") is False

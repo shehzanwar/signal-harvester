@@ -356,6 +356,31 @@ feeds:
     category: world
     subcategory: health
 
+# Removed feeds (all return 404 as of 2026-12-10). Their stored stories keep their
+# category through this list; nothing here is fetched or counted.
+retired_feeds:
+  - name: Reuters World
+    category: world
+  - name: Reuters Business
+    category: finance
+    subcategory: business
+  - name: Yahoo Finance
+    category: finance
+    subcategory: markets
+  - name: Reddit r/worldnews
+    category: world
+  - name: Reddit r/technology
+    category: technology
+  - name: Reddit r/politics
+    category: politics
+    subcategory: us
+  - name: Reddit r/science
+    category: world
+    subcategory: science
+  - name: Reddit r/soccer
+    category: sports
+    subcategory: soccer
+
 watch_topics:
   - breaking news
   - technology industry

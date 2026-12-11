@@ -27,6 +27,13 @@ class FeedConfig(BaseModel):
     access: Literal["free", "metered", "paywalled"] = "free"
 
 
+class RetiredFeed(BaseModel):
+    """A feed that is no longer fetched but still has stories in the database."""
+    name: str
+    category: str
+    subcategory: str = ""
+
+
 class T2GateItem(BaseModel):
     id: str
     text: str
@@ -141,6 +148,8 @@ class ProfileConfig(BaseModel):
     dashboard_title: str = "Signal Harvester"
     max_articles_per_feed: int = 20  # cap applied to every feed unless overridden per-feed
     feeds: list[FeedConfig]
+    # Only keeps old stories under their category: not fetched, not counted, no health.
+    retired_feeds: list[RetiredFeed] = Field(default_factory=list)
     watch_topics: list[str]
     sentiment_target: str
     tiers: TierCriteria
@@ -174,13 +183,17 @@ class ProfileConfig(BaseModel):
             raise ValueError("feeds: at least one feed must be configured")
         return v
 
+    def _known_feeds(self) -> list[FeedConfig | RetiredFeed]:
+        """Retired first, so a feed that is listed again wins."""
+        return [*self.retired_feeds, *self.feeds]
+
     def feed_category_map(self) -> dict[str, str]:
         """{feed_name: category} for tagging articles at query/export time."""
-        return {f.name: f.category for f in self.feeds}
+        return {f.name: f.category for f in self._known_feeds()}
 
     def feed_subcategory_map(self) -> dict[str, str]:
         """{feed_name: subcategory} — "" for feeds that don't declare one."""
-        return {f.name: f.subcategory for f in self.feeds}
+        return {f.name: f.subcategory for f in self._known_feeds()}
 
     @field_validator("watch_topics")
     @classmethod

@@ -92,6 +92,19 @@ CREATE TABLE IF NOT EXISTS feed_health (
     error         TEXT
 );
 
+-- Feeds whose current outage has been reported (see harvester/stages/fetch.py).
+CREATE TABLE IF NOT EXISTS feed_alerts (
+    feed_name  TEXT PRIMARY KEY,
+    alerted_at TEXT NOT NULL
+);
+
+-- When a feed that had no stored stories was first read: entries much older than
+-- this are its backlog, not news.
+CREATE TABLE IF NOT EXISTS feed_starts (
+    feed_name  TEXT PRIMARY KEY,
+    started_at TEXT NOT NULL
+);
+
 CREATE TABLE IF NOT EXISTS article_comments (
     id             INTEGER PRIMARY KEY AUTOINCREMENT,
     article_id     TEXT NOT NULL REFERENCES articles(id),

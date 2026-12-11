@@ -12,8 +12,15 @@ from urllib.parse import urlsplit
 
 from harvester.config import ProfileConfig
 
+# What can follow "- Published" in the BBC's byline: "1 day ago", "28 August 2024",
+# or nothing on the line. Anything else is a bullet point of the story.
+_BYLINE_WHEN = (
+    r"\d{1,2} (?:(?:minute|hour|day)s? ago"
+    r"|(?:january|february|march|april|may|june|july|august|september|october|november|december)"
+    r"(?: \d{4})?)"
+)
 # Lines a page's video player or consent wall leaves in the extracted text, plus
-# the BBC's "- Published 1 day ago" byline.
+# that byline.
 _NOTICE = re.compile(
     r"^(one of your browser extensions seems to be blocking the video player"
     r"|to display this content from .*you must enable"
@@ -25,7 +32,7 @@ _NOTICE = re.compile(
     r"|you can use the buttons below to amend your preferences to enable cookies"
     r"|unfortunately we have been unable to verify if you have consented to cookies"
     r"|to view this content you can use the button below to allow cookies"
-    r"|- published)",
+    r"|- published\s*(?:" + _BYLINE_WHEN + r")?$)",
     re.IGNORECASE,
 )
 # Less than this is a caption or a video's blurb, not an article worth opening.
