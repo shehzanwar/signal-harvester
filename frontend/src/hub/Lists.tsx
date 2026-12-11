@@ -111,7 +111,13 @@ export function SavedScreen() {
           <a className="outline" href={href("home")}>Back to Today</a>
         </Empty>
       )}
-      {hub.hasOlder && <div className="end"><button type="button" className="outline" onClick={hub.loadOlder}>Look further back</button></div>}
+      {(hub.todayOnly || hub.hasOlder) && (
+        <div className="end">
+          <button type="button" className="outline" onClick={() => (hub.todayOnly ? hub.setTodayOnly(false) : hub.loadOlder())}>
+            Look further back
+          </button>
+        </div>
+      )}
     </>
   );
 }
