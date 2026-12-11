@@ -662,6 +662,93 @@ niches:
       - la-lakers
       - lakers
 
+# Teams, competitions and people the reader follows. A story that names one is marked
+# and scored (harvester/follows.py). `names` always match; `guarded` names only count
+# when one of `needs` is in the same story; `not` phrases are ignored. Team follows use
+# club names only, never players or managers: people move.
+follows:
+  - id: manchester-united
+    label: "Manchester United"
+    kind: team
+    names: ["manchester united", "man united", "man utd", "old trafford"]
+  - id: premier-league
+    label: "Premier League"
+    kind: competition
+    names: ["premier league"]
+    not: ["scottish premier league", "indian premier league", "saudi premier league",
+          "russian premier league", "egyptian premier league", "premier league darts",
+          "afghanistan premier league", "bangladesh premier league",
+          "caribbean premier league", "lanka premier league"]
+  - id: san-francisco-49ers
+    label: "San Francisco 49ers"
+    kind: team
+    names: ["49ers", "niners"]
+    not: ["charlotte 49ers"]
+  - id: la-lakers
+    label: "LA Lakers"
+    kind: team
+    names: ["lakers"]
+  - id: fc-barcelona
+    label: "FC Barcelona"
+    kind: team
+    names: ["fc barcelona", "barca"]
+    guarded: ["barcelona"]
+    needs: ["football", "soccer", "la liga", "laliga", "champions league", "europa league",
+            "camp nou", "clasico", "real madrid", "striker", "midfielder", "winger",
+            "goalkeeper", "uefa", "copa del rey"]
+  - id: real-madrid
+    label: "Real Madrid"
+    kind: team
+    names: ["real madrid"]
+  - id: champions-league
+    label: "Champions League"
+    kind: competition
+    names: ["champions league"]
+    not: ["afc champions league", "caf champions league", "concacaf champions league",
+          "women's champions league", "womens champions league"]
+  - id: inter-miami
+    label: "Inter Miami"
+    kind: team
+    names: ["inter miami"]
+  - id: formula-1
+    label: "Formula 1"
+    kind: competition
+    names: ["formula 1", "formula one", "f1"]
+    guarded: ["grand prix", "gp"]
+    needs: ["f1", "formula 1", "formula one", "fia", "verstappen", "hamilton", "leclerc",
+            "norris", "piastri", "ferrari", "mclaren", "red bull", "pole position"]
+    not: ["motogp"]
+  - id: red-bull-racing
+    label: "Red Bull Racing"
+    kind: team
+    names: ["red bull racing"]
+    guarded: ["red bull"]
+    needs: ["f1", "formula 1", "formula one", "grand prix", "fia", "verstappen",
+            "hamilton", "leclerc", "norris", "ferrari", "mclaren"]
+    not: ["new york red bulls", "red bull salzburg", "rb leipzig"]
+  - id: lionel-messi
+    label: "Lionel Messi"
+    kind: person
+    names: ["messi"]
+    not: ["scottish messi", "next messi", "new messi"]
+  - id: luka-doncic
+    label: "Luka Dončić"
+    kind: person
+    names: ["doncic"]
+    guarded: ["luka"]
+    needs: ["lakers", "nba"]
+  - id: brock-purdy
+    label: "Brock Purdy"
+    kind: person
+    names: ["brock purdy"]
+    guarded: ["purdy"]
+    needs: ["49ers", "niners", "nfl", "quarterback"]
+  - id: max-verstappen
+    label: "Max Verstappen"
+    kind: person
+    names: ["verstappen"]
+    not: ["jos verstappen"]
+
 # Letterboxd/Trakt taste profile for the "Screen" niche (Part 2 of the
 # niches proposal). Letterboxd uses its public diary RSS — no key needed.
 # Trakt needs a TRAKT_CLIENT_ID env var (free app registration at

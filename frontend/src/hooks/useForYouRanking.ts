@@ -1,6 +1,8 @@
 import { useCallback, useEffect, useMemo, useState, type RefObject } from "react";
 import { getWeights, recordEngagement } from "../lib/affinity";
 import type { Prefs } from "../lib/prefs";
+import { IS_PRIVATE } from "../lib/session";
+import { sendTap } from "../lib/taps";
 import { breakdownRows, forYouOrder, scoreArticle } from "../lib/scoring";
 import type { Article } from "../types";
 
@@ -11,7 +13,8 @@ export interface ForYouRankingResult {
   setBriefMode: (v: boolean) => void;
   forYouOrderFn: (reps: Article[]) => Article[];
   activateForYou: () => void;
-  muteArticle: (a: Article) => void;
+  /** Hide one of a story's tags. */
+  muteArticle: (a: Article, tag: string) => void;
   whyRanked: ReturnType<typeof breakdownRows> | null;
 }
 
@@ -70,13 +73,16 @@ export function useForYouRanking(
   }, []);
 
   const muteArticle = useCallback(
-    (a: Article) => {
+    (a: Article, tag: string) => {
       const prevMuted = [...prefs.mutedTags];
-      const tags = (a.tags ?? []).map((t) => t.toLowerCase());
-      updatePrefs((p) => ({ ...p, mutedTags: [...new Set([...p.mutedTags, ...tags])] }));
-      recordEngagement(a, "mute");
+      updatePrefs((p) => ({ ...p, mutedTags: [...new Set([...p.mutedTags, tag.toLowerCase()])] }));
+      // Only the chosen tag counts against "For You", not the story's others.
+      recordEngagement({ ...a, tags: [tag] }, "mute");
       setDetailArticle(null);
-      showToast(`Muted "${a.tags[0] ?? "topic"}"`, () => updatePrefs((p) => ({ ...p, mutedTags: prevMuted })));
+      showToast(`Muted "${tag}"`, () => {
+        updatePrefs((p) => ({ ...p, mutedTags: prevMuted }));
+        if (IS_PRIVATE) sendTap("unmute_topic", a.id, tag);
+      });
     },
     [prefs.mutedTags, updatePrefs, setDetailArticle, showToast],
   );

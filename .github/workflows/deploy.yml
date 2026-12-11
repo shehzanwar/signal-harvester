@@ -84,6 +84,10 @@ jobs:
             echo "::error::Private fields in the public data"
             exit 1
           fi
+          if [ -n "$(find "$dist/data" -name personal.json)" ]; then
+            echo "::error::The owner's follows and taps are in the public data"
+            exit 1
+          fi
           echo "Initial data, gzipped:"
           cat "$dist"/data/{index-today,meta,profile,stats,trends}.json | gzip -c | wc -c
 

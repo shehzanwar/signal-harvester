@@ -17,6 +17,10 @@ Layout (all under data/):
   archive/YYYY-MM.json  older cards by month, loaded on scroll or search
   detail/YYYY-MM-DD.json  {id: rationales, entities}, loaded when a story is opened
   memories.json       older T1 cards for the "On This Day" panel
+  personal.json       private export only: follows, mutes and weights (harvester/personal.py)
+
+Each card says which follows its story names and how relevant it is, 0 to 3
+(harvester/follows.py). The demo uses the profile's follows only.
 """
 from __future__ import annotations
 
@@ -31,6 +35,8 @@ from harvester.access import library_link, reader_text
 from harvester.cluster import attach_cluster_metadata
 from harvester.config import ProfileConfig
 from harvester.enrich.prompts import PROMPT_VERSION
+from harvester.follows import Matcher, interest_agrees, relevance
+from harvester.personal import State, load_state, profile_follows
 from harvester.store.db import Database
 
 DEFAULT_OUT = "output/site-data"
@@ -40,6 +46,7 @@ CARD_FIELDS = (
     "enrich_summary", "sentiment_label", "sentiment_score", "tags", "niches",
     "category", "subcategory", "cluster_id", "cluster_size", "cluster_sources",
     "social", "social_score", "predicted_reaction_label", "predicted_reaction_score",
+    "follows", "relevance",
 )
 DETAIL_FIELDS = (
     "tier_rationale", "sentiment_rationale", "predicted_reaction_rationale",
@@ -61,11 +68,36 @@ def _card(article: dict[str, Any], private: bool) -> dict[str, Any]:
     if not card.get("social_score"):
         card["social_score"] = None
     # tags stays even when empty (the UI reads its length).
+    if not card.get("relevance"):
+        card["relevance"] = None
     return {k: v for k, v in card.items() if k == "tags" or v not in (None, "", [])}
 
 
 def _detail(article: dict[str, Any]) -> dict[str, Any]:
     return {k: article[k] for k in DETAIL_FIELDS if article.get(k) not in (None, "", [])}
+
+
+def add_relevance(
+    articles: list[dict[str, Any]], cfg: ProfileConfig, state: State | None = None
+) -> None:
+    """Set `follows` and `relevance` on each article.
+
+    Without `state` only the profile counts: that is all the demo may know. With
+    it (the private export) the follows are the current ones, and More and Less
+    taps move the score by up to 1.
+    """
+    matcher = Matcher(state.active() if state else profile_follows(cfg.follows))
+    interest_tags = {key: niche.tags for key, niche in cfg.niches.items()}
+    for a in articles:
+        tags = a.get("tags") or []
+        found = matcher.match(a.get("title") or "", a.get("enrich_summary") or "", tags)
+        agrees = interest_agrees(tags, a.get("niches") or [], interest_tags)
+        score: float = relevance(found, agrees)
+        if state:
+            moved = score + state.adjustment(a.get("feed_name", ""), tags, found)
+            score = round(max(0.0, min(3.0, moved)), 2)
+        a["follows"] = list(found)
+        a["relevance"] = int(score) if score == int(score) else score
 
 
 def export_site(cfg: ProfileConfig, out_dir: str = DEFAULT_OUT, private: bool = False) -> None:
@@ -78,6 +110,12 @@ def export_site(cfg: ProfileConfig, out_dir: str = DEFAULT_OUT, private: bool = 
 
     db = Database.from_config(cfg)
     articles = db.get_enriched_articles()
+    # Taps are only ever read for the private export.
+    state = None
+    if private:
+        db.init_schema()
+        state = load_state(db, profile_follows(cfg.follows))
+    add_relevance(articles, cfg, state)
 
     # Over the whole set, so a cluster split across files still counts every source.
     attach_cluster_metadata(articles)
@@ -129,6 +167,7 @@ def export_site(cfg: ProfileConfig, out_dir: str = DEFAULT_OUT, private: bool = 
         "feeds": [{"name": f.name, "url": f.url, "trust": f.trust} for f in cfg.feeds],
         "model": cfg.llm.model,
         "niches": {key: {"label": n.label, "emoji": n.emoji} for key, n in cfg.niches.items()},
+        "follows": [{"id": f.id, "label": f.label, "kind": f.kind} for f in cfg.follows],
     }
     meta = {
         "exported_at": datetime.now(UTC).isoformat(),
@@ -160,6 +199,8 @@ def export_site(cfg: ProfileConfig, out_dir: str = DEFAULT_OUT, private: bool = 
     write("trends.json", db.get_trends(days=30))
     write("profile.json", profile_info)
     write("meta.json", meta)
+    if state:
+        write("personal.json", state.to_json())
 
     def report(label: str, names: list[str]) -> None:
         raw = sum(sizes[n][0] for n in names)

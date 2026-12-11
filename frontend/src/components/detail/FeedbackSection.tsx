@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { isFollowed, type Personal } from "../../lib/personal";
 import { followedLabels, sendTap, toggleFollow, type TapAction } from "../../lib/taps";
 import type { Article, Tier } from "../../types";
 import { SectionHeading } from "./SectionHeading";
@@ -10,17 +11,25 @@ const button =
 /** Private site only: feedback on a story, and follows for its names and tags. */
 export function FeedbackSection({
   article,
+  personal,
   onMute,
+  onMuteSource,
 }: {
   article: Article;
-  /** Hides this story's tags on this device straight away. */
-  onMute?: (a: Article) => void;
+  /** Current follows; null when there is no personal.json. */
+  personal: Personal | null;
+  /** Hides the chosen tag on this device straight away. */
+  onMute?: (a: Article, tag: string) => void;
+  onMuteSource?: (a: Article) => void;
 }) {
   const [sent, setSent] = useState<TapAction[]>([]);
   const [follows, setFollows] = useState(followedLabels);
 
+  const following = (name: string) =>
+    personal ? isFollowed(personal, name) : follows.includes(name);
+
   const tap = (action: TapAction, value: string | null = null) => {
-    sendTap(action, article.id, value);
+    sendTap(action, article.id, value, article);
     setSent((done) => [...done, action]);
   };
   const choice = (action: TapAction, label: string, value: string | null = null) => (
@@ -38,18 +47,35 @@ export function FeedbackSection({
         {choice("more", "More like this")}
         {choice("less", "Less like this")}
         {article.tags.length > 0 && (
-          <button
-            className={button}
+          <select
+            aria-label="Mute topic: pick the tag"
+            className={`${button} bg-neutral-900`}
+            value=""
             disabled={sent.includes("mute_topic")}
-            onClick={() => {
-              tap("mute_topic", article.tags.join(","));
-              onMute?.(article);
+            onChange={(e) => {
+              if (!e.target.value) return;
+              tap("mute_topic", e.target.value);
+              onMute?.(article, e.target.value);
             }}
           >
-            {sent.includes("mute_topic") ? "✓ " : ""}Mute topic
-          </button>
+            <option value="">{sent.includes("mute_topic") ? "✓ Mute topic" : "Mute topic…"}</option>
+            {article.tags.map((tag) => (
+              <option key={tag} value={tag}>
+                Mute {tag}
+              </option>
+            ))}
+          </select>
         )}
-        {choice("mute_source", "Mute source", article.feed_name)}
+        <button
+          className={button}
+          disabled={sent.includes("mute_source")}
+          onClick={() => {
+            tap("mute_source", article.feed_name);
+            onMuteSource?.(article);
+          }}
+        >
+          {sent.includes("mute_source") ? "✓ " : ""}Mute source
+        </button>
         <select
           aria-label="Wrong tier: pick the right one"
           className={`${button} bg-neutral-900`}
@@ -71,10 +97,10 @@ export function FeedbackSection({
             <button
               key={name}
               className={button}
-              aria-pressed={follows.includes(name)}
-              onClick={() => setFollows(toggleFollow(name, article.id))}
+              aria-pressed={following(name)}
+              onClick={() => setFollows(toggleFollow(name, article.id, following(name)))}
             >
-              {follows.includes(name) ? "✓ Following " : "+ Follow "}
+              {following(name) ? "✓ Following " : "+ Follow "}
               {name}
             </button>
           ))}
