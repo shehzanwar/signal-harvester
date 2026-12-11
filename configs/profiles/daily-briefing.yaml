@@ -579,7 +579,7 @@ llm:
 
 output:
   root: "output/daily-briefing"
-  formats: [json, markdown]
+  formats: [markdown]
   # Articles become individual notes with YAML frontmatter + [[wikilinks]] on tags.
   obsidian_vault: "C:/Users/couga/Documents/Documents/SignalHarvester"
 

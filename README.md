@@ -36,7 +36,7 @@ Adding a new domain: copy a YAML file, edit feeds and tier criteria. Zero code c
 RSS feeds ──► fetch ──► extract ──► enrich ──► cluster ──► social ──► export ──► prune ──► briefing
               │          │           │           │            │          │                      │
               │          │           │           │            │          │                      └─ LLM-written Discord morning briefing
-              │          │           │           │            │          └─ JSON archive + Markdown digest + SQLite
+              │          │           │           │            │          └─ Markdown digest + SQLite (+ optional per-story JSON)
               │          │           │           │            └─ HN / Lemmy / Mastodon score + comment counts
               │          │           │           └─ embedding-based near-duplicate clustering
               │          │           └─ local llama.cpp LLM: tier, summary, tags, entities, editorial tone, predicted reaction
@@ -237,7 +237,7 @@ Implementation notes for the mobile, ranking and feature work: [docs/mobile-perf
 - **Per-article isolation:** one dead feed or malformed article never kills the run
 - **LLM output validation:** Pydantic schema check, then one retry that is *different* from the first attempt: the validation error is appended to the prompt so the model can correct itself. Over-long `tags` and `entities` lists are truncated instead of rejected, which removed the single biggest source of failed calls (more than 1,200 in two days). Anything still invalid is quarantined as `failed_llm` and never corrupts storage
 - **Retry counters:** first-attempt failures and retries are counted per run, so a prompt or model regression shows up as a number
-- **Backfill:** re-enrich any date range or status class after a model upgrade: `python -m harvester backfill --status failed_llm`
+- **Backfill:** re-enrich any date range or status class after a model upgrade: `python -m harvester backfill --status failed_llm`. Only stories whose article text is still stored are redone (7 days by default), and an old summary stays until its replacement is saved
 - **Provenance:** every enrichment row records the model name and prompt version it was produced by
 - **Prompt drift detection:** a sha256 hash of the actual prompt *template file* is logged every run and stored per run. `harvester prompt-stats` flags when the template changed without a `PROMPT_VERSION` bump, which the version string alone can't catch
 - **Conditional GET:** feeds are fetched with `If-None-Match` / `If-Modified-Since` from stored validators; a `304` skips the feed. Validators expire after 7 days so a feed is always fully re-read at least weekly
@@ -291,7 +291,7 @@ schtasks /Create /TN "SignalHarvester\DailyBriefing" ^
 
 Wrap the target in `cmd.exe /c "..."` as shown: a bare `/TR` with a space in the project path gets silently mis-split by `schtasks`. For `StartWhenAvailable` and other settings `/Create` can't express, import a task XML instead (UTF-16 encoded). `/F` makes re-running idempotent.
 
-The llama-server health check is not a separate recurring task. It is the first step of `publish.cmd` / `run_harvester.cmd`, so the backend is checked once, immediately before the run that needs it. It only does real work when llama-server is actually down: it then loads the GGUF onto the GPU, which competes for VRAM if a game is using the GPU at that moment. [scripts/run_llamaserver_watchdog.cmd](scripts/run_llamaserver_watchdog.cmd) runs the same check manually.
+The llama-server health check is not a separate recurring task. It is the first step of `publish.cmd` / `run_harvester.cmd`, so the backend is checked once, immediately before the run that needs it. It only does real work when llama-server is actually down: it then loads the GGUF onto the GPU, which competes for VRAM if a game is using the GPU at that moment.
 
 Verify: `schtasks /Query /TN "SignalHarvester\DailyBriefing" /V /FO LIST`. Test immediately: `schtasks /Run /TN "SignalHarvester\DailyBriefing"`, then tail `logs\scheduler.log`.
 
@@ -305,7 +305,7 @@ Each run produces:
 output/daily-briefing/
   daily-briefing.db             ← SQLite state (WAL mode, FTS5 search index)
   articles/2026/07/
-    a3f8c2d1...json            ← one file per enriched article
+    a3f8c2d1...json            ← one per article, only if output.formats includes json
   digests/
     2026-07-13.md              ← human-readable daily briefing
 ```

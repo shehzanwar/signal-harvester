@@ -155,14 +155,14 @@ class SocialFetcher:
         self._mastodon = fetch_mastodon_trending()
         log.info("social_providers enabled=%s mastodon_links=%d", list(ACTIVE_SOURCES), len(self._mastodon))
 
-    def fetch(self, url: str) -> list[dict[str, Any]]:
+    def fetch(self, url: str, *, lemmy: bool = True) -> list[dict[str, Any]]:
         signals: list[dict[str, Any]] = []
         hn = fetch_hn(url)
         if hn:
             signals.append({"source": "hn", **hn})
-        lemmy = fetch_lemmy(url)
-        if lemmy:
-            signals.append({"source": "lemmy", **lemmy})
+        found = fetch_lemmy(url) if lemmy else None
+        if found:
+            signals.append({"source": "lemmy", **found})
         mast = self._mastodon.get(_norm_url(url))
         if mast:
             signals.append({"source": "mastodon", **mast})

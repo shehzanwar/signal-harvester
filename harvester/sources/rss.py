@@ -5,13 +5,13 @@ import threading
 import time
 from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
-from email.utils import parsedate_to_datetime
 from typing import Any
 
 import feedparser
 import httpx
 
 from harvester.config import FeedConfig, ProfileConfig
+from harvester.dates import to_utc_iso
 
 log = logging.getLogger(__name__)
 
@@ -200,14 +200,8 @@ def _parse_date(entry: Any) -> str | None:
     raw = entry.get("published") or entry.get("updated")
     if not raw:
         return None
-    try:
-        dt = parsedate_to_datetime(raw).astimezone(UTC)
-        now = datetime.now(UTC)
-        if dt > now:
-            dt = now  # feeds occasionally publish with clock-skewed or future timestamps
-        return dt.isoformat()
-    except Exception:
-        return raw  # return raw string rather than drop the date
+    # An unreadable date is kept as sent rather than dropped.
+    return to_utc_iso(raw, latest=datetime.now(UTC)) or raw
 
 
 def _feed_summary(entry: Any) -> str:

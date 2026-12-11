@@ -87,13 +87,13 @@ def main() -> None:
         "--article-days",
         type=int,
         metavar="N",
-        help="Override retention.article_days from the profile",
+        help="Override retention.article_days from the profile (0: delete no articles of any tier)",
     )
     prune_p.add_argument(
         "--health-days",
         type=int,
         metavar="N",
-        help="Override retention.health_days from the profile",
+        help="Override retention.health_days from the profile (0: keep all feed health records)",
     )
 
     # prompt-stats
@@ -207,21 +207,27 @@ def main() -> None:
         db = Database.from_config(cfg)
         db.init_schema()
 
-        article_days = getattr(args, "article_days", None) or cfg.retention.article_days
-        health_days = getattr(args, "health_days", None) or cfg.retention.health_days
-        dry_run = getattr(args, "dry_run", False)
+        article_days = cfg.retention.article_days if args.article_days is None else args.article_days
+        health_days = cfg.retention.health_days if args.health_days is None else args.health_days
+        t3_days, noise_days = cfg.retention.t3_days, cfg.retention.noise_days
+        if args.article_days == 0:
+            t3_days = noise_days = 0  # "keep everything" covers every tier
+        dry_run = args.dry_run
 
         counts = db.prune(
             article_days, health_days,
-            t3_days=cfg.retention.t3_days, noise_days=cfg.retention.noise_days,
+            t3_days=t3_days, noise_days=noise_days,
             dry_run=dry_run,
         )
         label = "Would delete" if dry_run else "Deleted"
+        def _age(days: int) -> str:
+            return f"> {days}d" if days > 0 else "forever"
+
         print(
             f"\n{'[DRY RUN] ' if dry_run else ''}"
-            f"Retention policy: T1 forever, T2/untiered > {article_days}d, "
-            f"T3 > {cfg.retention.t3_days}d, NOISE > {cfg.retention.noise_days}d, "
-            f"feed_health > {health_days}d\n"
+            f"Retention policy: T1 forever, T2/untiered {_age(article_days)}, "
+            f"T3 {_age(t3_days)}, NOISE {_age(noise_days)}, "
+            f"feed_health {_age(health_days)}\n"
             f"  {label}: {counts['articles']:,} articles, "
             f"{counts['enrichments']:,} enrichments, "
             f"{counts['social_signals']:,} social signals, "
@@ -279,7 +285,15 @@ def main() -> None:
             print("  Matches the last run — no undetected template drift.")
 
         if stale:
-            print(f"\n  {stale:,} stale article(s) — run: harvester backfill --stale")
+            redoable = sum(
+                1 for a in db.get_articles_for_backfill(exclude_prompt_version=PROMPT_VERSION)
+                if a.get("extracted_text")
+            )
+            print(f"\n  {stale:,} stale article(s).")
+            if redoable:
+                print(f"  `harvester backfill --stale` can redo {redoable:,} that still have their article text.")
+            else:
+                print("  None can be redone: their article text is no longer stored.")
         else:
             print("\n  All articles are on the current prompt version.")
         print()

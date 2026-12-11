@@ -20,6 +20,21 @@ from harvester.taste import resolve_taste_match
 
 log = logging.getLogger(__name__)
 
+_REQUEST_TIMEOUT = 120.0
+_PROBE_TIMEOUT = 60.0  # a one-token reply, which may queue behind the other slots
+_RETRY_WAIT = 2.0
+
+
+class ServerError(RuntimeError):
+    """A call failed because of the server, not the model's reply: unreachable, timed out or 5xx."""
+
+
+def _is_server_error(exc: Exception) -> bool:
+    if isinstance(exc, httpx.HTTPStatusError):
+        return exc.response.status_code >= 500
+    return isinstance(exc, httpx.TransportError)
+
+
 # Follow-up turn for the llamacpp retry (the model's bad output is the preceding
 # assistant turn).
 _RETRY_FEEDBACK = (
@@ -212,6 +227,42 @@ class EnrichmentClient:
         self._retry_lock = threading.Lock()
         self._retry_attempts = 0
         self._retry_recovered = 0
+        # Set once check_server() finds the server gone. Later calls then fail at once.
+        self.server_down = threading.Event()
+
+    def check_server(self) -> bool:
+        """True if the server still answers. A hung server still lists its models, so
+        health_check() is not enough here: this also asks for a one-token reply."""
+        if not self.server_down.is_set() and not self._replies():
+            self.server_down.set()
+        return not self.server_down.is_set()
+
+    def _replies(self) -> bool:
+        if not self.health_check():
+            return False
+        # Two tries, so one dropped connection can't end the day's run. A time-out
+        # gets only one: waiting again would just repeat it.
+        for attempt in range(2):
+            try:
+                httpx.post(
+                    self._chat_url,
+                    json={
+                        "model": self._cfg.llm.model,
+                        "messages": [{"role": "user", "content": "ok"}],
+                        "max_tokens": 1,
+                        "chat_template_kwargs": {"enable_thinking": False},
+                    },
+                    timeout=_PROBE_TIMEOUT,
+                ).raise_for_status()
+                return True
+            except httpx.TimeoutException:
+                return False
+            except httpx.HTTPError as exc:
+                if not _is_server_error(exc):
+                    return True
+            if attempt == 0:
+                time.sleep(_RETRY_WAIT)
+        return False
 
     def health_check(self, timeout: float = 5.0) -> bool:
         """Quick, cheap probe of the backend before committing to a full
@@ -463,9 +514,12 @@ class EnrichmentClient:
             payload["seed"] = self._cfg.llm.seed
 
         last_exc: Exception | None = None
+        server_fault = False
         for attempt in range(3):
+            if self.server_down.is_set():
+                raise ServerError("llama-server is down")
             try:
-                resp = httpx.post(self._chat_url, json=payload, timeout=120.0)
+                resp = httpx.post(self._chat_url, json=payload, timeout=_REQUEST_TIMEOUT)
                 resp.raise_for_status()
                 body = resp.json()
                 usage = body.get("usage", {})
@@ -480,14 +534,17 @@ class EnrichmentClient:
                 content = body["choices"][0]["message"]["content"]
                 if content and content.strip():
                     return content
-                last_exc = ValueError("llama-server returned empty content")
+                last_exc, server_fault = ValueError("llama-server returned empty content"), False
             except (httpx.HTTPError, KeyError, ValueError) as exc:
-                last_exc = exc
+                last_exc, server_fault = exc, _is_server_error(exc)
+                # A hung server would cost every story 3 time-outs: look after the first.
+                if isinstance(exc, httpx.TimeoutException) and not self.check_server():
+                    raise ServerError(f"llama-server stopped replying: {exc}") from exc
             if attempt < 2:
-                time.sleep(2)
-        raise RuntimeError(
-            f"llama-server /v1/chat/completions failed after 3 attempts: {last_exc}"
-        )
+                time.sleep(_RETRY_WAIT)
+        error = ServerError if server_fault else RuntimeError
+        raise error(f"llama-server /v1/chat/completions failed after 3 attempts: {last_exc}")
+
 
 def _format_validation_error(exc: Exception, limit: int = 400) -> str:
     """Compact, model-readable description of why output was rejected. Pydantic's

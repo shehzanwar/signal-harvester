@@ -257,7 +257,7 @@
   "http_get_hosts": {
     "feeds.test": 2,
     "hn.algolia.com": 7,
-    "lemmy.world": 7,
+    "lemmy.world": 5,
     "localhost:11435": 1,
     "mastodon.social": 1
   },

@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import sqlite3
 
-from harvester.social import _norm_url, fetch_mastodon_trending
+from harvester.social import SocialFetcher, _norm_url, fetch_mastodon_trending
 from harvester.store.db import Database
 
 
@@ -119,3 +119,14 @@ def test_get_enriched_articles_aggregates_social(tmp_path):
     assert a["social_score"] == 152  # 40 + 12 + 100
     sources = {s["source"] for s in a["social"]}
     assert sources == {"hn", "lemmy", "mastodon"}
+
+
+def test_lemmy_is_only_asked_when_wanted(monkeypatch):
+    asked = []
+    monkeypatch.setattr("harvester.social.fetch_mastodon_trending", lambda: {})
+    monkeypatch.setattr("harvester.social.fetch_hn", lambda url: None)
+    monkeypatch.setattr("harvester.social.fetch_lemmy", lambda url: asked.append(url))
+    fetcher = SocialFetcher()
+    fetcher.fetch("https://example.com/t1", lemmy=True)
+    fetcher.fetch("https://example.com/t3", lemmy=False)
+    assert asked == ["https://example.com/t1"]
