@@ -2,8 +2,6 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { SECTIONS, at, buildStories, sectionOf, type Story } from "../lib/home";
 import { useFocusTrap } from "../lib/hooks";
-import { mutedByPersonal } from "../lib/personal";
-import { isMuted } from "../lib/prefs";
 import type { Article } from "../types";
 import { Back, Title } from "./chrome";
 import { useHub } from "./context";
@@ -54,7 +52,7 @@ export function AllScreen() {
   }, []);
 
   const base = hub.todayOnly ? hub.todayArticles : hub.loaded;
-  const hidden = (a: Article) => isMuted(a, hub.prefs) || (!!hub.personal && mutedByPersonal(a, hub.personal));
+  const hidden = (a: Article) => !!hub.muted(a);
   const wanted = (a: Article) =>
     !(filters.hideRead && hub.readIds.has(a.id)) &&
     (!filters.sub || a.subcategory === filters.sub) &&

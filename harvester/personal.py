@@ -1,8 +1,9 @@
 """The owner's follows, mutes and weights, worked out from the profile and the stored taps.
 
 Nothing here is stored: every tap is kept in `feedback`, so each export replays
-them in time order. Undo is just another tap. The result is private: it only ever
-goes into the private site's export.
+them in time order. Undo is just another tap, naming the one it cancels. A tap
+that is unknown or damaged is skipped. The result is private: it only ever goes
+into the private site's export.
 
 frontend/src/lib/personal.ts applies the taps the PC has not seen yet by the same
 rules; tests/fixtures/follow_cases.json checks both.
@@ -11,14 +12,16 @@ from __future__ import annotations
 
 import json
 from collections.abc import Iterable, Mapping, Sequence
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from datetime import UTC, datetime
 from typing import Any
 
 from harvester.config import FollowConfig
 from harvester.follows import Follow, Matcher, covers, normalise, tapped_follow
+from harvester.saves import live_taps, saved_from
 from harvester.store.db import Database
 
+MAX_ALSO = 3
 TAG_STEP = FOLLOW_STEP = 0.25
 SOURCE_STEP = 0.1
 FADE_DAYS = 30
@@ -43,6 +46,8 @@ class State:
     inactive: set[str] = field(default_factory=set)
     muted_tags: set[str] = field(default_factory=set)
     muted_sources: set[str] = field(default_factory=set)
+    # Article ids.
+    saved: set[str] = field(default_factory=set)
     tag_weights: dict[str, float] = field(default_factory=dict)
     follow_weights: dict[str, float] = field(default_factory=dict)
     source_weights: dict[str, float] = field(default_factory=dict)
@@ -66,6 +71,7 @@ class State:
                 {**f.as_dict(), "active": i not in self.inactive} for i, f in self.follows.items()
             ],
             "mutes": {"tags": sorted(self.muted_tags), "sources": sorted(self.muted_sources)},
+            "saved": sorted(self.saved),
             "weights": {
                 "tags": self.tag_weights,
                 "follows": self.follow_weights,
@@ -95,17 +101,21 @@ def replay(
     base: Sequence[Follow],
     now: datetime | None = None,
 ) -> State:
-    """Apply taps in time order. Each has id, action, value, created_at, and `story`
-    (the tapped story's title, source and tags) when it is known."""
+    """Apply taps in time order. Each has id, action, value, created_at, article_id,
+    and `story` (the tapped story's title, source and tags) when it is known."""
     now = now or datetime.now(UTC)
     state = State(follows={f.id: f for f in base})
-    unique = {t["id"]: t for t in taps}.values()
+    live = live_taps(taps)
+    state.saved = saved_from(live)
     votes: list[tuple[int, Mapping[str, Any]]] = []
+    settings: list[str] = []
 
-    for tap in sorted(unique, key=lambda t: (t["created_at"], t["id"])):
+    for tap in live:
         action, value = tap["action"], (tap.get("value") or "").strip()
         if action in ("follow", "unfollow"):
             _apply_follow(state, action, value)
+        elif action == "follow_settings":
+            settings.append(value)
         elif action in ("more", "less"):
             votes.append((1 if action == "more" else -1, tap))
         elif action == "mute_topic" and "," in value:
@@ -120,7 +130,11 @@ def replay(
         elif action == "unmute_source":
             state.muted_sources.discard(value)
 
-    # After the follows are settled, so a vote counts for what is followed now.
+    # Settings and votes come after the follows are settled: a follow and its
+    # settings are tapped in the same instant, and a vote counts for what is
+    # followed now.
+    for value in settings:
+        _apply_settings(state, value)
     matcher = Matcher(state.active())
     for sign, tap in votes:
         story = tap.get("story")
@@ -158,6 +172,33 @@ def _apply_follow(state: State, action: str, value: str) -> None:
     elif new := tapped_follow(value):
         state.follows[new.id] = new
         state.inactive.discard(new.id)
+
+
+def _strings(value: Any) -> list[str]:
+    return [v.strip() for v in value if isinstance(v, str)] if isinstance(value, list) else []
+
+
+def _apply_settings(state: State, value: str) -> None:
+    """{"name": follow, "also": [other names], "only": [sections]}, replacing the last."""
+    try:
+        data = json.loads(value)
+        name = data["name"]
+    except (ValueError, TypeError, KeyError):
+        return
+    if not isinstance(name, str):
+        return
+    also = [n for a in _strings(data.get("also")) if len(n := normalise(a)) >= 3]
+    only = [s for s in _strings(data.get("only")) if s]
+    # Its own id first: another follow may count `name` among its other names.
+    # Then a follow with that name of its own, before one that was only given it.
+    hit = [name] if name in state.follows else (
+        [i for i, f in state.follows.items() if covers(f, name, with_also=False)]
+        or [i for i, f in state.follows.items() if covers(f, name)]
+    )
+    for i in hit:
+        state.follows[i] = replace(
+            state.follows[i], also=tuple(dict.fromkeys(also))[:MAX_ALSO], only=tuple(only)
+        )
 
 
 # ── the database ──────────────────────────────────────────────────────────────
@@ -208,7 +249,7 @@ def golden_candidates(db: Database) -> list[Candidate]:
     """Stories tapped "Wrong tier", the latest tap for each. Private: these must never
     go into tests/golden/, which is public."""
     latest: dict[str, Candidate] = {}
-    for tap in stored_taps(db):
+    for tap in live_taps(stored_taps(db)):
         story, should_be = tap["story"], tap["value"]
         if tap["action"] != "wrong_tier" or not story or should_be not in TIERS:
             continue

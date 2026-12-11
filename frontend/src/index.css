@@ -81,7 +81,7 @@ p { text-wrap: pretty; }
 .row { position: relative; overflow: hidden; border-bottom: 1px solid var(--line); }
 .row .item { display: block; padding: 15px 0; background: var(--bg); touch-action: pan-y; }
 .item h3 { font: 600 19px/1.28 var(--serif); }
-.item p { color: var(--soft); font-size: 15px; margin-top: 6px; display: -webkit-box; -webkit-box-orient: vertical;
+.item p { max-width: 68ch; color: var(--soft); font-size: 15px; margin-top: 6px; display: -webkit-box; -webkit-box-orient: vertical;
   -webkit-line-clamp: 2; overflow: hidden; }
 .meta { display: flex; flex-wrap: wrap; column-gap: 5px; color: var(--soft); font-size: 12px; margin-top: 7px; }
 .meta > span + span::before { content: "·"; margin-right: 5px; color: var(--soft); }
@@ -93,6 +93,25 @@ p { text-wrap: pretty; }
 .lead p { color: var(--ink); font-size: 16px; line-height: 1.55; -webkit-line-clamp: 5; }
 .slim h3 { font-size: 17px; }
 .is-read h3, .is-read p { color: var(--soft); }
+.has-menu .item .meta { padding-right: 44px; min-height: 18px; }
+.dots { position: absolute; right: 0; bottom: 2px; width: 44px; height: 44px; display: flex; align-items: center;
+  justify-content: center; color: var(--soft); }
+.folded { width: 100%; min-height: 52px; text-align: left; color: var(--soft); font-size: 14px; }
+.follow { display: flex; align-items: stretch; }
+.follow .link.item { display: flex; position: relative; flex: 1; min-width: 0; padding: 8px 0; border-bottom: 0; }
+.follow .drop { position: relative; flex: none; width: 44px; display: flex; align-items: center;
+  justify-content: center; background: var(--bg); color: var(--soft); }
+.under.unfollow { background: var(--panel); color: var(--ink); justify-content: flex-end; padding-right: 48px; }
+.found { margin: 10px 20px 0; padding: 4px 16px 16px; border: 1px solid var(--line); border-radius: var(--radius); }
+.found > p { padding-top: 12px; }
+.found > p a { color: var(--accent); font-weight: 600; text-decoration: underline; display: inline-block; padding: 12px 0; }
+.found h3 { font: 700 17px var(--serif); padding-top: 12px; }
+.found .alt .what { color: var(--ink); }
+.found .alt .small { display: block; margin-top: 2px; }
+.warn { color: var(--accent); font-weight: 600; font-size: 14px; }
+.ask, .found h3.ask { font: 600 13px var(--sans); color: var(--soft); padding: 14px 0 8px; }
+.ask small { display: block; font-size: 12px; font-weight: 400; }
+.also { display: block; width: 100%; margin-bottom: 8px; }
 .compact .item { padding: 9px 0; }
 .compact .item p { display: none; }
 .under { position: absolute; inset: 0; display: flex; align-items: center; justify-content: space-between; padding: 0 20px;
@@ -133,6 +152,8 @@ p { text-wrap: pretty; }
 /* ── controls ───────────────────────────────────────────────────────────── */
 .field { display: flex; align-items: center; gap: 10px; margin: 10px 20px 0; min-height: 48px; padding: 0 14px;
   border: 1px solid var(--line); border-radius: var(--radius); background: var(--panel); color: var(--soft); }
+.field:focus-within { outline: 2px solid var(--accent); outline-offset: 2px; }
+.field input:focus-visible { outline: 0; }
 .field input, .input { flex: 1; min-width: 0; min-height: 44px; background: transparent; color: var(--ink); font-size: 16px; }
 .input { padding: 0 12px; border: 1px solid var(--line); border-radius: var(--radius); }
 textarea.input { width: 100%; padding: 10px 12px; font-size: 14px; }
@@ -162,6 +183,10 @@ textarea.input { width: 100%; padding: 10px 12px; font-size: 14px; }
 .sheet-head { display: flex; align-items: center; justify-content: space-between; }
 .sheet-head button { width: 44px; height: 44px; display: flex; align-items: center; justify-content: center; }
 .sheet h2 { font: 700 20px var(--serif); padding: 8px 0 4px; }
+.sheet-head p { flex: 1; min-width: 0; color: var(--soft); font-size: 13px; font-weight: 600; padding: 8px 0; }
+.option { display: flex; align-items: center; gap: 16px; width: 100%; min-height: 54px; padding: 0 4px;
+  border-top: 1px solid var(--line); text-align: left; font-size: 16px; }
+.option span { flex: 1; }
 .sheet h3 { font-size: 13px; color: var(--soft); font-weight: 600; padding: 12px 0 8px; }
 .sheet .primary { margin-top: 14px; }
 

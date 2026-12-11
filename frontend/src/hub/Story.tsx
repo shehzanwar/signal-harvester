@@ -1,13 +1,15 @@
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import { useArticleDetail } from "../hooks/useArticleDetail";
+import { useStoryTaps } from "../hooks/usePersonal";
 import { MAX_DRAG, usePanelSwipeDismiss } from "../hooks/usePanelSwipeDismiss";
 import { recordEngagement } from "../lib/affinity";
 import { useFocusTrap } from "../lib/hooks";
 import { at, reasons } from "../lib/home";
 import { isFollowed } from "../lib/personal";
 import { IS_PRIVATE } from "../lib/session";
-import { followedLabels, sendTap, toggleFollow, type TapAction } from "../lib/taps";
+import { followedLabels, type TapAction } from "../lib/taps";
 import type { Article, Coverage, Tier } from "../types";
+import { followable } from "./CardMenu";
 import { useHub } from "./context";
 import { filmMark, when } from "./format";
 import { Icon } from "./Icon";
@@ -190,17 +192,12 @@ const TIERS: Tier[] = ["T1", "T2", "T3", "NOISE"];
 /** Private site only: follows and feedback on one story. */
 function Feedback({ article }: { article: Article }) {
   const hub = useHub();
-  const [sent, setSent] = useState<TapAction[]>([]);
-  const [follows, setFollows] = useState(followedLabels);
-  useEffect(() => setSent([]), [article.id]);
+  const sent = useStoryTaps(article.id, hub.personal?.pulled_at ?? null);
 
-  const following = (name: string) => (hub.personal ? isFollowed(hub.personal, name) : follows.includes(name));
+  const following = (name: string) =>
+    hub.personal ? isFollowed(hub.personal, name) : followedLabels().includes(name);
   const done = (action: TapAction) => sent.includes(action);
-  const tap = (action: TapAction, value: string | null = null) => {
-    sendTap(action, article.id, value, article);
-    setSent((list) => [...list, action]);
-  };
-  const names = [...new Set([...(article.entities ?? []), ...article.tags])].slice(0, 12);
+  const names = followable(article);
 
   return (
     <>
@@ -210,7 +207,9 @@ function Feedback({ article }: { article: Article }) {
           <div className="chips">
             {names.map((name) => (
               <button key={name} type="button" className="chip" aria-pressed={following(name)}
-                onClick={() => setFollows(toggleFollow(name, article.id, following(name)))}>
+                onClick={() => (following(name)
+                  ? hub.actions.unfollow({ id: name, label: name }, article)
+                  : hub.actions.follow(name, article))}>
                 <Icon name={following(name) ? "check" : "plus"} size={16} />
                 {name.replace(/_/g, " ")}
               </button>
@@ -220,29 +219,22 @@ function Feedback({ article }: { article: Article }) {
       )}
       <h2>Tune your feed</h2>
       <div className="tune">
-        <button type="button" disabled={done("more")} onClick={() => tap("more")}><Icon name="up" size={20} />More like this</button>
-        <button type="button" disabled={done("less")} onClick={() => tap("less")}><Icon name="down" size={20} />Less like this</button>
+        <button type="button" disabled={done("more")} onClick={() => hub.actions.tune(article, "more")}><Icon name="up" size={20} />More like this</button>
+        <button type="button" disabled={done("less")} onClick={() => hub.actions.tune(article, "less")}><Icon name="down" size={20} />Less like this</button>
         {article.tags.length > 0 && (
           <select aria-label="Mute topic: pick the tag" value="" disabled={done("mute_topic")}
-            onChange={(e) => {
-              if (!e.target.value) return;
-              tap("mute_topic", e.target.value);
-              hub.muteTopic(article, e.target.value);
-            }}>
+            onChange={(e) => e.target.value && hub.actions.muteTopic(article, e.target.value)}>
             <option value="">{done("mute_topic") ? "Topic muted" : "Mute topic…"}</option>
             {article.tags.map((tag) => <option key={tag} value={tag}>Mute {tag}</option>)}
           </select>
         )}
         <button type="button" disabled={done("mute_source")}
-          onClick={() => {
-            tap("mute_source", article.feed_name);
-            hub.muteSource(article);
-          }}>
+          onClick={() => hub.actions.muteSource(article)}>
           <Icon name="mute" size={20} />
           {done("mute_source") ? "Source muted" : "Mute source"}
         </button>
         <select aria-label="Wrong tier: pick the right one" value="" disabled={done("wrong_tier")}
-          onChange={(e) => e.target.value && tap("wrong_tier", e.target.value)}>
+          onChange={(e) => e.target.value && hub.actions.wrongTier(article, e.target.value as Tier)}>
           <option value="">{done("wrong_tier") ? "Tier noted" : "Wrong tier…"}</option>
           {TIERS.filter((t) => t !== article.tier).map((t) => <option key={t} value={t}>Should be {TIER_NAME[t]}</option>)}
         </select>

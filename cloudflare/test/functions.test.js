@@ -147,3 +147,21 @@ test("bad taps are refused", async () => {
   assert.equal((await ack({ request: post({ ids: "all" }), env })).status, 400);
   assert.equal(env.DB.rows.size, 0);
 });
+
+test("the A4 taps are accepted, and only settings may be long", async () => {
+  const env = { DB: fakeDb() };
+  const long = JSON.stringify({ name: "x".repeat(40), also: ["y".repeat(40), "z".repeat(40)], only: ["sports", "world"] });
+  assert.ok(long.length > 150 && long.length <= 600);
+  const taps = [
+    { ...TAP, action: "undo", value: TAP.id },
+    { ...TAP, action: "save", value: null },
+    { ...TAP, action: "unsave", value: null },
+    { ...TAP, action: "follow_settings", value: long + " ".repeat(300) },
+  ];
+  for (const [i, tap] of taps.entries()) {
+    const id = TAP.id.slice(0, -1) + i;
+    assert.equal((await record({ request: post({ ...tap, id }), env })).status, 200, tap.action);
+  }
+  const tooLong = { ...TAP, action: "follow_settings", value: "x".repeat(601) };
+  assert.equal((await record({ request: post(tooLong), env })).status, 400);
+});

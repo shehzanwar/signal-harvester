@@ -62,18 +62,20 @@ interface Scored {
 function scorer(personal: PhoneFollows | null) {
   const match = personal ? matcher(personal.follows.filter((f) => f.active)) : null;
   const removed = new Set(personal?.follows.filter((f) => !f.active).map((f) => f.id));
+  const limits = new Map(personal?.follows.filter((f) => f.only?.length).map((f) => [f.id, f.only!]));
   return (article: Article): Scored => {
     const places: Record<string, Place> = { ...(article.follow_places ?? {}) };
     if (!article.follow_places) for (const id of article.follows ?? []) places[id] = "summary";
     let changed = false;
     for (const id of Object.keys(places)) {
-      if (removed.has(id)) {
+      const only = limits.get(id);
+      if (removed.has(id) || (only && !only.includes(article.category ?? ""))) {
         delete places[id];
         changed = true;
       }
     }
     if (match) {
-      const found = match(article.title, article.enrich_summary ?? "", article.tags);
+      const found = match(article.title, article.enrich_summary ?? "", article.tags, article.category ?? "");
       for (const [id, place] of Object.entries(found)) {
         if (!places[id]) {
           places[id] = place;
@@ -90,6 +92,12 @@ function scorer(personal: PhoneFollows | null) {
     if (all.length && all.every((p) => p === "passing")) relevance = interests.length ? 1 : 0;
     return { article, places, relevance, interests };
   };
+}
+
+/** The follows one article names, brought up to date with this phone's taps. */
+export function follower(personal: PhoneFollows | null): (a: Article) => string[] {
+  const score = scorer(personal);
+  return (a) => Object.keys(score(a).places);
 }
 
 // ── one event, once ──────────────────────────────────────────────────────────
@@ -200,7 +208,11 @@ export function group(articles: Article[]): Article[][] {
 
 const paid = (a: Article) => (a.access ? 1 : 0);
 
-/** One entry per event. `hidden` is the owner's mutes; a T1 story is never hidden. */
+/**
+ * One entry per event. `hidden` is the owner's mutes; a T1 story is never hidden.
+ * A report that isn't muted leads, so muting one outlet doesn't fold an event
+ * others cover. The story keeps the best tier of its reports.
+ */
 export function buildStories(
   articles: Article[],
   personal: PhoneFollows | null = null,
@@ -212,6 +224,7 @@ export function buildStories(
     const scored = members.map(score);
     const lead = [...members].sort(
       (a, b) =>
+        Number(hidden(a)) - Number(hidden(b)) ||
         TIER_ORDER[a.tier] - TIER_ORDER[b.tier] ||
         paid(a) - paid(b) ||
         (b.cluster_size ?? 1) - (a.cluster_size ?? 1) ||
@@ -229,7 +242,7 @@ export function buildStories(
       id: lead.id,
       lead,
       members,
-      tier: lead.tier,
+      tier: members.reduce<Tier>((t, m) => (TIER_ORDER[m.tier] < TIER_ORDER[t] ? m.tier : t), lead.tier),
       outlets: [...new Set(members.flatMap((m) => [m.feed_name, ...(m.cluster_sources ?? [])]))],
       places,
       headlines,

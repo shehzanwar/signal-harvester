@@ -17,7 +17,11 @@ Layout (all under data/):
   archive/YYYY-MM.json  older cards by month, loaded on scroll or search
   detail/YYYY-MM-DD.json  {id: rationales, entities}, loaded when a story is opened
   memories.json       older T1 cards for the "On This Day" panel
-  personal.json       private export only: follows, mutes and weights (harvester/personal.py)
+  personal.json       private export only: follows, mutes, saves and weights
+                      (harvester/personal.py)
+  saved.json          private export only: the saved stories, card and detail together
+  names.json          private export only: people and places named in the week's
+                      stories, offered when adding a follow
 
 Each card says which follows its story names and how relevant it is, 0 to 3
 (harvester/follows.py). The demo uses the profile's follows only.
@@ -27,6 +31,7 @@ from __future__ import annotations
 import gzip
 import json
 import shutil
+from collections import Counter
 from datetime import UTC, date, datetime, timedelta
 from pathlib import Path
 from typing import Any
@@ -58,6 +63,7 @@ PRIVATE_CARD_FIELDS = ("taste_match", "library")
 # "On This Day" shows T1 stories published 7 and 30 days ago. The margins keep it
 # working when the PC has been off for a few days since the last export.
 _MEMORY_AGES = (range(6, 11), range(29, 35))
+_MAX_NAMES = 3000
 
 
 def _card(article: dict[str, Any], private: bool) -> dict[str, Any]:
@@ -92,7 +98,9 @@ def add_relevance(
     interest_tags = {key: niche.tags for key, niche in cfg.niches.items()}
     for a in articles:
         tags = a.get("tags") or []
-        found = matcher.match(a.get("title") or "", a.get("enrich_summary") or "", tags)
+        found = matcher.match(
+            a.get("title") or "", a.get("enrich_summary") or "", tags, a.get("category") or ""
+        )
         agreeing = agreeing_interests(tags, a.get("niches") or [], interest_tags)
         score: float = relevance(found, bool(agreeing))
         if state:
@@ -172,15 +180,17 @@ def export_site(cfg: ProfileConfig, out_dir: str = DEFAULT_OUT, private: bool = 
     if private:
         db.init_schema()
         state = load_state(db, profile_follows(cfg.follows))
-    add_relevance(articles, cfg, state)
-
-    # Over the whole set, so a cluster split across files still counts every source.
-    attach_cluster_metadata(articles)
+    # The section first: a follow can be limited to some sections.
     cat_map = cfg.feed_category_map()
     subcat_map = cfg.feed_subcategory_map()
     for a in articles:
         a["category"] = cat_map.get(a.get("feed_name", ""), "general")
         a["subcategory"] = subcat_map.get(a.get("feed_name", ""), "")
+    add_relevance(articles, cfg, state)
+
+    # Over the whole set, so a cluster split across files still counts every source.
+    attach_cluster_metadata(articles)
+    for a in articles:
         if private:
             a["library"] = library_link(a.get("url", ""), cfg)
     add_coverage(articles, cfg, private)
@@ -200,6 +210,8 @@ def export_site(cfg: ProfileConfig, out_dir: str = DEFAULT_OUT, private: bool = 
     months: dict[str, list[dict[str, Any]]] = {}
     details: dict[str, dict[str, Any]] = {}
     memories: list[dict[str, Any]] = []
+    saved: list[dict[str, Any]] = []
+    names: Counter[str] = Counter()
     for a, day in zip(articles, days, strict=True):
         card = _card(a, private)
         if day >= week_start:
@@ -215,6 +227,10 @@ def export_site(cfg: ProfileConfig, out_dir: str = DEFAULT_OUT, private: bool = 
         # Private: one file per day for the last week, one per month before that.
         key = day if not private or day >= week_start else day[:7]
         details.setdefault(key or "unknown", {})[a["id"]] = detail
+        if state and a["id"] in state.saved:
+            saved.append({**card, **detail})
+        if private and day >= week_start and a.get("tier") != "NOISE":
+            names.update({n.strip() for n in a.get("entities") or [] if n.strip()})
         if a.get("tier") == "T1" and (a.get("published_at") or "")[:10] in memory_days:
             memories.append(card)
 
@@ -259,6 +275,8 @@ def export_site(cfg: ProfileConfig, out_dir: str = DEFAULT_OUT, private: bool = 
     write("meta.json", meta)
     if state:
         write("personal.json", state.to_json())
+        write("saved.json", {"total": len(saved), "items": saved})
+        write("names.json", {"names": names.most_common(_MAX_NAMES)})
 
     def report(label: str, names: list[str]) -> None:
         raw = sum(sizes[n][0] for n in names)

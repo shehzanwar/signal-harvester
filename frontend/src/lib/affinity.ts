@@ -133,6 +133,15 @@ export function recordEngagement(article: Article, type: EngagementType): void {
   window.dispatchEvent(new CustomEvent("affinity-change"));
 }
 
+/** Returns what puts the learned weights back as they are now, for an Undo. */
+export function keepWeights(): () => void {
+  const before = load();
+  return () => {
+    persist(before);
+    window.dispatchEvent(new CustomEvent("affinity-change"));
+  };
+}
+
 export function resetWeights(): void {
   persist({ weights: {}, updatedAt: Date.now(), muteWeights: {}, muteUpdatedAt: Date.now() });
   window.dispatchEvent(new CustomEvent("affinity-change"));

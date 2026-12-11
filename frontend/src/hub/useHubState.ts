@@ -1,20 +1,24 @@
 // Everything the screens read: the loaded stories, what is on Home, and what the
 // owner has saved, read, muted and followed.
+import { useQuery } from "@tanstack/react-query";
 import { useCallback, useEffect, useMemo, useState } from "react";
+import { api } from "../api/client";
 import { useArticlesData } from "../hooks/useArticlesData";
 import { useDebouncedValue } from "../hooks/useDebouncedValue";
 import { usePersonal } from "../hooks/usePersonal";
 import { useReadSaveTracking } from "../hooks/useReadSaveTracking";
 import { useReadingStreak } from "../hooks/useReadingStreak";
-import { articleFeatures, getWeights, rawAffinity, recordEngagement } from "../lib/affinity";
+import { articleFeatures, getWeights, rawAffinity } from "../lib/affinity";
+import { week as lastWeek } from "../lib/following";
 import { buildStories, forYou, isNew, mustKnow, yourTeams, type FollowInfo, type Story } from "../lib/home";
-import { mutedByPersonal } from "../lib/personal";
-import { isMuted, usePrefs } from "../lib/prefs";
+import { muteReason } from "../lib/personal";
+import { usePrefs } from "../lib/prefs";
 import { IS_PRIVATE } from "../lib/session";
-import { sendTap } from "../lib/taps";
+import { sendEarlier } from "../lib/taps";
 import { touchVisit } from "../lib/visit";
 import type { Article } from "../types";
 import type { Hub } from "./context";
+import { useActions } from "./useActions";
 
 /** When the last visit ended. It moves only after 30 minutes away. */
 function useVisit(): string | null {
@@ -43,16 +47,31 @@ export function useHubState(showToast: (message: string, undo: () => void) => vo
   const personal = usePersonal();
   const since = useVisit();
   const { streak, recordRead } = useReadingStreak();
+  const { data: savedData } = useQuery({
+    queryKey: ["saved"],
+    queryFn: api.saved,
+    enabled: IS_PRIVATE,
+    staleTime: Infinity,
+  });
+  const savedStories = useMemo(() => savedData?.items ?? [], [savedData]);
+  useEffect(() => {
+    if (IS_PRIVATE) sendEarlier();
+  }, []);
+  const actions = useActions(showToast, updatePrefs);
+  const [menu, setMenu] = useState<Article | null>(null);
+  const closeMenu = useCallback(() => setMenu(null), []);
+  const muted = useCallback((a: Article) => muteReason(a, personal, prefs), [personal, prefs]);
 
   const find = useMemo(() => {
     const byId = new Map<string, Article>();
-    for (const list of [memories, recent, allArticles]) for (const a of list) byId.set(a.id, a);
+    for (const list of [savedStories, memories, recent, allArticles]) for (const a of list) byId.set(a.id, a);
     return (id: string) => byId.get(id);
-  }, [memories, recent, allArticles]);
+  }, [savedStories, memories, recent, allArticles]);
   const lookup = useMemo(() => ({ current: [] as Article[] }), []);
   lookup.current = allArticles.length >= recent.length ? allArticles : recent;
   const { readIds, savedIds, toggleRead, toggleSave, toggleReadTracked, toggleSaveTracked } =
-    useReadSaveTracking(lookup, showToast, recordRead);
+    useReadSaveTracking(lookup, showToast, recordRead, personal?.saved);
+  const week = useMemo(() => lastWeek(recent), [recent]);
 
   const follows = useMemo(() => {
     const byId = new Map<string, FollowInfo>((profile?.follows ?? []).map((f) => [f.id, f]));
@@ -70,9 +89,8 @@ export function useHubState(showToast: (message: string, undo: () => void) => vo
     return recent.filter((a) => a.fetched_at.startsWith(latest));
   }, [recent]);
   const today = useMemo(
-    () => buildStories(todayArticles, personal,
-      (a) => isMuted(a, prefs) || (!!personal && mutedByPersonal(a, personal))),
-    [todayArticles, personal, prefs],
+    () => buildStories(todayArticles, personal, (a) => !!muted(a)),
+    [todayArticles, personal, muted],
   );
 
   // Learned weights are read once a visit, so the order holds still while reading.
@@ -102,41 +120,28 @@ export function useHubState(showToast: (message: string, undo: () => void) => vo
 
   const markMany = useCallback(
     (ids: Iterable<string>, how: "read" | "save") => {
-      const [have, toggle] = how === "read" ? [readIds, toggleRead] : [savedIds, toggleSave];
+      const have = how === "read" ? readIds : savedIds;
       const changed = [...ids].filter((id) => !have.has(id));
-      changed.forEach(toggle);
-      showToast(how === "read" ? `Marked ${changed.length} read` : `Saved ${changed.length}`, () => changed.forEach(toggle));
+      const back = changed.map((id) => {
+        if (how === "save") return toggleSave(id);
+        toggleRead(id);
+        return () => toggleRead(id);
+      });
+      showToast(how === "read" ? `Marked ${changed.length} read` : `Saved ${changed.length}`, () => back.forEach((undo) => undo()));
     },
     [readIds, savedIds, toggleRead, toggleSave, showToast],
   );
 
-  const muteTopic = useCallback(
-    (a: Article, tag: string) => {
-      const before = prefs.mutedTags;
-      updatePrefs((p) => ({ ...p, mutedTags: [...new Set([...p.mutedTags, tag.toLowerCase()])] }));
-      // Only the chosen tag counts against it, not the story's others.
-      recordEngagement({ ...a, tags: [tag] }, "mute");
-      showToast(`Muted "${tag}"`, () => {
-        updatePrefs((p) => ({ ...p, mutedTags: before }));
-        if (IS_PRIVATE) sendTap("unmute_topic", a.id, tag);
-      });
-    },
-    [prefs.mutedTags, updatePrefs, showToast],
-  );
-  const muteSource = useCallback(
-    (a: Article) => showToast(`Muted ${a.feed_name}`, () => sendTap("unmute_source", a.id, a.feed_name)),
-    [showToast],
-  );
-
   return {
     profile, stats: data.stats, meta: data.meta, trends: trendsData, personal, follows, interestLabel,
-    today, todayArticles, recent, loaded: allArticles, memories,
+    today, todayArticles, recent, loaded: allArticles, memories, savedStories,
+    week, weekLoaded: data.weekLoaded, muted, actions, menu, openMenu: setMenu, closeMenu,
     noise: todayArticles.filter((a) => a.tier === "NOISE").length,
     ...home,
     find, storyOf,
     since, isNew: (story) => isNew(story, since), learned,
     readIds, savedIds, toggleRead: toggleReadTracked, toggleSave: toggleSaveTracked, markMany,
-    prefs, updatePrefs, replacePrefs, muteTopic, muteSource,
+    prefs, updatePrefs, replacePrefs,
     streak: { current: streak?.current ?? 0, weeklyRead: streak?.weeklyRead ?? 0 },
     todayOnly, setTodayOnly, hasOlder: data.hasOlder, loadingOlder: data.loadingOlder, loadOlder: data.loadOlder,
     search, setSearch,

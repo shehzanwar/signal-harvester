@@ -171,3 +171,64 @@ def test_prune_health_days_zero_keeps_every_health_record(tmp_path, monkeypatch)
     _prune_cli(tmp_path, monkeypatch, "--health-days", "0")
     assert _count(db, "feed_health") == 1
     assert _count(db, "articles") == 0  # article windows still come from the profile
+
+
+def _tap(con, tap_id, action, article=None, value=None, minute=0):
+    con.execute(
+        "INSERT INTO feedback (id, article_id, action, value, created_at, pulled_at)"
+        " VALUES (?, ?, ?, ?, ?, ?)",
+        (tap_id, article, action, value, f"2026-12-10T00:{minute:02d}:00Z", _iso(0)),
+    )
+
+
+def _state(db):
+    with sqlite3.connect(str(db._path)) as con:
+        return {
+            aid: (text, raw) for aid, text, raw in con.execute(
+                "SELECT a.id, a.extracted_text, e.raw_response FROM articles a"
+                " JOIN enrichments e ON e.article_id = a.id"
+            )
+        }
+
+
+def test_saved_stories_survive_the_clean_up_with_their_text(tmp_path):
+    db = _make_db(tmp_path)
+    with sqlite3.connect(str(db._path)) as con:
+        for aid in ("kept", "unsaved", "undone", "restored", "never"):
+            _insert(con, aid, "T3", days_ago=40, with_comment=True, with_social=True)
+        _tap(con, "1", "save", "kept")
+        _tap(con, "2", "save", "unsaved")
+        _tap(con, "3", "unsave", "unsaved", minute=1)
+        _tap(con, "4", "save", "undone")
+        _tap(con, "5", "undo", value="4", minute=1)
+        _tap(con, "6", "save", "restored")
+        _tap(con, "7", "unsave", "restored", minute=1)
+        _tap(con, "8", "undo", value="7", minute=2)
+        con.commit()
+    assert db.saved_article_ids() == {"kept", "restored"}
+
+    limits = {"article_days": 90, "health_days": 30, "t3_days": 21, "noise_days": 3}
+    would = db.prune(**limits, dry_run=True)
+    assert (would["articles"], would["comments"], would["social_signals"]) == (3, 3, 3)
+    assert db.slim_old_enrichments(7) == 3
+    assert db.prune(**limits)["articles"] == 3
+
+    left = _state(db)
+    assert set(left) == {"kept", "restored"}
+    assert left["kept"] == ("raw article body", "raw llm output")
+    with sqlite3.connect(str(db._path)) as con:
+        assert con.execute("SELECT COUNT(*) FROM article_comments").fetchone()[0] == 2
+
+
+def test_an_unsaved_story_is_cleaned_up_as_before(tmp_path):
+    db = _make_db(tmp_path)
+    with sqlite3.connect(str(db._path)) as con:
+        _insert(con, "was_saved", "T3", days_ago=40)
+        _tap(con, "1", "save", "was_saved")
+        con.commit()
+    assert db.prune(article_days=90, health_days=30, t3_days=21)["articles"] == 0
+    with sqlite3.connect(str(db._path)) as con:
+        _tap(con, "2", "unsave", "was_saved", minute=1)
+        con.commit()
+    assert db.slim_old_enrichments(7) == 1
+    assert db.prune(article_days=90, health_days=30, t3_days=21)["articles"] == 1

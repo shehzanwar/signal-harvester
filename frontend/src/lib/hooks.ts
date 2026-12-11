@@ -129,7 +129,7 @@ export function useFocusTrap(active: boolean, ref: React.RefObject<HTMLElement |
 }
 
 /** A Set<string> mirrored to localStorage under `key` (readIds, savedIds, etc). */
-export function useLocalSet(key: string): [Set<string>, (id: string) => void] {
+export function useLocalSet(key: string): [Set<string>, (id: string, want?: boolean) => void] {
   const [ids, setIds] = useState<Set<string>>(() => {
     try {
       return new Set<string>(JSON.parse(localStorage.getItem(key) ?? "[]") as string[]);
@@ -138,11 +138,12 @@ export function useLocalSet(key: string): [Set<string>, (id: string) => void] {
     }
   });
   const toggle = useCallback(
-    (id: string) => {
+    // Flips, or sets it to `want` whatever it was: an Undo must not flip twice.
+    (id: string, want?: boolean) => {
       setIds((prev) => {
         const next = new Set(prev);
-        if (next.has(id)) next.delete(id);
-        else next.add(id);
+        if (want ?? !next.has(id)) next.add(id);
+        else next.delete(id);
         try {
           localStorage.setItem(key, JSON.stringify([...next]));
         } catch {

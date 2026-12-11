@@ -1,66 +1,95 @@
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { TAP_SLOP } from "../lib/gestures";
 import { useIsMobile } from "../lib/hooks";
 
-const DISMISS_THRESHOLD = 150;
+const DISMISS_THRESHOLD = 120;
 export const MAX_DRAG = 300;
 
 /**
- * Swipe-down-to-dismiss for the detail panel (mobile only — see
- * onPointerDown's isMobile guard). Only arms when the panel is scrolled to
- * the very top: a downward drag there is otherwise a dead gesture (can't
- * scroll further up anyway), so repurposing it for dismiss doesn't fight the
- * panel's own scrolling.
+ * Swipe-down-to-dismiss for the story page (mobile only). It arms only when the
+ * page is scrolled to the very top: a downward drag there is otherwise a dead
+ * gesture, so it does not fight the page's own scrolling.
+ *
+ * It uses touch events, not pointer events. On a phone the browser claims a
+ * vertical drag for scrolling and sends the page a pointercancel part-way, so a
+ * pointer-based drag worked only when the browser happened not to take over. A
+ * non-passive touchmove can cancel that scroll, which makes the drag reliable.
  */
 export function usePanelSwipeDismiss(onClose: () => void) {
   const isMobile = useIsMobile();
   const panelRef = useRef<HTMLElement>(null);
   const [dragY, setDragY] = useState(0);
   const [dragging, setDragging] = useState(false);
-  const dragStartY = useRef(0);
-  const dragArmed = useRef(false);
-  const activePointerId = useRef<number | null>(null);
+  const closeRef = useRef(onClose);
+  closeRef.current = onClose;
 
-  const onPointerDown = (e: React.PointerEvent) => {
-    if (!isMobile) return;
-    if (!panelRef.current || panelRef.current.scrollTop > 0) return;
-    dragStartY.current = e.clientY;
-    dragArmed.current = true;
-    activePointerId.current = e.pointerId;
-  };
+  useEffect(() => {
+    const el = panelRef.current;
+    if (!el || !isMobile) return;
+    let startX = 0;
+    let startY = 0;
+    let dy = 0;
+    let armed = false;
+    let locked = false;
 
-  const onPointerMove = (e: React.PointerEvent) => {
-    if (!dragArmed.current || activePointerId.current !== e.pointerId) return;
-    const dy = e.clientY - dragStartY.current;
-    if (dy <= TAP_SLOP) return; // upward/no movement — leave native scroll alone
-    // The panel is a modal overlay mounted alongside the page's own
-    // pull-to-refresh handler (App.tsx) — without this, dragging the panel
-    // down to dismiss would also bubble up and open the pull-to-refresh
-    // indicator behind it.
-    e.stopPropagation();
-    try {
-      e.currentTarget.setPointerCapture(e.pointerId);
-    } catch {
-      // best-effort only, see SwipeableCard's identical guard
-    }
-    setDragging(true);
-    setDragY(Math.min(dy, MAX_DRAG));
-  };
+    const reset = () => {
+      armed = false;
+      locked = false;
+      dy = 0;
+      setDragY(0);
+      setDragging(false);
+    };
 
-  const endDrag = () => {
-    if (dragY > DISMISS_THRESHOLD) {
-      onClose();
-    }
-    setDragY(0);
-    setDragging(false);
-    dragArmed.current = false;
-    activePointerId.current = null;
-  };
+    const start = (e: TouchEvent) => {
+      if (e.touches.length !== 1 || el.scrollTop > 0) {
+        // A second finger cancels a drag in progress: letting go must not close the page.
+        reset();
+        return;
+      }
+      startX = e.touches[0].clientX;
+      startY = e.touches[0].clientY;
+      dy = 0;
+      armed = true;
+      locked = false;
+    };
 
-  return {
-    panelRef,
-    dragY,
-    dragging,
-    handlers: { onPointerDown, onPointerMove, onPointerUp: endDrag, onPointerCancel: endDrag },
-  };
+    const move = (e: TouchEvent) => {
+      if (!armed) return;
+      const t = e.touches[0];
+      const down = t.clientY - startY;
+      const across = Math.abs(t.clientX - startX);
+      if (!locked) {
+        // Up, sideways, or a page that has since scrolled: leave it to the browser.
+        if (el.scrollTop > 0 || down < -TAP_SLOP || (across > TAP_SLOP && across > down)) {
+          armed = false;
+          return;
+        }
+        if (down <= TAP_SLOP) return;
+        locked = true;
+        setDragging(true);
+      }
+      if (e.cancelable) e.preventDefault();
+      dy = Math.max(0, Math.min(down, MAX_DRAG));
+      setDragY(dy);
+    };
+
+    const end = () => {
+      const shouldClose = locked && dy > DISMISS_THRESHOLD;
+      reset();
+      if (shouldClose) closeRef.current();
+    };
+
+    el.addEventListener("touchstart", start, { passive: true });
+    el.addEventListener("touchmove", move, { passive: false });
+    el.addEventListener("touchend", end);
+    el.addEventListener("touchcancel", reset);
+    return () => {
+      el.removeEventListener("touchstart", start);
+      el.removeEventListener("touchmove", move);
+      el.removeEventListener("touchend", end);
+      el.removeEventListener("touchcancel", reset);
+    };
+  }, [isMobile]);
+
+  return { panelRef, dragY, dragging, handlers: {} };
 }

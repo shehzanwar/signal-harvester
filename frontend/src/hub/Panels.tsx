@@ -4,10 +4,8 @@ import { useWikipediaOnThisDay } from "../hooks/useWikipediaOnThisDay";
 import { getWeights, importWeights, resetWeights, topWeights } from "../lib/affinity";
 import { SECTIONS } from "../lib/home";
 import { blindspots, catchUp, onThisDay } from "../lib/lookback";
-import { normalise } from "../lib/follows";
 import { parsePrefs } from "../lib/prefsData";
 import { WEEKLY_GOAL } from "../lib/streak";
-import { sendTap } from "../lib/taps";
 import { Back, Empty, Title } from "./chrome";
 import { useHub } from "./context";
 import { when } from "./format";
@@ -239,12 +237,16 @@ export function SettingsScreen() {
     return () => window.removeEventListener("affinity-change", refresh);
   }, []);
 
-  const local = new Set(prefs.mutedTags.map(normalise));
-  const mutedTags = [...prefs.mutedTags, ...(personal?.mutes.tags ?? []).filter((t) => !local.has(t))];
-  const unmute = (tag: string) => {
-    updatePrefs((p) => ({ ...p, mutedTags: p.mutedTags.filter((x) => x !== tag) }));
-    if (personal?.mutes.tags.includes(normalise(tag))) sendTap("unmute_topic", null, tag);
-  };
+  // With the owner's data, its mutes are the list, the same on every device.
+  const mutedTags = personal ? personal.mutes.tags : prefs.mutedTags;
+  const mute = (tag: string) =>
+    personal
+      ? hub.actions.muteTag(tag)
+      : updatePrefs((p) => ({ ...p, mutedTags: [...new Set([...p.mutedTags, tag.toLowerCase()])] }));
+  const unmute = (tag: string) =>
+    personal
+      ? hub.actions.unmuteTag(tag)
+      : updatePrefs((p) => ({ ...p, mutedTags: p.mutedTags.filter((x) => x !== tag) }));
   const order = prefs.categoryOrder.filter((k) => SECTIONS.some((s) => s.key === k));
   const move = (key: string, by: -1 | 1) => {
     const next = [...order];
@@ -276,19 +278,18 @@ export function SettingsScreen() {
       <Title>Settings</Title>
       <section className="group">
         <h2>Muted topics</h2>
-        <p className="small">Stories with these tags are hidden. Critical stories always show.</p>
-        <Editable items={mutedTags} remove={unmute} placeholder="A tag, for example golf"
-          add={(v) => updatePrefs((p) => ({ ...p, mutedTags: [...new Set([...p.mutedTags, v.toLowerCase()])] }))} />
+        <p className="small">Stories with these tags are hidden. A muted Critical story shows as one line.</p>
+        <Editable items={mutedTags} remove={unmute} add={mute} placeholder="A tag, for example golf" />
       </section>
       {personal && personal.mutes.sources.length > 0 && (
         <section className="group">
           <h2>Muted sources</h2>
-          <Editable items={personal.mutes.sources} remove={(v) => sendTap("unmute_source", null, v)} />
+          <Editable items={personal.mutes.sources} remove={hub.actions.unmuteSource} />
         </section>
       )}
       <section className="group">
         <h2>Muted words</h2>
-        <p className="small">Stories whose headline or summary contains these are hidden, except Critical ones.</p>
+        <p className="small">Stories whose headline or summary contains these are hidden. Critical ones show as one line.</p>
         <Editable items={prefs.mutedKeywords} placeholder="A word or phrase"
           add={(v) => updatePrefs((p) => ({ ...p, mutedKeywords: [...new Set([...p.mutedKeywords, v])] }))}
           remove={(v) => updatePrefs((p) => ({ ...p, mutedKeywords: p.mutedKeywords.filter((x) => x !== v) }))} />

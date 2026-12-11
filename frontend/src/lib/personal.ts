@@ -1,12 +1,14 @@
 // The owner's follows, mutes and weights on the phone: personal.json from the
 // last export, plus the taps the PC had not pulled by then. The same rules as
-// harvester/personal.py; tests/fixtures/follow_cases.json checks both.
+// harvester/personal.py and saves.py; tests/fixtures/follow_cases.json checks both.
 import { covers, matcher, normalise, tappedFollow, type Follow } from "./follows.ts";
 
 export interface Personal {
   pulled_at: string | null;
   follows: (Follow & { active: boolean })[];
   mutes: { tags: string[]; sources: string[] };
+  /** Article ids. Absent in data built before saves were kept. */
+  saved?: string[];
   weights: {
     tags: Record<string, number>;
     follows: Record<string, number>;
@@ -19,6 +21,7 @@ export interface ReplayTap {
   action: string;
   value: string | null;
   created_at: string;
+  article_id?: string | null;
   /** The tapped story, when the phone knew it. */
   story?: { title: string; source: string; tags: string[] } | null;
 }
@@ -27,6 +30,7 @@ const TAG_STEP = 0.25;
 const FOLLOW_STEP = 0.25;
 const SOURCE_STEP = 0.1;
 const FADE_DAYS = 30;
+export const MAX_ALSO = 3;
 
 const clamp = (x: number) => Math.max(-1, Math.min(1, x));
 
@@ -36,18 +40,55 @@ function fade(createdAt: string, now: Date): number {
   return Number.isNaN(age) ? 0 : Math.max(0, Math.min(1, 1 - age / FADE_DAYS));
 }
 
+/** The taps that still count, oldest first: each once, without the undone ones. */
+export function liveTaps<T extends ReplayTap>(taps: T[]): T[] {
+  const unique = [...new Map(taps.map((t) => [t.id, t])).values()];
+  const undone = new Set(unique.filter((t) => t.action === "undo").map((t) => t.value));
+  return unique
+    .filter((t) => t.action !== "undo" && !undone.has(t.id))
+    .sort((a, b) =>
+      a.created_at === b.created_at
+        ? a.id.localeCompare(b.id)
+        : a.created_at < b.created_at ? -1 : 1,
+    );
+}
+
+const strings = (v: unknown): string[] =>
+  Array.isArray(v) ? v.filter((x): x is string => typeof x === "string").map((x) => x.trim()) : [];
+
+/** {"name": follow, "also": [...], "only": [...]}, replacing the last. Damaged ones are skipped. */
+function applySettings(follows: Personal["follows"], value: string): void {
+  let data: { name?: unknown; also?: unknown; only?: unknown };
+  try {
+    data = JSON.parse(value) ?? {};
+  } catch {
+    return;
+  }
+  const name = data.name;
+  if (typeof name !== "string") return;
+  const also = [...new Set(strings(data.also).map(normalise).filter((a) => a.length >= 3))].slice(0, MAX_ALSO);
+  const only = strings(data.only).filter(Boolean);
+  // Its own id first, then a follow with that name of its own, before one that was
+  // only given it as another name.
+  const own = follows.filter((f) => f.id === name);
+  const named = own.length ? own : follows.filter((f) => covers(f, name, false));
+  for (const f of named.length ? named : follows.filter((f) => covers(f, name))) {
+    if (also.length) f.also = also;
+    else delete f.also;
+    if (only.length) f.only = only;
+    else delete f.only;
+  }
+}
+
 export function replay(base: Personal, taps: ReplayTap[], now = new Date()): Personal {
   const follows = base.follows.map((f) => ({ ...f }));
   const tags = new Set(base.mutes.tags);
   const sources = new Set(base.mutes.sources);
+  const saved = new Set(base.saved);
   const votes: { sign: number; tap: ReplayTap }[] = [];
+  const settings: string[] = [];
 
-  const inOrder = [...new Map(taps.map((t) => [t.id, t])).values()].sort((a, b) =>
-    a.created_at === b.created_at
-      ? a.id.localeCompare(b.id)
-      : a.created_at < b.created_at ? -1 : 1,
-  );
-  for (const tap of inOrder) {
+  for (const tap of liveTaps(taps)) {
     const value = (tap.value ?? "").trim();
     const { action } = tap;
     if (action === "follow" || action === "unfollow") {
@@ -55,6 +96,12 @@ export function replay(base: Personal, taps: ReplayTap[], now = new Date()): Per
       for (const f of hit) f.active = action === "follow";
       const added = action === "follow" && !hit.length ? tappedFollow(value) : null;
       if (added) follows.push({ ...added, active: true });
+    } else if (action === "follow_settings") {
+      settings.push(value);
+    } else if (action === "save" && tap.article_id) {
+      saved.add(tap.article_id);
+    } else if (action === "unsave" && tap.article_id) {
+      saved.delete(tap.article_id);
     } else if (action === "more" || action === "less") {
       votes.push({ sign: action === "more" ? 1 : -1, tap });
     } else if (action === "mute_topic" && value.includes(",")) {
@@ -70,6 +117,9 @@ export function replay(base: Personal, taps: ReplayTap[], now = new Date()): Per
       sources.delete(value);
     }
   }
+
+  // After the follows are settled: a follow and its settings are tapped in one go.
+  for (const value of settings) applySettings(follows, value);
 
   const weights = {
     tags: { ...base.weights.tags },
@@ -106,6 +156,8 @@ export function replay(base: Personal, taps: ReplayTap[], now = new Date()): Per
     pulled_at: base.pulled_at,
     follows,
     mutes: { tags: [...tags].sort(), sources: [...sources].sort() },
+    // Left absent for older data: the phone's own list is then the only one.
+    ...(base.saved && { saved: [...saved].sort() }),
     weights,
   };
 }
@@ -115,14 +167,19 @@ export const isFollowed = (personal: Personal, name: string): boolean =>
   personal.follows.some((f) => f.active && covers(f, name));
 
 /**
- * Hidden by a mute? A T1 story never is: a mute is about everyday noise, not
- * about missing something major.
+ * What a mute names in this story: a tag, the source or a word; null when nothing
+ * is muted. With the owner's data, its mutes replace this phone's own muted tags,
+ * so unmuting on one device counts on all of them. Muted words stay on the phone.
  */
-export function mutedByPersonal(
-  article: { tier: string; feed_name: string; tags: string[] },
-  personal: Personal,
-): boolean {
-  if (article.tier === "T1") return false;
-  if (personal.mutes.sources.includes(article.feed_name)) return true;
-  return article.tags.some((t) => personal.mutes.tags.includes(normalise(t)));
+export function muteReason(
+  article: { feed_name: string; title: string; tags: string[]; enrich_summary?: string },
+  personal: Personal | null,
+  local: { mutedTags: string[]; mutedKeywords: string[] },
+): string | null {
+  if (personal?.mutes.sources.includes(article.feed_name)) return article.feed_name;
+  const muted = new Set(personal ? personal.mutes.tags : local.mutedTags.map(normalise));
+  const tag = article.tags.find((t) => muted.has(normalise(t)));
+  if (tag) return tag.replace(/_/g, " ");
+  const text = `${article.title} ${article.enrich_summary ?? ""}`.toLowerCase();
+  return local.mutedKeywords.find((k) => k && text.includes(k.toLowerCase())) ?? null;
 }

@@ -4,6 +4,7 @@ import logging
 import sqlite3
 from datetime import UTC, datetime, timedelta
 
+from harvester.saves import saved_from
 from harvester.store.base import StoreBase
 
 log = logging.getLogger(__name__)
@@ -11,6 +12,15 @@ log = logging.getLogger(__name__)
 
 class RetentionMixin(StoreBase):
     """Retention policy: prune, vacuum, slim old raw text."""
+
+    def saved_article_ids(self) -> set[str]:
+        """Stories the owner has saved. The clean-up leaves these alone."""
+        with self._conn() as con:
+            rows = con.execute(
+                "SELECT id, article_id, action, value, created_at FROM feedback"
+                " WHERE action IN ('save', 'unsave', 'undo')"
+            ).fetchall()
+        return saved_from(dict(r) for r in rows)
 
     def prune(
         self,
@@ -26,7 +36,8 @@ class RetentionMixin(StoreBase):
         Tiered retention: T3 and NOISE use their own (shorter) windows when given;
         T2 and untiered articles fall back to article_days. T1 articles are exempt
         from pruning entirely — they represent the most significant events and
-        should be kept indefinitely.
+        should be kept indefinitely. So are stories the owner has saved, whatever
+        their tier or age, until they are unsaved.
 
         Deletes child rows first (comments, social_signals, enrichments) so FK
         constraints are satisfied — article_comments and social_signals both
@@ -50,6 +61,7 @@ class RetentionMixin(StoreBase):
             "NOISE": _cutoff(noise_days if noise_days is not None else article_days),
         }
         cutoff_health = _cutoff(health_days)
+        saved = self.saved_article_ids()
 
         counts: dict[str, int] = {"articles": 0, "enrichments": 0, "social_signals": 0, "comments": 0, "feed_health": 0}
 
@@ -75,6 +87,7 @@ class RetentionMixin(StoreBase):
                     ).fetchall()
                 )
 
+            ids = [i for i in ids if i not in saved]
             counts["articles"] = len(ids)
             if ids:
                 placeholders = ",".join("?" * len(ids))
@@ -129,18 +142,20 @@ class RetentionMixin(StoreBase):
         shortly after); everything the dashboard displays — summary, tier,
         sentiment, tags — lives in other columns and is untouched. Only
         articles that still have raw data are updated, so re-running this is
-        a cheap no-op on already-slimmed rows. Returns the number of articles
-        slimmed.
+        a cheap no-op on already-slimmed rows. Saved stories keep their text, which
+        the private site shows. Returns the number of articles slimmed.
         """
         if days <= 0:
             return 0
         cutoff = (datetime.now(UTC) - timedelta(days=days)).isoformat()
+        saved = self.saved_article_ids()
         with self._conn() as con:
             ids = [
                 r[0] for r in con.execute(
                     "SELECT id FROM articles WHERE fetched_at < ? AND extracted_text IS NOT NULL",
                     (cutoff,),
                 ).fetchall()
+                if r[0] not in saved
             ]
             if not ids:
                 return 0

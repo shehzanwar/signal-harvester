@@ -12,13 +12,25 @@ import pytest
 from pydantic import ValidationError
 
 from harvester.config import FollowConfig, load_profile
-from harvester.follows import Matcher, interest_agrees, relevance
+from harvester.follows import Follow, Matcher, interest_agrees, relevance
 from harvester.personal import profile_follows, replay
 
 _REPO = Path(__file__).parent.parent
 _CASES = json.loads((_REPO / "tests/fixtures/follow_cases.json").read_text(encoding="utf-8"))
 _PROFILE = load_profile(_REPO / "configs/profiles/daily-briefing.yaml")
 _FOLLOWS = profile_follows(_PROFILE.follows)
+
+
+def _limited(f: dict) -> Follow:
+    lists = {k: tuple(f[k]) for k in ("names", "also", "only") if k in f}
+    return Follow(id=f["id"], label=f["label"], tags_only=f.get("tags_only", False), **lists)
+
+
+@pytest.mark.parametrize("case", _CASES["limits"]["matches"], ids=lambda c: c["name"])
+def test_matching_with_the_owners_settings(case: dict) -> None:
+    matcher = Matcher([_limited(f) for f in _CASES["limits"]["follows"]])
+    found = matcher.match(case["title"], case["summary"], case["tags"], case["category"])
+    assert found == case["expect"]
 
 
 def test_the_cases_use_the_profiles_follows() -> None:
@@ -39,6 +51,11 @@ def test_replay(case: dict) -> None:
     assert sorted(set(state.follows) - {f.id for f in _FOLLOWS}) == case["added"]
     assert sorted(state.muted_tags) == case["muted_tags"]
     assert sorted(state.muted_sources) == case["muted_sources"]
+    if "saved" in case:
+        assert sorted(state.saved) == case["saved"]
+    for follow_id, want in case.get("settings", {}).items():
+        follow = state.follows[follow_id]
+        assert {"also": list(follow.also), "only": list(follow.only)} == want
     if "weights" in case:
         assert state.to_json()["weights"] == case["weights"]
     # The same taps again, or each of them twice, change nothing.

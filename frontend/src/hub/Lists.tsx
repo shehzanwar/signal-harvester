@@ -1,8 +1,7 @@
-// More, For you in full, Following, Saved and search.
+// More, For you in full, Saved and search.
 import { useState } from "react";
-import { at, level } from "../lib/home";
+import { at } from "../lib/home";
 import { blindspots } from "../lib/lookback";
-import { IS_PRIVATE } from "../lib/session";
 import { Back, Empty, Title } from "./chrome";
 import { useHub } from "./context";
 import { when } from "./format";
@@ -77,53 +76,23 @@ export function ForYouScreen() {
   );
 }
 
-const KIND: Record<string, string> = { person: "Player", team: "Team", competition: "Competition" };
-
-export function FollowingScreen({ id }: { id: string }) {
-  const hub = useHub();
-  const stories = (follow: string) => hub.today.filter((s) => level(s, follow) > 0).sort((x, y) => at(y.published) - at(x.published));
-  const one = hub.follows.find((f) => f.id === id);
-  if (one) {
-    const list = stories(one.id);
-    return (
-      <>
-        <Back to="following" label="Following" />
-        <Title note={`${list.length} in today's edition`}>{one.label}</Title>
-        {list.length ? (
-          <section className="sec">{list.map((s) => <Row key={s.id} article={s.headlines[one.id] ?? s.lead} story={s} />)}</section>
-        ) : (
-          <Empty title="No stories today"><p>Nothing in today's edition names {one.label}.</p></Empty>
-        )}
-      </>
-    );
-  }
-  return (
-    <>
-      <Title note={IS_PRIVATE ? "Follow or unfollow from any story. Editing here comes next." : "What this edition watches for."}>Following</Title>
-      <section className="sec">
-        {hub.follows.map((f) => (
-          <a key={f.id} className="link" href={href("following", f.id)}>
-            <span><b>{f.label}</b><small>{KIND[f.kind] ?? "Topic"}</small></span>
-            <span className="end-n">{stories(f.id).length} today<Icon name="chev" size={16} /></span>
-          </a>
-        ))}
-      </section>
-    </>
-  );
-}
-
 const byDate = <T extends { published_at?: string }>(list: T[]) =>
   [...list].sort((a, b) => at(b.published_at) - at(a.published_at));
 
 export function SavedScreen() {
   const hub = useHub();
-  const seen = new Map([...hub.memories, ...hub.recent, ...hub.loaded].map((a) => [a.id, a]));
+  const seen = new Map([...hub.savedStories, ...hub.memories, ...hub.recent, ...hub.loaded].map((a) => [a.id, a]));
   const saved = byDate([...hub.savedIds].flatMap((id) => seen.get(id) ?? []));
   return (
     <>
-      <Title note={saved.length ? `${saved.length} saved on this device` : undefined}>Saved</Title>
+      <Title note={saved.length
+        ? hub.personal?.saved ? `${saved.length} saved, kept until you unsave them` : `${saved.length} saved on this device`
+        : undefined}>Saved</Title>
       {saved.length ? (
-        <section className="sec">{saved.map((a) => <Row key={a.id} article={a} />)}</section>
+        <section className="sec">
+          <h2 className="sr-only">Saved stories</h2>
+          {saved.map((a) => <Row key={a.id} article={a} />)}
+        </section>
       ) : (
         <Empty title="Nothing saved yet">
           <p>Swipe a story left, or open it and tap Save.</p>
