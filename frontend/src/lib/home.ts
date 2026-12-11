@@ -248,12 +248,14 @@ export interface Picked {
   rest: Story[];
 }
 
-/** T1 and T2, ranked by how many outlets cover them, T1 counting as two more. */
+/**
+ * Every Critical story comes before any other. Within each tier, the more
+ * outlets the higher, then the newest. A story is Critical if any report in it is.
+ */
 export function mustKnow(stories: Story[], limit = 5): Picked {
-  const weight = (s: Story) => s.outlets.length + (s.tier === "T1" ? 2 : 0);
   const pool = stories
     .filter((s) => s.tier === "T1" || s.tier === "T2")
-    .sort((a, b) => weight(b) - weight(a) || newest(a, b));
+    .sort((a, b) => TIER_ORDER[a.tier] - TIER_ORDER[b.tier] || b.outlets.length - a.outlets.length || newest(a, b));
   return { top: pool.slice(0, limit), rest: pool.slice(limit) };
 }
 

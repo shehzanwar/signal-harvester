@@ -105,17 +105,25 @@ test("a story that only mentions a follow in passing is not about it", () => {
   assert.equal(mainFollow(s, follows), undefined);
 });
 
-test("Must know ranks by outlets with two extra for Critical, and drops nothing", () => {
+test("Critical stories come first in Must know, then outlets decide, and none is dropped", () => {
   const pool = [
-    story("rate rise", { tier: "T2", count: 5 }),
-    story("attack", { tier: "T1", count: 4 }),
+    story("rate rise", { tier: "T2", count: 9 }),
     story("small T1", { tier: "T1", count: 1 }),
+    story("attack", { tier: "T1", count: 4 }),
     story("small T2", { tier: "T2", count: 1 }),
-    story("background", { tier: "T3", count: 9 }),
+    story("background", { tier: "T3", count: 12 }),
   ];
-  const { top, rest } = mustKnow(pool, 2);
-  assert.deepEqual(top.map((s) => s.id), ["attack", "rate rise"]);
-  assert.deepEqual(rest.map((s) => s.id), ["small T1", "small T2"]);
+  const { top, rest } = mustKnow(pool, 3);
+  assert.deepEqual(top.map((s) => s.id), ["attack", "small T1", "rate rise"]);
+  assert.deepEqual(rest.map((s) => s.id), ["small T2"]);
+});
+
+test("a merged story is Critical if any report in it is", () => {
+  const stories = buildStories([
+    article("Heimat party takes power in Altmark state", { tier: "T2", cluster_id: "c" }),
+    article("Altmark votes in a Heimat premier", { tier: "T1", cluster_id: "c" }),
+  ]);
+  assert.deepEqual(stories.map((s) => s.tier), ["T1"]);
 });
 
 test("every team gets one story before any gets a second, most specific follow first", () => {
