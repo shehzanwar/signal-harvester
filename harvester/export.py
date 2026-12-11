@@ -31,11 +31,11 @@ from datetime import UTC, date, datetime, timedelta
 from pathlib import Path
 from typing import Any
 
-from harvester.access import library_link, reader_text
+from harvester.access import access_level, library_link, reader_text
 from harvester.cluster import attach_cluster_metadata
 from harvester.config import ProfileConfig
 from harvester.enrich.prompts import PROMPT_VERSION
-from harvester.follows import Matcher, interest_agrees, relevance
+from harvester.follows import Matcher, agreeing_interests, passing, relevance
 from harvester.personal import State, load_state, profile_follows
 from harvester.store.db import Database
 
@@ -46,11 +46,11 @@ CARD_FIELDS = (
     "enrich_summary", "sentiment_label", "sentiment_score", "tags", "niches",
     "category", "subcategory", "cluster_id", "cluster_size", "cluster_sources",
     "social", "social_score", "predicted_reaction_label", "predicted_reaction_score",
-    "follows", "relevance",
+    "follows", "relevance", "follow_places", "interests", "access", "free_link",
 )
 DETAIL_FIELDS = (
     "tier_rationale", "sentiment_rationale", "predicted_reaction_rationale",
-    "entities", "enriched_at",
+    "entities", "enriched_at", "also",
 )
 # Added by the private export only. publish.py refuses to publish such an export.
 PRIVATE_CARD_FIELDS = ("taste_match", "library")
@@ -86,18 +86,67 @@ def add_relevance(
     it (the private export) the follows are the current ones, and More and Less
     taps move the score by up to 1.
     """
-    matcher = Matcher(state.active() if state else profile_follows(cfg.follows))
+    follows = state.active() if state else profile_follows(cfg.follows)
+    matcher = Matcher(follows)
+    by_id = {f.id: f for f in follows}
     interest_tags = {key: niche.tags for key, niche in cfg.niches.items()}
     for a in articles:
         tags = a.get("tags") or []
         found = matcher.match(a.get("title") or "", a.get("enrich_summary") or "", tags)
-        agrees = interest_agrees(tags, a.get("niches") or [], interest_tags)
-        score: float = relevance(found, agrees)
+        agreeing = agreeing_interests(tags, a.get("niches") or [], interest_tags)
+        score: float = relevance(found, bool(agreeing))
         if state:
             moved = score + state.adjustment(a.get("feed_name", ""), tags, found)
             score = round(max(0.0, min(3.0, moved)), 2)
         a["follows"] = list(found)
+        a["interests"] = agreeing
+        title, summary = a.get("title") or "", a.get("enrich_summary") or ""
+        a["follow_places"] = {
+            fid: "passing" if passing(by_id[fid], place, title, summary) else place
+            for fid, place in found.items()
+        }
         a["relevance"] = int(score) if score == int(score) else score
+
+
+def add_coverage(
+    articles: list[dict[str, Any]], cfg: ProfileConfig, private: bool = False
+) -> None:
+    """Set `access`, `free_link` and `also` from the other outlets covering each story.
+
+    On the private site a library outlet counts as free.
+    """
+    levels = {a["id"]: access_level(a, cfg) for a in articles}
+
+    def free(a: dict[str, Any]) -> bool:
+        return levels[a["id"]] == "free" or (private and a.get("library") is not None)
+
+    clusters: dict[str, list[dict[str, Any]]] = {}
+    for a in articles:
+        clusters.setdefault(a.get("cluster_id") or a["id"], []).append(a)
+
+    for members in clusters.values():
+        # One link per outlet, free ones first, then in the order they were published.
+        ordered = sorted(members, key=lambda m: (not free(m), m.get("published_at") or ""))
+        for a in members:
+            a["access"] = None if levels[a["id"]] == "free" else levels[a["id"]]
+            others: dict[str, dict[str, Any]] = {}
+            for m in ordered:
+                name = m.get("feed_name", "")
+                if name != a.get("feed_name") and name not in others:
+                    others[name] = {
+                        "outlet": name,
+                        "url": m.get("url", ""),
+                        "title": m.get("title", ""),
+                        "published_at": m.get("published_at"),
+                        **({} if free(m) else {"access": levels[m["id"]]}),
+                    }
+            a["also"] = list(others.values())
+            best = next((m for m in ordered if free(m)), None)
+            a["free_link"] = (
+                {"outlet": best.get("feed_name", ""), "url": best.get("url", "")}
+                if best and not free(a)
+                else None
+            )
 
 
 def export_site(cfg: ProfileConfig, out_dir: str = DEFAULT_OUT, private: bool = False) -> None:
@@ -126,6 +175,7 @@ def export_site(cfg: ProfileConfig, out_dir: str = DEFAULT_OUT, private: bool = 
         a["subcategory"] = subcat_map.get(a.get("feed_name", ""), "")
         if private:
             a["library"] = library_link(a.get("url", ""), cfg)
+    add_coverage(articles, cfg, private)
 
     # "Today" is the latest day with articles, not the clock's: the same rule the
     # live API uses, so a re-export in the evening does not come out empty.
