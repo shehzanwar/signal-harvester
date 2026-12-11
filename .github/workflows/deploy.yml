@@ -84,8 +84,8 @@ jobs:
             echo "::error::Private fields in the public data"
             exit 1
           fi
-          if [ -n "$(find "$dist/data" -name personal.json)" ]; then
-            echo "::error::The owner's follows and taps are in the public data"
+          if [ -n "$(find "$dist/data" -name personal.json -o -name saved.json -o -name names.json)" ]; then
+            echo "::error::The owner's follows, taps or saved stories are in the public data"
             exit 1
           fi
           echo "Initial data, gzipped:"
