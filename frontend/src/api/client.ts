@@ -90,9 +90,12 @@ export const api = {
 
   // Private site only: the owner's follows, mutes and weights. Without it the
   // app works as it did before there was one.
+  // A plain fetch: some servers answer a missing file with the app's own page,
+  // which must not read as an expired login. The other data files notice that.
   personal: (): Promise<Personal | null> =>
-    getStatic<Personal>("personal.json")
-      .then((p) => (Array.isArray(p.follows) && p.mutes && p.weights ? p : null))
+    fetch(`${DATA_BASE}/personal.json`, { redirect: "manual" })
+      .then((res) => (res.ok ? (res.json() as Promise<Personal>) : null))
+      .then((p) => (p && Array.isArray(p.follows) && p.mutes && p.weights ? p : null))
       .catch(() => null),
 
   meta: (): Promise<StaticMeta | null> =>
