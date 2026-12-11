@@ -58,11 +58,16 @@ export function tappedFollow(value: string): Follow | null {
   };
 }
 
-/** Is `value` (a tapped name) another way of writing this follow? */
-export function covers(follow: Follow, value: string): boolean {
+/**
+ * Is `value` (a tapped name) another way of writing this follow? `withAlso: false`
+ * leaves out the owner's own extra names, to tell a follow's own name from one it
+ * was given.
+ */
+export function covers(follow: Follow, value: string, withAlso = true): boolean {
   const name = normalise(value);
   const known = [
-    follow.label, follow.id, ...follow.names, ...(follow.guarded ?? []), ...(follow.also ?? []),
+    follow.label, follow.id, ...follow.names, ...(follow.guarded ?? []),
+    ...(withAlso ? (follow.also ?? []) : []),
   ];
   return !!name && known.some((k) => normalise(k) === name);
 }

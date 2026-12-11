@@ -66,11 +66,13 @@ function applySettings(follows: Personal["follows"], value: string): void {
   }
   const name = data.name;
   if (typeof name !== "string") return;
-  const also = [...new Set(strings(data.also).filter((a) => normalise(a).length >= 3))].slice(0, MAX_ALSO);
+  const also = [...new Set(strings(data.also).map(normalise).filter((a) => a.length >= 3))].slice(0, MAX_ALSO);
   const only = strings(data.only).filter(Boolean);
-  // Its own id first: another follow may count `name` among its other names.
+  // Its own id first, then a follow with that name of its own, before one that was
+  // only given it as another name.
   const own = follows.filter((f) => f.id === name);
-  for (const f of own.length ? own : follows.filter((f) => covers(f, name))) {
+  const named = own.length ? own : follows.filter((f) => covers(f, name, false));
+  for (const f of named.length ? named : follows.filter((f) => covers(f, name))) {
     if (also.length) f.also = also;
     else delete f.also;
     if (only.length) f.only = only;

@@ -190,9 +190,11 @@ def _apply_settings(state: State, value: str) -> None:
     also = [n for a in _strings(data.get("also")) if len(n := normalise(a)) >= 3]
     only = [s for s in _strings(data.get("only")) if s]
     # Its own id first: another follow may count `name` among its other names.
-    hit = [name] if name in state.follows else [
-        i for i, f in state.follows.items() if covers(f, name)
-    ]
+    # Then a follow with that name of its own, before one that was only given it.
+    hit = [name] if name in state.follows else (
+        [i for i, f in state.follows.items() if covers(f, name, with_also=False)]
+        or [i for i, f in state.follows.items() if covers(f, name)]
+    )
     for i in hit:
         state.follows[i] = replace(
             state.follows[i], also=tuple(dict.fromkeys(also))[:MAX_ALSO], only=tuple(only)

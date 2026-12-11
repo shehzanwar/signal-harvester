@@ -79,9 +79,9 @@ export function useActions(
       unmuteSource: (name) => done(`Unmuted ${name}`, [sendTap("unmute_source", null, name)]),
       follow: (name, article, settings) => {
         const ids = [sendTap("follow", article?.id ?? null, name, article)];
-        if (settings && (settings.also.length || settings.only.length)) {
-          ids.push(sendTap("follow_settings", null, JSON.stringify({ name, ...settings })));
-        }
+        // Always sent, empty ones too: following again starts from no limits, not from
+        // what an earlier follow of the same name was given.
+        ids.push(sendTap("follow_settings", null, JSON.stringify({ name, also: settings?.also ?? [], only: settings?.only ?? [] })));
         noteFollow(name, true);
         done(`Following ${plain(name)}`, ids, () => noteFollow(name, false));
       },

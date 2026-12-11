@@ -42,7 +42,8 @@ export function usePanelSwipeDismiss(onClose: () => void) {
 
     const start = (e: TouchEvent) => {
       if (e.touches.length !== 1 || el.scrollTop > 0) {
-        armed = false;
+        // A second finger cancels a drag in progress: letting go must not close the page.
+        reset();
         return;
       }
       startX = e.touches[0].clientX;

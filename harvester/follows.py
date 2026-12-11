@@ -78,10 +78,15 @@ def tapped_follow(value: str) -> Follow | None:
     )
 
 
-def covers(follow: Follow, value: str) -> bool:
-    """Is `value` (a tapped name) another way of writing this follow?"""
+def covers(follow: Follow, value: str, *, with_also: bool = True) -> bool:
+    """Is `value` (a tapped name) another way of writing this follow?
+
+    `with_also=False` leaves out the owner's own extra names, to tell a follow's
+    own name from one it was given.
+    """
     name = normalise(value)
-    known = (follow.label, follow.id, *follow.names, *follow.guarded, *follow.also)
+    known = (follow.label, follow.id, *follow.names, *follow.guarded,
+             *(follow.also if with_also else ()))
     return bool(name) and any(normalise(k) == name for k in known)
 
 
