@@ -1,3 +1,4 @@
+import type { Personal } from "../lib/personal";
 import { IS_PRIVATE, privateFetch } from "../lib/session";
 import type {
   Article,
@@ -87,6 +88,13 @@ export const api = {
 
   profile: (): Promise<ProfileInfo> =>
     IS_STATIC ? getStatic<ProfileInfo>("profile.json") : get<ProfileInfo>("/profile"),
+
+  // Private site only: the owner's follows, mutes and weights. Without it the
+  // app works as it did before there was one.
+  personal: (): Promise<Personal | null> =>
+    getStatic<Personal>("personal.json")
+      .then((p) => (Array.isArray(p.follows) && p.mutes && p.weights ? p : null))
+      .catch(() => null),
 
   meta: (): Promise<StaticMeta | null> =>
     IS_STATIC ? getStatic<StaticMeta>("meta.json").catch(() => null) : Promise.resolve(null),

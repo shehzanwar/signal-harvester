@@ -142,6 +142,10 @@ def main() -> None:
     priv.add_argument("--no-upload", action="store_true", help="Build the folder but upload nothing")
     sub.add_parser("private-check", help="Check that every private address asks for a login")
     sub.add_parser("pull-taps", help="Save feedback and follow taps from the private site")
+    sub.add_parser(
+        "golden-candidates",
+        help='List stories tapped "Wrong tier" (private; never copy them into tests/golden)',
+    )
 
     # obsidian
     obs = sub.add_parser("obsidian", help="Export articles to an Obsidian vault")
@@ -391,6 +395,20 @@ def main() -> None:
         from harvester.taps import pull_taps
 
         sys.exit(pull_taps(load_profile(args.profile)))
+
+    if args.command == "golden-candidates":
+        from harvester.config import load_profile
+        from harvester.personal import golden_candidates
+        from harvester.store.db import Database
+
+        db = Database.from_config(load_profile(args.profile))
+        db.init_schema()
+        found = golden_candidates(db)
+        for c in found:
+            print(f"  {c.tier} -> {c.should_be:<5} {c.article_id}  [{c.source}] {c.title}")
+        high = sum(c.too_high for c in found)
+        print(f"{len(found)} candidate(s): {high} too high, {len(found) - high} too low.")
+        return
 
     if args.command == "publish-data":
         from harvester.publish import PublishError, publish_data

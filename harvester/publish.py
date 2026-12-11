@@ -49,7 +49,9 @@ def _git(repo: Path, *args: str, env: dict[str, str] | None = None, cwd: Path | 
 
 
 def _check_export(data_dir: Path) -> int:
-    """Refuse to replace the live data with a missing or empty export."""
+    """Refuse to replace the live data with a private, missing or empty export."""
+    if any(data_dir.rglob("personal.json")):
+        raise PublishError(f"{data_dir} holds personal.json; it must never go to GitHub.")
     try:
         meta = json.loads((data_dir / "meta.json").read_text(encoding="utf-8"))
         total = int(meta["total_articles"])

@@ -4,6 +4,7 @@ import { MAX_DRAG, usePanelSwipeDismiss } from "../hooks/usePanelSwipeDismiss";
 import { recordEngagement } from "../lib/affinity";
 import { clusterSiblings } from "../lib/clusters";
 import { formatRelative } from "../lib/format";
+import type { Personal } from "../lib/personal";
 import { IS_PRIVATE } from "../lib/session";
 import { useFocusTrap } from "../lib/hooks";
 import type { Article } from "../types";
@@ -26,7 +27,9 @@ interface Props {
   isRead: boolean;
   onToggleSave: (id: string) => void;
   onToggleRead: (id: string) => void;
-  onMute?: (a: Article) => void;
+  onMute?: (a: Article, tag: string) => void;
+  onMuteSource?: (a: Article) => void;
+  personal?: Personal | null;
 }
 
 export function DetailPanel({
@@ -39,6 +42,8 @@ export function DetailPanel({
   onToggleSave,
   onToggleRead,
   onMute,
+  onMuteSource,
+  personal = null,
 }: Props) {
   // Close on Escape
   useEffect(() => {
@@ -126,14 +131,21 @@ export function DetailPanel({
           {/* Why ranked here (For You mode) */}
           {whyRanked && whyRanked.length > 0 && <WhyRankedSection rows={whyRanked} />}
 
-          {/* Less like this — mute this story's tags */}
+          {/* Less like this — mute one of this story's tags */}
           {!IS_PRIVATE && onMute && article.tags.length > 0 && (
-            <button
-              onClick={() => onMute(article)}
-              className="text-xs px-3 py-1.5 rounded border border-neutral-700 text-neutral-400 hover:border-red-700 hover:text-red-400 transition-colors"
+            <select
+              aria-label="Less like this: pick a tag to mute"
+              className="text-xs px-3 py-1.5 rounded border border-neutral-700 bg-neutral-900 text-neutral-400 hover:border-red-700 hover:text-red-400 transition-colors"
+              value=""
+              onChange={(e) => e.target.value && onMute(article, e.target.value)}
             >
-              🔇 Less like this
-            </button>
+              <option value="">🔇 Less like this…</option>
+              {article.tags.map((tag) => (
+                <option key={tag} value={tag}>
+                  Mute {tag}
+                </option>
+              ))}
+            </select>
           )}
 
           {/* Summary */}
@@ -183,7 +195,15 @@ export function DetailPanel({
 
           {hasSocial && <SocialSection signals={social} title={article.title} />}
 
-          {IS_PRIVATE && <FeedbackSection key={article.id} article={article} onMute={onMute} />}
+          {IS_PRIVATE && (
+            <FeedbackSection
+              key={article.id}
+              article={article}
+              personal={personal}
+              onMute={onMute}
+              onMuteSource={onMuteSource}
+            />
+          )}
         </div>
 
         {/* Footer */}

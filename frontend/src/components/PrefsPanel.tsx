@@ -1,7 +1,10 @@
 import { useEffect, useState } from "react";
 import { getWeights, importWeights, resetWeights, topWeights, type WeightRow } from "../lib/affinity";
 import { orderedCategories } from "../lib/categories";
+import { normalise } from "../lib/follows";
+import type { Personal } from "../lib/personal";
 import type { Interest, Prefs } from "../lib/prefs";
+import { sendTap } from "../lib/taps";
 
 interface Props {
   open: boolean;
@@ -9,12 +12,14 @@ interface Props {
   prefs: Prefs;
   onUpdate: (updater: (p: Prefs) => Prefs) => void;
   onReplacePrefs: (p: Prefs) => void;
+  /** Private site: mutes made by tapping, on any device. */
+  personal?: Personal | null;
 }
 
 const INTERESTS: Interest[] = ["low", "normal", "high"];
 const INTEREST_LABEL: Record<Interest, string> = { low: "Less", normal: "Normal", high: "More" };
 
-export function PrefsPanel({ open, onClose, prefs, onUpdate, onReplacePrefs }: Props) {
+export function PrefsPanel({ open, onClose, prefs, onUpdate, onReplacePrefs, personal = null }: Props) {
   const [tagInput, setTagInput] = useState("");
   const [kwInput, setKwInput] = useState("");
   const [learned, setLearned] = useState<{ liked: WeightRow[]; disliked: WeightRow[] }>({
@@ -54,7 +59,13 @@ export function PrefsPanel({ open, onClose, prefs, onUpdate, onReplacePrefs }: P
     if (k && !prefs.mutedKeywords.includes(k)) onUpdate((p) => ({ ...p, mutedKeywords: [...p.mutedKeywords, k] }));
     setKwInput("");
   };
-  const removeTag = (t: string) => onUpdate((p) => ({ ...p, mutedTags: p.mutedTags.filter((x) => x !== t) }));
+  // This device's muted tags, then any tapped elsewhere. Removing one lifts both.
+  const local = new Set(prefs.mutedTags.map(normalise));
+  const mutedTags = [...prefs.mutedTags, ...(personal?.mutes.tags ?? []).filter((t) => !local.has(t))];
+  const removeTag = (t: string) => {
+    onUpdate((p) => ({ ...p, mutedTags: p.mutedTags.filter((x) => normalise(x) !== normalise(t)) }));
+    if (personal?.mutes.tags.includes(normalise(t))) sendTap("unmute_topic", null, t);
+  };
   const removeKw = (k: string) => onUpdate((p) => ({ ...p, mutedKeywords: p.mutedKeywords.filter((x) => x !== k) }));
   const setInterest = (cat: string, v: Interest) =>
     onUpdate((p) => ({ ...p, categoryInterest: { ...p.categoryInterest, [cat]: v } }));
@@ -115,7 +126,7 @@ export function PrefsPanel({ open, onClose, prefs, onUpdate, onReplacePrefs }: P
         <div className="p-4 flex flex-col gap-6 text-sm">
           {/* Muted tags */}
           <Section title="Muted tags" hint="Hide cards with these tags">
-            <ChipRow items={prefs.mutedTags} onRemove={removeTag} empty="No muted tags" />
+            <ChipRow items={mutedTags} onRemove={removeTag} empty="No muted tags" />
             <AddRow
               value={tagInput}
               onChange={setTagInput}
@@ -123,6 +134,16 @@ export function PrefsPanel({ open, onClose, prefs, onUpdate, onReplacePrefs }: P
               placeholder="e.g. golf"
             />
           </Section>
+
+          {personal && personal.mutes.sources.length > 0 && (
+            <Section title="Muted sources" hint="Hide stories from these, except T1">
+              <ChipRow
+                items={personal.mutes.sources}
+                onRemove={(s) => sendTap("unmute_source", null, s)}
+                empty="No muted sources"
+              />
+            </Section>
+          )}
 
           {/* Muted keywords */}
           <Section title="Muted keywords" hint="Hide cards whose title/summary contains these">

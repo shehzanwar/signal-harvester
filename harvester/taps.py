@@ -32,6 +32,16 @@ def _call(client: httpx.Client, method: str, path: str, **kwargs: Any) -> Any:
         raise CloudflareError(f"{path} failed: {type(exc).__name__}") from exc
 
 
+_SNAPSHOT_SQL = """
+INSERT OR IGNORE INTO feedback_articles (tap_id, article_id, title, source, tags, tier, text)
+SELECT f.id, a.id, a.title, a.feed_name, e.tags, e.tier,
+       CASE WHEN f.action = 'wrong_tier' THEN COALESCE(a.extracted_text, a.summary) END
+FROM feedback f
+JOIN articles a ON a.id = f.article_id
+JOIN enrichments e ON e.article_id = a.id
+"""
+
+
 def _save(db: Database, taps: list[dict[str, Any]]) -> list[str]:
     """Store a batch and return the ids that are now safely in the database."""
     now = datetime.now(UTC).isoformat()
@@ -45,6 +55,7 @@ def _save(db: Database, taps: list[dict[str, Any]]) -> list[str]:
             " VALUES (?,?,?,?,?,?)",
             rows,
         )
+        con.execute(_SNAPSHOT_SQL)  # copy the tapped stories before they can be pruned
     return [r[0] for r in rows]
 
 
@@ -66,6 +77,8 @@ def pull_taps(
     try:
         db = Database.from_config(cfg)
         db.init_schema()
+        with db._conn() as con:
+            con.execute(_SNAPSHOT_SQL)  # taps stored before the copies were kept
         with client:
             for _ in range(_MAX_BATCHES):
                 taps = _call(client, "GET", "/api/taps")["taps"]

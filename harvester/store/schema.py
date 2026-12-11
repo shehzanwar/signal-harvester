@@ -139,6 +139,18 @@ CREATE TABLE IF NOT EXISTS feedback (
     pulled_at  TEXT NOT NULL
 );
 
+-- A copy of each tapped story, taken when the tap is pulled, so weights and
+-- golden-set candidates outlive the story. `text` is kept for "Wrong tier" only.
+CREATE TABLE IF NOT EXISTS feedback_articles (
+    tap_id     TEXT PRIMARY KEY,
+    article_id TEXT NOT NULL,
+    title      TEXT NOT NULL,
+    source     TEXT NOT NULL,
+    tags       TEXT NOT NULL,
+    tier       TEXT NOT NULL,
+    text       TEXT
+);
+
 CREATE INDEX IF NOT EXISTS idx_articles_status     ON articles(status);
 CREATE INDEX IF NOT EXISTS idx_articles_fetched_at ON articles(fetched_at);
 CREATE INDEX IF NOT EXISTS idx_enrichments_tier    ON enrichments(tier);

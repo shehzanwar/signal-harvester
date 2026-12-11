@@ -6,7 +6,7 @@ from pathlib import Path
 from typing import Any, Literal
 
 import yaml
-from pydantic import BaseModel, Field, field_validator
+from pydantic import BaseModel, Field, field_validator, model_validator
 
 
 class FeedConfig(BaseModel):
@@ -125,6 +125,34 @@ class NicheConfig(BaseModel):
     tags: list[str] = Field(default_factory=list)
 
 
+class FollowConfig(BaseModel):
+    """A team, competition or person the reader follows (matched by harvester/follows.py)."""
+    id: str = Field(pattern=r"^[a-z0-9][a-z0-9-]*$")
+    label: str = Field(min_length=1)
+    kind: Literal["team", "competition", "person", "other"] = "other"
+    # Always match.
+    names: list[str] = Field(min_length=1)
+    # Only count when one of `needs` is in the same story.
+    guarded: list[str] = Field(default_factory=list)
+    needs: list[str] = Field(default_factory=list)
+    # Phrases cut out of the story before matching ("Scottish Premier League").
+    ignore: list[str] = Field(default_factory=list, alias="not")
+
+    @field_validator("names", "guarded", "needs", "ignore")
+    @classmethod
+    def phrases_have_words(cls, v: list[str]) -> list[str]:
+        bad = [p for p in v if not any(c.isalnum() for c in p)]
+        if bad:
+            raise ValueError(f"empty phrase: {bad}")
+        return v
+
+    @model_validator(mode="after")
+    def guarded_needs_words(self) -> FollowConfig:
+        if self.guarded and not self.needs:
+            raise ValueError(f"follow {self.id}: guarded names require `needs`")
+        return self
+
+
 class TasteConfig(BaseModel):
     """Letterboxd/Trakt usernames for the "Screen" niche's taste profile
     (see harvester/taste.py). Both optional and independent — either can be
@@ -163,6 +191,7 @@ class ProfileConfig(BaseModel):
     # profiles that don't want it.
     niches: dict[str, NicheConfig] = Field(default_factory=dict)
     taste: TasteConfig = Field(default_factory=TasteConfig)
+    follows: list[FollowConfig] = Field(default_factory=list)
     # Daily T1 budget (Part 3, Move 1 of the niches/T2-T3 proposal): a
     # deterministic ceiling on how many T1 articles can stand at once for
     # "today," independent of how generous the LLM's own tier calls run on
@@ -175,6 +204,14 @@ class ProfileConfig(BaseModel):
     paywalled_domains: list[str] = Field(default_factory=list)
     # Usually set in the git-ignored configs/library.local.yaml (see load_profile).
     libraries: dict[str, LibraryConfig] = Field(default_factory=dict)
+
+    @field_validator("follows")
+    @classmethod
+    def follow_ids_unique(cls, v: list[FollowConfig]) -> list[FollowConfig]:
+        ids = [f.id for f in v]
+        if len(ids) != len(set(ids)):
+            raise ValueError("follows: ids must be unique")
+        return v
 
     @field_validator("feeds")
     @classmethod

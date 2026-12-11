@@ -4,6 +4,7 @@
 
 export const ACTIONS = [
   "more", "less", "mute_topic", "mute_source", "wrong_tier", "follow", "unfollow",
+  "unmute_topic", "unmute_source",
 ];
 const BATCH = 500;
 const ID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;

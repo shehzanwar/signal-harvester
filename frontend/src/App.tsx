@@ -23,11 +23,14 @@ import { TieredFeed } from "./components/TieredFeed";
 import { TrendsStrip } from "./components/TrendsStrip";
 import { orderedCategories } from "./lib/categories";
 import { useIsMobile, useIsTouch } from "./lib/hooks";
+import { mutedByPersonal } from "./lib/personal";
 import { isMuted, usePrefs } from "./lib/prefs";
+import { sendTap } from "./lib/taps";
 import { useArticlesData } from "./hooks/useArticlesData";
 import { useCategoryFilters } from "./hooks/useCategoryFilters";
 import { useDebouncedValue } from "./hooks/useDebouncedValue";
 import { useLastVisit } from "./hooks/useLastVisit";
+import { usePersonal } from "./hooks/usePersonal";
 import { useToast } from "./hooks/useToast";
 import { useReadingStreak } from "./hooks/useReadingStreak";
 import { useReadSaveTracking } from "./hooks/useReadSaveTracking";
@@ -60,6 +63,7 @@ export default function App() {
   const isTouch = useIsTouch();
 
   const [prefs, updatePrefs, replacePrefs] = usePrefs();
+  const personal = usePersonal();
 
   const {
     profile, stats, meta, trendsData, articlesData, isLoading, error,
@@ -123,7 +127,13 @@ export default function App() {
   const feedMode = nicheFilter ? "foryou" : sortMode;
   // ── Personalization ────────────────────────────────────────────────────────
   const orderedCats = orderedCategories(prefs.categoryOrder);
-  const isMutedFn = (a: Article) => isMuted(a, prefs);
+  const isMutedFn = (a: Article) =>
+    isMuted(a, prefs) || (personal !== null && mutedByPersonal(a, personal));
+  // The tap is already queued by the panel; this hides nothing itself, it offers the undo.
+  const muteSource = (a: Article) => {
+    setDetailArticle(null);
+    showToast(`Muted ${a.feed_name}`, () => sendTap("unmute_source", a.id, a.feed_name));
+  };
   const lowInterestFn = (a: Article) => (prefs.categoryInterest[a.category ?? ""] ?? "normal") === "low";
 
   const countLabel = articlesData
@@ -318,6 +328,8 @@ export default function App() {
           onToggleSave={toggleSaveTracked}
           onToggleRead={toggleReadTracked}
           onMute={muteArticle}
+          onMuteSource={muteSource}
+          personal={personal}
         />
       )}
 
@@ -329,6 +341,7 @@ export default function App() {
           prefs={prefs}
           onUpdate={updatePrefs}
           onReplacePrefs={replacePrefs}
+          personal={personal}
         />
       )}
 

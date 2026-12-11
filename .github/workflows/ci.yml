@@ -75,3 +75,6 @@ jobs:
 
       - name: Type check
         run: npx tsc -b
+
+      - name: Follow rules (shared cases)
+        run: npm test

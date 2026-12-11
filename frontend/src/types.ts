@@ -50,6 +50,10 @@ export interface Article {
   // optional second-level bucket within category (e.g. category=technology,
   // subcategory=security) — "" or undefined when the feed doesn't declare one
   subcategory?: string;
+  // Exports only: ids of the follows this story names, and how relevant it is,
+  // 0 to 3 (absent when 0). See harvester/follows.py.
+  follows?: string[];
+  relevance?: number;
   // cluster fields
   cluster_id?: string;
   cluster_size?: number;
