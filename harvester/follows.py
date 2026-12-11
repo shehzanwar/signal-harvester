@@ -120,6 +120,31 @@ def _cut(text: str, phrases: tuple[str, ...]) -> str:
     return text
 
 
+_BEATEN = ("loss to the", "loss to", "defeat to", "defeat by", "beaten by")
+
+
+def passing(follow: Follow, place: str, title: str, summary: str) -> bool:
+    """A name that is not what the story is about: a record being passed, or the side lost to.
+
+    Only the new home page reads this. It does not change the match or the score.
+    """
+    heading, body = f" {normalise(title)} ", f" {normalise(summary)} "
+    names = _spaced(follow.names)
+    if follow.kind == "person" and place == "title":
+        record = " record " in heading or " records " in heading
+        return record and not any(body.startswith(n) for n in names)
+    if place == "summary":
+        return any(f" {words}{name}" in body for words in _BEATEN for name in names)
+    return False
+
+
+def agreeing_interests(
+    tags: Sequence[str], flagged: Sequence[str], interest_tags: Mapping[str, Sequence[str]]
+) -> list[str]:
+    """The flagged interests that one of the story's tags agrees with."""
+    return [key for key in flagged if interest_agrees(tags, [key], interest_tags)]
+
+
 def interest_agrees(
     tags: Sequence[str], flagged: Sequence[str], interest_tags: Mapping[str, Sequence[str]]
 ) -> bool:

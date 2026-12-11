@@ -60,6 +60,15 @@ def library_link(url: str, cfg: ProfileConfig) -> dict[str, str] | None:
     return None
 
 
+def access_level(article: dict[str, Any], cfg: ProfileConfig) -> str:
+    """What a reader can see without paying: free, metered or paywalled."""
+    url = article.get("url") or ""
+    if any(_matches(url, domain) for domain in cfg.paywalled_domains):
+        return "paywalled"
+    feed = next((f for f in cfg.feeds if f.name == article.get("feed_name")), None)
+    return feed.access if feed else "free"
+
+
 def is_free(article: dict[str, Any], cfg: ProfileConfig) -> bool:
     """True when the story's text may be shown in the reader view.
 

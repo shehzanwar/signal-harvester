@@ -8,7 +8,13 @@ from pathlib import Path
 import pytest
 
 from harvester.config import load_profile
-from harvester.export import CARD_FIELDS, DETAIL_FIELDS, export_site
+from harvester.export import (
+    CARD_FIELDS,
+    DETAIL_FIELDS,
+    add_coverage,
+    add_relevance,
+    export_site,
+)
 from harvester.store.db import Database
 
 _PROFILE = Path(__file__).parent.parent / "configs" / "profiles" / "daily-briefing.yaml"
@@ -148,3 +154,48 @@ def test_retired_feeds_are_not_fetched() -> None:
     assert len(retired) == 8
     assert not retired & {f.name for f in cfg.feeds}
     assert all(cfg.feed_category_map()[name] != "general" for name in retired)
+
+
+def _story(aid: str, feed: str, url: str, **more: object) -> dict:
+    return {"id": aid, "cluster_id": "c1", "feed_name": feed, "url": url, "title": f"Title {aid}",
+            "published_at": f"2026-12-10T0{aid[-1]}:00:00+00:00", **more}
+
+
+def test_a_paid_story_points_at_a_free_outlet() -> None:
+    cfg = load_profile(_PROFILE)
+    paid = _story("a1", "Bloomberg Markets", "https://www.bloomberg.com/x")
+    free = _story("a2", "BBC World News", "https://www.bbc.co.uk/x")
+    add_coverage([paid, free], cfg)
+    assert paid["access"] == "paywalled"
+    assert paid["free_link"] == {"outlet": "BBC World News", "url": "https://www.bbc.co.uk/x"}
+    assert free["access"] is None and free["free_link"] is None
+    assert [o["outlet"] for o in free["also"]] == ["Bloomberg Markets"]
+    assert free["also"][0]["access"] == "paywalled"
+
+
+def test_a_library_outlet_counts_as_free_only_on_the_private_site() -> None:
+    cfg = load_profile(_PROFILE)
+    library = {"name": "Library", "url": "https://library.example/x"}
+    paid = _story("a1", "Bloomberg Markets", "https://www.bloomberg.com/x", library=library)
+    free = _story("a2", "BBC World News", "https://www.bbc.co.uk/x")
+    add_coverage([paid, free], cfg, private=True)
+    assert paid["free_link"] is None
+    assert "access" not in free["also"][0]
+
+
+def test_a_passing_name_is_marked_without_changing_the_score() -> None:
+    cfg = load_profile(_PROFILE)
+    records = {"title": "Mbappe double topples Arsenal as records from Ronaldo, Messi fall",
+               "enrich_summary": "Kylian Mbappe scored twice.", "tags": ["soccer"]}
+    chasing = {"title": "Raphinha has Messi and Ronaldo's scoring records in sight",
+               "enrich_summary": "Raphinha has scored 26 goals.", "tags": ["soccer"]}
+    beaten = {"title": "Giants linebacker answers critic",
+              "enrich_summary": "He spoke after a loss to the 49ers.", "tags": ["nfl"]}
+    own = {"title": "Messi breaks his own scoring record",
+           "enrich_summary": "Messi scored again.", "tags": ["soccer"]}
+    add_relevance([records, chasing, beaten, own], cfg)
+    assert records["follow_places"]["lionel-messi"] == "passing"
+    assert chasing["follow_places"]["lionel-messi"] == "passing"
+    assert beaten["follow_places"] == {"san-francisco-49ers": "passing"}
+    assert own["follow_places"]["lionel-messi"] == "title"
+    assert records["relevance"] == 3 and beaten["relevance"] == 2

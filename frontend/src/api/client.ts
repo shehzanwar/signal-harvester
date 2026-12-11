@@ -1,7 +1,6 @@
 import type { Personal } from "../lib/personal";
 import { IS_PRIVATE, privateFetch } from "../lib/session";
 import type {
-  Article,
   ArticleDetail,
   ArticlesResponse,
   ProfileInfo,
@@ -91,9 +90,12 @@ export const api = {
 
   // Private site only: the owner's follows, mutes and weights. Without it the
   // app works as it did before there was one.
+  // A plain fetch: some servers answer a missing file with the app's own page,
+  // which must not read as an expired login. The other data files notice that.
   personal: (): Promise<Personal | null> =>
-    getStatic<Personal>("personal.json")
-      .then((p) => (Array.isArray(p.follows) && p.mutes && p.weights ? p : null))
+    fetch(`${DATA_BASE}/personal.json`, { redirect: "manual" })
+      .then((res) => (res.ok ? (res.json() as Promise<Personal>) : null))
+      .then((p) => (p && Array.isArray(p.follows) && p.mutes && p.weights ? p : null))
       .catch(() => null),
 
   meta: (): Promise<StaticMeta | null> =>
@@ -101,11 +103,3 @@ export const api = {
 };
 
 export const IS_STATIC_MODE = IS_STATIC;
-
-export function getArticlesByTier(articles: Article[]): Record<string, Article[]> {
-  const buckets: Record<string, Article[]> = { T1: [], T2: [], T3: [], NOISE: [] };
-  for (const a of articles) {
-    buckets[a.tier]?.push(a);
-  }
-  return buckets;
-}

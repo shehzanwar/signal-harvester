@@ -1,0 +1,154 @@
+import { useState } from "react";
+import { SECTIONS, mainFollow, section, type SectionKey } from "../lib/home";
+import { catchUp, onThisDay } from "../lib/lookback";
+import { Masthead, Empty } from "./chrome";
+import { useHub } from "./context";
+import { when } from "./format";
+import { Icon } from "./Icon";
+import { More, Row } from "./Row";
+import { href } from "./route";
+
+export function Home() {
+  const hub = useHub();
+  const { must, teams, forYou } = hub;
+  const [allMust, setAllMust] = useState(false);
+  const [allTeams, setAllTeams] = useState(false);
+  const sunday = new Date().getDay() === 0 ? catchUp(hub.recent, hub.readIds) : [];
+  const memory = onThisDay(hub.recent, hub.memories)[0];
+
+  if (hub.loading) return <><Masthead /><Empty title="Loading today's stories" /></>;
+  if (hub.failed) {
+    return (
+      <>
+        <Masthead />
+        <Empty title="The stories didn't load">
+          <p>Check the connection, then try again.</p>
+          <button type="button" className="outline" onClick={() => location.reload()}>Try again</button>
+        </Empty>
+      </>
+    );
+  }
+
+  const nothingNew = hub.since !== null && !hub.today.some(hub.isNew);
+
+  return (
+    <>
+      <Masthead />
+      {nothingNew && (
+        <div className="note">
+          <h2>Nothing new since {when(hub.since)}</h2>
+          <p>This is the edition you've already seen.</p>
+        </div>
+      )}
+
+      {must.top.length > 0 && (
+        <section className="sec" id="sec-1">
+          <h2>Must know</h2>
+          {must.top.map((s, i) => <Row key={s.id} article={s.lead} story={s} variant={i === 0 ? "lead" : "full"} />)}
+          {allMust && must.rest.map((s) => <Row key={s.id} article={s.lead} story={s} />)}
+          {must.rest.length > 0 && (
+            <More onClick={() => setAllMust((v) => !v)}>
+              {allMust ? "Show fewer" : `${must.rest.length} more important stories`}
+            </More>
+          )}
+        </section>
+      )}
+
+      {teams.groups.length > 0 && (
+        <section className="sec" id="sec-2">
+          <h2>Your teams</h2>
+          {teams.groups.map((g) => (
+            <div key={g.follow.id}>
+              <h3 className="team">{g.follow.label}</h3>
+              {g.items.map(({ story, article }) => <Row key={story.id} article={article} story={story} />)}
+            </div>
+          ))}
+          {allTeams && hub.follows.map((follow) => {
+            const more = teams.rest.filter((s) => mainFollow(s, hub.follows)?.id === follow.id);
+            return more.length > 0 && (
+              <div key={follow.id}>
+                <h3 className="team">More {follow.label}</h3>
+                {more.map((s) => <Row key={s.id} article={s.headlines[follow.id] ?? s.lead} story={s} />)}
+              </div>
+            );
+          })}
+          {teams.rest.length > 0 && (
+            <More onClick={() => setAllTeams((v) => !v)}>
+              {allTeams ? "Show fewer" : `${teams.rest.length} more team stories`}
+            </More>
+          )}
+        </section>
+      )}
+
+      {forYou.top.length > 0 && (
+        <section className="sec" id="sec-3">
+          <h2>For you</h2>
+          {forYou.top.filter((x) => !allMust || !must.rest.includes(x.story)).map(({ story, label }) => (
+            <Row key={story.id} article={story.lead} story={story} label={label} />
+          ))}
+          {forYou.rest.length > 0 && <More href={href("foryou")}>{forYou.rest.length} more for you</More>}
+        </section>
+      )}
+
+      <div className="end">
+        <h2>You're caught up</h2>
+        <p>{hub.since ? `Last visit ${when(hub.since)}` : "Welcome. This is today's edition."}</p>
+        <a className="outline" href={href("all")}>All {hub.today.length} of today's stories</a>
+      </div>
+
+      {/* After the finish line: neither counts towards it. */}
+      {(sunday.length > 0 || memory) && (
+        <div className="after">
+          {sunday.length > 0 && (
+            <>
+              <h2>Weekend catch-up</h2>
+              <p className="small">Stories you skipped this week that readers everywhere liked.</p>
+              {sunday.map((a) => <Row key={a.id} article={a} />)}
+            </>
+          )}
+          {memory && (
+            <a className="link" href={href("onthisday")}>
+              <Icon name="calendar" />
+              <span><b>On This Day</b><small>{memory.label}: {memory.article.title}</small></span>
+              <span className="end-n"><Icon name="chev" size={16} /></span>
+            </a>
+          )}
+        </div>
+      )}
+    </>
+  );
+}
+
+export function SectionScreen({ name }: { name: string }) {
+  const hub = useHub();
+  const known = SECTIONS.find((s) => s.key === name) ?? SECTIONS[0];
+  const { top, latest } = section(hub.today, known.key as SectionKey);
+  const [limit, setLimit] = useState(20);
+
+  return (
+    <>
+      <Masthead section={known.key} />
+      {!top.length && !latest.length && (
+        <Empty title={`No ${known.label.toLowerCase()} stories today`}>
+          <p>Nothing in today's edition is filed here.</p>
+          <a className="outline" href={href("home")}>Back to Today</a>
+        </Empty>
+      )}
+      {top.length > 0 && (
+        <section className="sec">
+          <h2>Top</h2>
+          {top.map((s) => <Row key={s.id} article={s.lead} story={s} variant="full" />)}
+        </section>
+      )}
+      {latest.length > 0 && (
+        <section className="sec">
+          <h2>Latest</h2>
+          {latest.slice(0, limit).map((s) => <Row key={s.id} article={s.lead} story={s} />)}
+          {latest.length > limit && (
+            <More onClick={() => setLimit((n) => n + 40)}>{latest.length - limit} more in {known.label}</More>
+          )}
+        </section>
+      )}
+    </>
+  );
+}

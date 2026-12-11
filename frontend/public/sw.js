@@ -1,6 +1,6 @@
 // Signal Harvester service worker — network-first with cache fallback so the
 // last-loaded snapshot (app shell + data JSON) is readable offline.
-const CACHE = "signal-harvester-v3";
+const CACHE = "signal-harvester-v4";
 
 self.addEventListener("install", () => self.skipWaiting());
 
