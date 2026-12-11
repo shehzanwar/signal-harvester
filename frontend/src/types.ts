@@ -54,6 +54,12 @@ export interface Article {
   // 0 to 3 (absent when 0). See harvester/follows.py.
   follows?: string[];
   relevance?: number;
+  // Where each follow is named, and the interests a tag agreed with.
+  follow_places?: Record<string, "title" | "tag" | "summary" | "passing">;
+  interests?: string[];
+  // Set when the story's own outlet isn't free; free_link is another outlet that is.
+  access?: "metered" | "paywalled";
+  free_link?: { outlet: string; url: string };
   // cluster fields
   cluster_id?: string;
   cluster_size?: number;
@@ -64,6 +70,16 @@ export interface Article {
   // Private site only; never present in the public demo's data.
   library?: { name: string; url: string };
   reader_text?: string;
+  /** Other outlets covering the story (in the detail file). */
+  also?: Coverage[];
+}
+
+export interface Coverage {
+  outlet: string;
+  url: string;
+  title: string;
+  published_at?: string;
+  access?: "metered" | "paywalled";
 }
 
 /** The fields loaded only when a story is opened. */
@@ -75,6 +91,7 @@ export type ArticleDetail = Pick<
   | "entities"
   | "enriched_at"
   | "reader_text"
+  | "also"
 >;
 
 export interface SocialSignal {
@@ -119,6 +136,7 @@ export interface ProfileInfo {
   // configured, absent entirely on older backends/static exports predating
   // this field.
   niches?: Record<string, { label: string; emoji: string }>;
+  follows?: Array<{ id: string; label: string; kind: string }>;
 }
 
 export interface ArticlesResponse {
