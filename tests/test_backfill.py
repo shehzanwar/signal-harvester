@@ -3,6 +3,10 @@ from __future__ import annotations
 
 import sqlite3
 
+import pytest
+
+from harvester.config import ProfileConfig
+from harvester.pipeline import backfill
 from harvester.store.db import Database
 
 
@@ -81,3 +85,74 @@ def test_prompt_version_combines_with_date(tmp_path):
         con.commit()
     recent = db.get_articles_for_backfill(prompt_version="v1", from_date="2026-07-10")
     assert {a["id"] for a in recent} == {"new_v1"}
+
+
+def _run_backfill(tmp_path, monkeypatch, enrich, **kwargs):
+    cfg = ProfileConfig.model_validate({
+        "profile": "bf",
+        "feeds": [{"name": "feed", "url": "https://example.com/feed.xml"}],
+        "watch_topics": ["security"],
+        "sentiment_target": "a security team",
+        "tiers": {"T1": "a", "T2": "b", "T3": "c"},
+        "llm": {"backend": "llamacpp", "base_url": "http://localhost:11435/v1", "model": "m"},
+        "output": {"root": str(tmp_path)},
+    })
+    monkeypatch.setattr("harvester.pipeline.EnrichmentClient.enrich", enrich)
+    backfill(cfg, **kwargs)
+
+
+def _rows(db):
+    with sqlite3.connect(str(db._path)) as con:
+        return {
+            r[0]: r[1:] for r in con.execute(
+                "SELECT a.id, a.status, e.summary, e.tier, e.prompt_version "
+                "FROM articles a LEFT JOIN enrichments e ON e.article_id = a.id"
+            )
+        }
+
+
+def _seed_texts(tmp_path):
+    db = _make_db(tmp_path)
+    with sqlite3.connect(str(db._path)) as con:
+        _insert(con, "kept", "v1")
+        _insert(con, "slimmed", "v1")
+        con.execute("UPDATE articles SET extracted_text='body' WHERE id='kept'")
+        con.commit()
+    return db
+
+
+def test_backfill_skips_stories_without_text(tmp_path, monkeypatch, capsys):
+    db = _seed_texts(tmp_path)
+    seen = []
+
+    def enrich(self, art, cfg, taste_candidates=None):
+        seen.append(art["id"])
+        return {"summary": "new", "tier": "T2", "_prompt_version": "v9"}
+
+    _run_backfill(tmp_path, monkeypatch, enrich)
+    assert seen == ["kept"]
+    assert _rows(db)["slimmed"] == ("enriched", "s", "T3", "v1")
+    assert _rows(db)["kept"] == ("enriched", "new", "T2", "v9")
+    assert "Skipping 1 of 2" in capsys.readouterr().out
+
+
+def test_failed_backfill_keeps_the_old_result(tmp_path, monkeypatch):
+    db = _seed_texts(tmp_path)
+
+    def enrich(self, art, cfg, taste_candidates=None):
+        raise RuntimeError("no server")
+
+    _run_backfill(tmp_path, monkeypatch, enrich)
+    assert _rows(db)["kept"] == ("enriched", "s", "T3", "v1")
+
+
+def test_interrupted_backfill_keeps_old_results_and_resumes(tmp_path, monkeypatch):
+    db = _seed_texts(tmp_path)
+
+    def interrupt(self, art, cfg, taste_candidates=None):
+        raise KeyboardInterrupt
+
+    with pytest.raises(KeyboardInterrupt):
+        _run_backfill(tmp_path, monkeypatch, interrupt, stale=True)
+    assert _rows(db)["kept"] == ("enriched", "s", "T3", "v1")
+    assert "kept" in {a["id"] for a in db.get_articles_for_backfill(exclude_prompt_version="v9")}

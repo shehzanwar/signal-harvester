@@ -73,7 +73,7 @@ python -m harvester run
 ```
 
 Output is written to `output/daily-briefing/`:
-- `articles/YYYY/MM/<id>.json` — one file per enriched article
+- `articles/YYYY/MM/<id>.json` — one file per article, only if `output.formats` includes `json`
 - `digests/YYYY-MM-DD.md` — human-readable daily briefing
 - `daily-briefing.db` — SQLite state database
 

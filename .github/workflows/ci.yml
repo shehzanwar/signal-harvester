@@ -75,3 +75,6 @@ jobs:
 
       - name: Type check
         run: npx tsc -b
+
+      - name: Test
+        run: npm test

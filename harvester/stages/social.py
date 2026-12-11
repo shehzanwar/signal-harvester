@@ -72,7 +72,8 @@ def fetch_social(ctx: RunContext, new_articles: list[dict[str, Any]]) -> list[di
         fetcher = SocialFetcher()
 
         def _fetch_social(art: dict[str, Any]) -> list[dict[str, Any]]:
-            signals = fetcher.fetch(art["url"])
+            # Lemmy allows about one search a second: spend them on the top two tiers.
+            signals = fetcher.fetch(art["url"], lemmy=art.get("tier") in ("T1", "T2"))
             return [{"article_id": art["id"], **s} for s in signals]
 
         # Reddit throttle (1 req/s) means we can't use too many workers for social
