@@ -198,7 +198,7 @@ It is built for a phone first and for finishing: a short morning edition with an
 
 **Home**, in order:
 
-- **Must know:** five Critical and Notable stories: every Critical one first, then by how many outlets covered them. The rest sit behind "N more".
+- **Must know:** five stories: four places for Critical ones and one for the best Notable one, each ranked by how many outlets covered them. If either runs short the other fills in. The rest sit behind "N more".
 - **Your teams:** news about followed teams, players and competitions. Every one with news gets a story before any gets a second; a name only mentioned in passing is filtered out.
 - **For you:** ten stories matching your interests, at most three from any one.
 - **You're caught up**, then On This Day and, on Sundays, a weekend catch-up.

@@ -249,14 +249,22 @@ export interface Picked {
 }
 
 /**
- * Every Critical story comes before any other. Within each tier, the more
- * outlets the higher, then the newest. A story is Critical if any report in it is.
+ * Four places for Critical stories and the last for the best Notable one, so a
+ * heavy day can't crowd every Notable story out. If either runs short the other
+ * fills in. Within a tier: more outlets first, then newest. A story is Critical
+ * if any report in it is.
  */
 export function mustKnow(stories: Story[], limit = 5): Picked {
-  const pool = stories
-    .filter((s) => s.tier === "T1" || s.tier === "T2")
-    .sort((a, b) => TIER_ORDER[a.tier] - TIER_ORDER[b.tier] || b.outlets.length - a.outlets.length || newest(a, b));
-  return { top: pool.slice(0, limit), rest: pool.slice(limit) };
+  const ranked = (tier: Tier) =>
+    stories.filter((s) => s.tier === tier).sort((a, b) => b.outlets.length - a.outlets.length || newest(a, b));
+  const critical = ranked("T1");
+  const notable = ranked("T2");
+  const forNotable = Math.min(notable.length, limit - Math.min(critical.length, limit - 1));
+  const forCritical = Math.min(critical.length, limit - forNotable);
+  return {
+    top: [...critical.slice(0, forCritical), ...notable.slice(0, forNotable)],
+    rest: [...critical.slice(forCritical), ...notable.slice(forNotable)],
+  };
 }
 
 export interface TeamGroup {

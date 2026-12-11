@@ -105,17 +105,25 @@ test("a story that only mentions a follow in passing is not about it", () => {
   assert.equal(mainFollow(s, follows), undefined);
 });
 
-test("Critical stories come first in Must know, then outlets decide, and none is dropped", () => {
-  const pool = [
-    story("rate rise", { tier: "T2", count: 9 }),
-    story("small T1", { tier: "T1", count: 1 }),
-    story("attack", { tier: "T1", count: 4 }),
-    story("small T2", { tier: "T2", count: 1 }),
-    story("background", { tier: "T3", count: 12 }),
-  ];
-  const { top, rest } = mustKnow(pool, 3);
-  assert.deepEqual(top.map((s) => s.id), ["attack", "small T1", "rate rise"]);
-  assert.deepEqual(rest.map((s) => s.id), ["small T2"]);
+const tiered = (tier: Tier, ...counts: number[]) => counts.map((count) => story(`${tier}-${count}`, { tier, count }));
+const picks = (...pool: Story[][]) => {
+  const { top, rest } = mustKnow(pool.flat());
+  return [top.map((s) => s.id).join(" "), rest.map((s) => s.id).join(" ")];
+};
+
+test("Must know: four Critical then one Notable, the rest behind in the same order", () => {
+  assert.deepEqual(picks(tiered("T2", 9, 8), tiered("T1", 1, 5, 3, 2, 4, 6), tiered("T3", 12)),
+    ["T1-6 T1-5 T1-4 T1-3 T2-9", "T1-2 T1-1 T2-8"]);
+});
+
+test("Must know: Notable stories fill the places Critical ones leave", () => {
+  assert.deepEqual(picks(tiered("T1", 2, 1), tiered("T2", 7, 6, 5, 4)), ["T1-2 T1-1 T2-7 T2-6 T2-5", "T2-4"]);
+  assert.deepEqual(picks(tiered("T2", 7, 6, 5, 4, 3, 2)), ["T2-7 T2-6 T2-5 T2-4 T2-3", "T2-2"]);
+});
+
+test("Must know: with no Notable story a fifth Critical one takes the place", () => {
+  assert.deepEqual(picks(tiered("T1", 6, 5, 4, 3, 2, 1)), ["T1-6 T1-5 T1-4 T1-3 T1-2", "T1-1"]);
+  assert.deepEqual(picks(tiered("T1", 2), tiered("T2", 9)), ["T1-2 T2-9", ""]);
 });
 
 test("a merged story is Critical if any report in it is", () => {
