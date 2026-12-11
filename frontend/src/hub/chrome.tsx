@@ -1,0 +1,113 @@
+import { useEffect, useRef, useState, type ReactNode } from "react";
+import { SECTIONS, sectionOf } from "../lib/home";
+import { useHub } from "./context";
+import { longDate, when } from "./format";
+import { Icon, type IconName } from "./Icon";
+import { href } from "./route";
+
+const BAR: { screen: string; label: string; icon: IconName }[] = [
+  { screen: "home", label: "Today", icon: "home" },
+  { screen: "following", label: "Following", icon: "star" },
+  { screen: "saved", label: "Saved", icon: "bookmark" },
+  { screen: "more", label: "More", icon: "more" },
+];
+const UNDER_MORE = ["more", "all", "search", "blindspots", "trends", "stats", "onthisday", "catchup", "settings"];
+
+export function BottomBar({ screen }: { screen: string }) {
+  const current = UNDER_MORE.includes(screen) ? "more" : screen === "following" || screen === "saved" ? screen : "home";
+  return (
+    <nav className="nav" aria-label="Main">
+      {BAR.map((item) => (
+        <a key={item.screen} href={href(item.screen)} aria-current={current === item.screen ? "page" : undefined}
+          // Tapping the screen you are on goes to its top.
+          onClick={() => current === item.screen && window.scrollTo(0, 0)}>
+          <Icon name={item.icon} />
+          <span>{item.label}</span>
+        </a>
+      ))}
+    </nav>
+  );
+}
+
+function useOnline(): boolean {
+  const [online, setOnline] = useState(() => navigator.onLine);
+  useEffect(() => {
+    const update = () => setOnline(navigator.onLine);
+    window.addEventListener("online", update);
+    window.addEventListener("offline", update);
+    return () => {
+      window.removeEventListener("online", update);
+      window.removeEventListener("offline", update);
+    };
+  }, []);
+  return online;
+}
+
+/** The date or section name, when the data was built, and the section tabs. */
+export function Masthead({ section }: { section?: string }) {
+  const hub = useHub();
+  const online = useOnline();
+  const tabs = useRef<HTMLDivElement>(null);
+  const updated = hub.meta?.exported_at ?? hub.stats?.last_run?.finished_at;
+  const counts = new Map<string, number>();
+  for (const story of hub.today) {
+    if (hub.isNew(story)) counts.set(sectionOf(story), (counts.get(sectionOf(story)) ?? 0) + 1);
+  }
+
+  useEffect(() => {
+    tabs.current?.querySelector("[aria-current]")?.scrollIntoView({ inline: "center", block: "nearest" });
+  }, [section]);
+
+  const order = [...SECTIONS].sort(
+    (a, b) => hub.prefs.categoryOrder.indexOf(a.key) - hub.prefs.categoryOrder.indexOf(b.key),
+  );
+  const title = section ? SECTIONS.find((s) => s.key === section)?.label : longDate.format(new Date());
+
+  return (
+    <>
+      <header className="mast">
+        <h1>{title}</h1>
+        <p className="status">
+          {updated && <span>Updated {when(updated)}</span>}
+          {!online && <span>· Offline, showing the saved copy</span>}
+        </p>
+      </header>
+      <div className="tabs" ref={tabs}>
+        <a href={href("home")} aria-current={section ? undefined : "page"}>Today</a>
+        {order.map((s) => (
+          <a key={s.key} href={href("s", s.key)} aria-current={section === s.key ? "page" : undefined}>
+            {s.label}
+            {!!counts.get(s.key) && <sup aria-label={`${counts.get(s.key)} new`}>{counts.get(s.key)}</sup>}
+          </a>
+        ))}
+      </div>
+    </>
+  );
+}
+
+export function Back({ to, label }: { to: string; label: string }) {
+  return (
+    <a className="back" href={href(to)}>
+      <Icon name="back" />
+      {label}
+    </a>
+  );
+}
+
+export function Title({ children, note }: { children: ReactNode; note?: ReactNode }) {
+  return (
+    <div className="title">
+      <h1>{children}</h1>
+      {note && <p>{note}</p>}
+    </div>
+  );
+}
+
+export function Empty({ title, children }: { title: string; children?: ReactNode }) {
+  return (
+    <div className="empty">
+      <h2>{title}</h2>
+      {children}
+    </div>
+  );
+}

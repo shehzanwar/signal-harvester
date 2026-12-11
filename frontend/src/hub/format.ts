@@ -1,0 +1,25 @@
+import type { Article } from "../types";
+
+const clock = new Intl.DateTimeFormat("en-US", { hour: "numeric", minute: "2-digit" });
+const weekday = new Intl.DateTimeFormat("en-US", { weekday: "short" });
+const date = new Intl.DateTimeFormat("en-US", { month: "short", day: "numeric" });
+export const longDate = new Intl.DateTimeFormat("en-US", { weekday: "long", month: "long", day: "numeric" });
+
+const dayOf = (d: Date) => new Date(d.getFullYear(), d.getMonth(), d.getDate()).getTime();
+
+/** "5:18 AM" today, "Wed 9:49 PM" this week, "Dec 4" before that. */
+export function when(iso?: string | null, now = new Date()): string {
+  const then = iso ? new Date(iso) : null;
+  if (!then || Number.isNaN(then.getTime())) return "";
+  const days = Math.round((dayOf(now) - dayOf(then)) / 86_400_000);
+  if (days <= 0) return clock.format(then);
+  return days < 7 ? `${weekday.format(then)} ${clock.format(then)}` : date.format(then);
+}
+
+/** The film mark, from the private site's diary and watchlist matches. */
+export function filmMark(a: Article): string {
+  const match = a.taste_match;
+  if (!match) return "";
+  if (match.status === "watchlist") return "On your watchlist";
+  return match.rating != null ? `You rated this ${match.rating}` : "You watched this";
+}

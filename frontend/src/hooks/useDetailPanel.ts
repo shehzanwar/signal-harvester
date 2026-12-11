@@ -1,6 +1,5 @@
 import { useCallback, useRef, useState } from "react";
 import { recordEngagement } from "../lib/affinity";
-import { recordCategoryEngagement } from "../lib/exploration";
 import type { Article } from "../types";
 
 export interface DetailPanelResult {
@@ -38,7 +37,6 @@ export function useDetailPanel(): DetailPanelResult {
       if (detailOpenRef.current) recordDwell(detailOpenRef.current.article);
       detailOpenRef.current = { article: a, at: Date.now() };
       openedIdsRef.current.add(a.id);
-      if (a.category) recordCategoryEngagement(a.category);
       setDetailArticle(a);
     },
     [recordDwell],

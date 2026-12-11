@@ -35,7 +35,7 @@ export function useReadSaveTracking(
         if (a) recordEngagement(a, "save");
       }
       toggleSave(id);
-      showToast(isSaving ? "Saved ★" : "Unsaved", () => toggleSave(id));
+      showToast(isSaving ? "Saved" : "Removed from saved", () => toggleSave(id));
     },
     [savedIds, toggleSave, showToast, articlesDataRef],
   );
