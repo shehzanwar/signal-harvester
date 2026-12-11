@@ -120,7 +120,7 @@ export function StatsPanel({ open, articles, readIds, savedIds, prefs, onClose }
         aria-label="Reading stats"
       >
         {/* Header */}
-        <div className="flex items-center justify-between p-4 border-b border-neutral-800 sticky top-0 bg-neutral-900">
+        <div className="flex items-center justify-between p-4 pt-[max(1rem,env(safe-area-inset-top))] border-b border-neutral-800 sticky top-0 bg-neutral-900">
           <h2 className="text-sm font-semibold text-neutral-200">📊 Reading Stats</h2>
           <button
             onClick={onClose}

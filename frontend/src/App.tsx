@@ -135,7 +135,7 @@ export default function App() {
 
   return (
     <div
-      className="min-h-screen bg-neutral-950 text-neutral-100"
+      className="min-h-screen bg-neutral-950 text-neutral-100 pt-[env(safe-area-inset-top)]"
       onPointerDown={onPullPointerDown}
       onPointerMove={onPullPointerMove}
       onPointerUp={endPull}

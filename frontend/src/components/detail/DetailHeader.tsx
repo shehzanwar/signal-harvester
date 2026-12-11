@@ -13,7 +13,7 @@ interface Props {
 
 export function DetailHeader({ article, isSaved, isRead, onToggleSave, onToggleRead, onClose }: Props) {
   return (
-    <div className="flex items-start justify-between gap-3 p-4 border-b border-neutral-800 sticky top-0 bg-neutral-900">
+    <div className="flex items-start justify-between gap-3 p-4 pt-[max(1rem,env(safe-area-inset-top))] border-b border-neutral-800 sticky top-0 bg-neutral-900">
       <div className="flex items-center gap-2 flex-wrap">
         <TierBadge tier={article.tier} />
         <SentimentBadge
