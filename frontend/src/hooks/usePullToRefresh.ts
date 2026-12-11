@@ -1,5 +1,6 @@
 import { useRef, useState } from "react";
 import type { QueryClient } from "@tanstack/react-query";
+import { checkEdition } from "../lib/edition";
 import { TAP_SLOP } from "../lib/gestures";
 
 export interface PullToRefreshResult {
@@ -61,6 +62,7 @@ export function usePullToRefresh(isMobile: boolean, queryClient: QueryClient): P
       setRefreshing(true);
       try {
         await Promise.all([
+          checkEdition({ show: true }),
           queryClient.invalidateQueries({ queryKey: ["articles"] }),
           queryClient.invalidateQueries({ queryKey: ["trends"] }),
         ]);

@@ -1,5 +1,7 @@
 // More, For you in full, Saved and search.
 import { useState } from "react";
+import { IS_PRIVATE } from "../lib/session";
+import { clearPhone, useEdition } from "../lib/edition";
 import { at } from "../lib/home";
 import { blindspots } from "../lib/lookback";
 import { Back, Empty, Title } from "./chrome";
@@ -16,6 +18,37 @@ function Link({ to, icon, name, note, count }: { to: string; icon: IconName; nam
       <span><b>{name}</b><small>{note}</small></span>
       <span className="end-n">{count}<Icon name="chev" size={16} /></span>
     </a>
+  );
+}
+
+/** Removes what the app saved on this phone, for one that is sold or handed on. */
+function ClearPhone() {
+  const { held } = useEdition();
+  const [step, setStep] = useState<"idle" | "ask" | "busy" | "done">("idle");
+  if (step === "done") {
+    return <p className="small" role="status">Cleared. Close the app. It will download again the next time you open it.</p>;
+  }
+  if (step === "ask" || step === "busy") {
+    return (
+      <div className="actions">
+        <p className="small">
+          This removes the saved stories, your settings and the app files from this phone. Taps waiting to be sent are
+          sent first.{IS_PRIVATE ? " Your follows, mutes and saved stories are kept on the PC." : ""}
+        </p>
+        <button type="button" className="outline" disabled={step === "busy"}
+          onClick={() => { setStep("busy"); void clearPhone().then(() => setStep("done")); }}>
+          {step === "busy" ? "Clearing\u2026" : "Clear this phone"}
+        </button>
+        <button type="button" className="outline" disabled={step === "busy"} onClick={() => setStep("idle")}>Cancel</button>
+      </div>
+    );
+  }
+  return (
+    <button type="button" className="link" onClick={() => setStep("ask")}>
+      <Icon name="gear" />
+      <span><b>Clear this phone</b><small>{held ? `Saved edition from ${when(held.exportedAt)}. ` : ""}Removes everything saved here</small></span>
+      <span className="end-n"><Icon name="chev" size={16} /></span>
+    </button>
   );
 }
 
@@ -44,6 +77,7 @@ export function MoreScreen() {
       <section className="group">
         <h2>App</h2>
         <Link to="settings" icon="gear" name="Settings" note="Mutes, sections, backup and about" />
+        <ClearPhone />
       </section>
     </>
   );
