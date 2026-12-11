@@ -2,7 +2,9 @@ from __future__ import annotations
 
 import logging
 import sqlite3
+from datetime import UTC, datetime
 
+from harvester.dates import to_utc_iso
 from harvester.store.base import StoreBase
 
 log = logging.getLogger(__name__)
@@ -221,6 +223,25 @@ class SchemaMixin(StoreBase):
 
         self._migrate_social_source_check()
         self._migrate_fts()
+        self._migrate_publish_times()
+
+    def _migrate_publish_times(self) -> None:
+        """Convert publish times stored as the feed sent them (ISO 8601 with another
+        zone, or Z) to UTC. Converted rows no longer match, so this runs once."""
+        with self._conn() as con:
+            rows = con.execute(
+                "SELECT id, published_at, fetched_at FROM articles WHERE published_at NOT LIKE '%+00:00'"
+            ).fetchall()
+            updates = []
+            for row in rows:
+                # A future time is capped at the fetch time, as it would have been then.
+                latest = to_utc_iso(row["fetched_at"], latest=datetime.now(UTC))
+                fixed = latest and to_utc_iso(row["published_at"], latest=datetime.fromisoformat(latest))
+                if fixed:
+                    updates.append((fixed, row["id"]))
+            if updates:
+                con.executemany("UPDATE articles SET published_at=? WHERE id=?", updates)
+                log.info("migrated publish times to UTC: %d rows", len(updates))
 
     def _migrate_social_source_check(self) -> None:
         """Drop the legacy `CHECK (source IN ('hn','reddit'))` on social_signals.

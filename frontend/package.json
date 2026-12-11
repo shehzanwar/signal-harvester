@@ -10,7 +10,7 @@
     "build:private": "tsc -b && vite build --mode private --outDir dist-private",
     "preview": "vite preview",
     "lint": "eslint src",
-    "test": "node --test test/follows.test.ts"
+    "test": "node --test \"test/*.test.ts\""
   },
   "dependencies": {
     "@tanstack/react-query": "^5.62.0",

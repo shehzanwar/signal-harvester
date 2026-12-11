@@ -59,7 +59,10 @@ def backfill(
     prompt_version: str | None = None,
 ) -> None:
     """Re-enrich existing articles filtered by date range, status, or prompt
-    version. `stale=True` targets everything not on the current PROMPT_VERSION."""
+    version. `stale=True` targets everything not on the current PROMPT_VERSION.
+
+    Only stories whose article text is still stored are redone, and an existing
+    result stays in place until the new one has been saved."""
     db = Database.from_config(cfg)
     db.init_schema()
     exclude = PROMPT_VERSION if stale else None
@@ -75,6 +78,18 @@ def backfill(
         print("No articles match the backfill criteria.")
         return
 
+    # Without the stored text the model would only see the feed's teaser.
+    matched = len(articles)
+    articles = [a for a in articles if a.get("extracted_text")]
+    if len(articles) < matched:
+        print(
+            f"Skipping {matched - len(articles):,} of {matched:,} article(s): their text is no longer "
+            f"stored (removed {cfg.retention.raw_data_days} days after fetching, or never extracted). "
+            f"Their existing summaries are unchanged."
+        )
+    if not articles:
+        return
+
     client = EnrichmentClient(cfg)
     success = fail = 0
     taste_rows = db.get_taste_profile()
@@ -82,7 +97,8 @@ def backfill(
 
     def _backfill_one(art: dict[str, Any]) -> bool:
         """Returns True on success, False on failure."""
-        db.reset_enrichment(art["id"])
+        if not art["has_enrichment"]:
+            db.reset_enrichment(art["id"])  # nothing to lose: start it over with fresh retries
         try:
             t0 = time.monotonic()
             taste_candidates = (
@@ -96,7 +112,8 @@ def backfill(
             return True
         except Exception as exc:
             log.warning("backfill_failed id=%s error=%s", art["id"], exc)
-            db.mark_failed(art["id"], "failed_llm")
+            if not art["has_enrichment"]:
+                db.mark_failed(art["id"], "failed_llm")
             return False
 
     concurrency = cfg.llm.concurrency

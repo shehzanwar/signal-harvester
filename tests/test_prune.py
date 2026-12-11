@@ -4,6 +4,7 @@ from __future__ import annotations
 import sqlite3
 from datetime import UTC, datetime, timedelta
 
+from harvester.__main__ import main
 from harvester.store.db import Database
 
 
@@ -122,3 +123,51 @@ def test_slim_old_enrichments_clears_raw_text_only(tmp_path):
     assert old_row[0] is None and old_row[1] is None
     assert old_row[2] == "s"  # summary untouched
     assert recent_row[0] is not None and recent_row[1] is not None
+
+
+def _prune_cli(tmp_path, monkeypatch, *args):
+    profile = tmp_path / "p.yaml"
+    profile.write_text(
+        "profile: prune\n"
+        "feeds: [{name: f, url: 'https://example.com/f.xml'}]\n"
+        "watch_topics: [security]\n"
+        "sentiment_target: a team\n"
+        "tiers: {T1: a, T2: b, T3: c}\n"
+        "llm: {backend: llamacpp, base_url: 'http://localhost:1/v1', model: m}\n"
+        f"output: {{root: '{tmp_path.as_posix()}'}}\n"
+        "retention: {article_days: 90, t3_days: 21, noise_days: 3, health_days: 30}\n",
+        encoding="utf-8",
+    )
+    monkeypatch.setattr("sys.argv", ["harvester", "--profile", str(profile), "prune", *args])
+    monkeypatch.setattr("harvester.__main__._load_dotenv", lambda: None)
+    main()
+
+
+def _old_rows(tmp_path):
+    db = Database(tmp_path / "prune.db")
+    db.init_schema()
+    with sqlite3.connect(str(db._path)) as con:
+        for tier in ("T2", "T3", "NOISE"):
+            _insert(con, tier, tier, days_ago=400)
+        con.execute("INSERT INTO feed_health (feed_name, checked_at) VALUES ('f', ?)", (_iso(400),))
+        con.commit()
+    return db
+
+
+def _count(db, table):
+    with sqlite3.connect(str(db._path)) as con:
+        return con.execute(f"SELECT COUNT(*) FROM {table}").fetchone()[0]
+
+
+def test_prune_article_days_zero_keeps_every_article(tmp_path, monkeypatch):
+    db = _old_rows(tmp_path)
+    _prune_cli(tmp_path, monkeypatch, "--article-days", "0")
+    assert _count(db, "articles") == 3
+    assert _count(db, "feed_health") == 0  # health_days still comes from the profile
+
+
+def test_prune_health_days_zero_keeps_every_health_record(tmp_path, monkeypatch):
+    db = _old_rows(tmp_path)
+    _prune_cli(tmp_path, monkeypatch, "--health-days", "0")
+    assert _count(db, "feed_health") == 1
+    assert _count(db, "articles") == 0  # article windows still come from the profile

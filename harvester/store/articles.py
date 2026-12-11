@@ -169,10 +169,8 @@ class ArticlesMixin(StoreBase):
             clauses.append("e.prompt_version = ?")
             params.append(prompt_version)
         elif exclude_prompt_version is not None:
-            # LEFT JOIN so this stays resume-safe: an interrupted backfill leaves
-            # articles whose enrichment row was already deleted by
-            # reset_enrichment. An INNER JOIN would silently skip them, stranding
-            # them with no enrichment at all. IS NULL catches those orphans.
+            # LEFT JOIN so stories with no enrichment row at all (failed, or
+            # interrupted before a save) are picked up too.
             join = "LEFT JOIN enrichments e ON e.article_id = a.id"
             clauses.append("(e.prompt_version IS NULL OR e.prompt_version != ?)")
             params.append(exclude_prompt_version)
@@ -180,7 +178,8 @@ class ArticlesMixin(StoreBase):
         where = " AND ".join(clauses) if clauses else "1=1"
         with self._conn() as con:
             rows = con.execute(
-                f"SELECT a.* FROM articles a {join} WHERE {where} ORDER BY a.fetched_at DESC",
+                f"SELECT a.*, EXISTS(SELECT 1 FROM enrichments x WHERE x.article_id = a.id) "
+                f"AS has_enrichment FROM articles a {join} WHERE {where} ORDER BY a.fetched_at DESC",
                 params,
             ).fetchall()
         return [dict(r) for r in rows]

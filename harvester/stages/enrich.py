@@ -6,12 +6,15 @@ import time
 from concurrent.futures import ThreadPoolExecutor, as_completed
 from typing import Any
 
-from harvester.enrich.client import EnrichmentClient
+from harvester.enrich.client import EnrichmentClient, ServerError
 from harvester.notify import notify
 from harvester.stages.context import RunContext
 from harvester.taste import build_taste_profile, match_taste_candidates
 
 log = logging.getLogger(__name__)
+
+# After this many server failures in a row, check that the server is still there.
+_SERVER_FAILURE_LIMIT = 5
 
 # Title patterns that reliably identify schedule/preview/live-update noise without
 # needing an LLM call. Keep this list conservative — false positives kill useful
@@ -96,12 +99,14 @@ def enrich_articles(ctx: RunContext) -> EnrichmentClient:
     log.info("enrich_start count=%d", len(to_enrich))
 
     def _enrich_one(art: dict[str, Any]) -> str:
-        """Returns 'prefiltered' | 'enriched' | 'failed'."""
+        """Returns 'prefiltered' | 'enriched' | 'failed' | 'server_failed' | 'waiting'."""
         title = art.get("title", "")
         if _is_title_noise(title):
             log.debug("noise_prefiltered id=%s title=%r", art["id"], title[:60])
             db.save_enrichment(art["id"], _noise_enrichment_dict(cfg.llm.model))
             return "prefiltered"
+        if client.server_down.is_set():
+            return "waiting"
         try:
             t0 = time.monotonic()
             # Taste-profile pre-filter (Part 2 of the niches proposal) —
@@ -122,10 +127,46 @@ def enrich_articles(ctx: RunContext) -> EnrichmentClient:
                 art["id"], enrichment["tier"], latency_ms,
             )
             return "enriched"
+        except ServerError as exc:
+            log.warning("enrich_server_failed id=%s error=%s", art["id"], exc)
+            return "server_failed"
         except Exception as exc:
             log.warning("enrich_failed id=%s error=%s", art["id"], exc)
             db.mark_failed(art["id"], "failed_llm")
             return "failed"
+
+    # Server failures in a row. They are not yet counted against their stories: if the
+    # server turns out to be gone, those stories keep their retries and wait.
+    unconfirmed: list[str] = []
+    waiting = 0
+
+    def _count_server_failures() -> None:
+        if client.server_down.is_set():
+            return
+        for article_id in unconfirmed:
+            db.mark_failed(article_id, "failed_llm")
+            counts["failed"] += 1
+            counts["failed_llm"] += 1
+        unconfirmed.clear()
+
+    def _record(art: dict[str, Any], result: str) -> None:
+        nonlocal waiting
+        if result == "prefiltered":
+            counts["enriched"] += 1
+            counts["noise_prefiltered"] += 1
+        elif result == "waiting":
+            waiting += 1
+        elif result == "server_failed":
+            unconfirmed.append(art["id"])
+            if len(unconfirmed) >= _SERVER_FAILURE_LIMIT and client.check_server():
+                _count_server_failures()
+        else:
+            if result == "enriched":
+                counts["enriched"] += 1
+            else:
+                counts["failed"] += 1
+                counts["failed_llm"] += 1
+            _count_server_failures()  # the server replied, so earlier failures were the stories'
 
     # Concurrent slots: -np N on llama-server must match llm.concurrency.
     concurrency = cfg.llm.concurrency
@@ -134,26 +175,25 @@ def enrich_articles(ctx: RunContext) -> EnrichmentClient:
         with ThreadPoolExecutor(max_workers=concurrency) as pool:
             enrich_futures = {pool.submit(_enrich_one, art): art for art in to_enrich}
             for enrich_future in as_completed(enrich_futures):
-                result = enrich_future.result()
-                if result == "prefiltered":
-                    counts["enriched"] += 1
-                    counts["noise_prefiltered"] += 1
-                elif result == "enriched":
-                    counts["enriched"] += 1
-                else:
-                    counts["failed"] += 1
-                    counts["failed_llm"] += 1
+                _record(enrich_futures[enrich_future], enrich_future.result())
     else:
         for art in to_enrich:
-            result = _enrich_one(art)
-            if result == "prefiltered":
-                counts["enriched"] += 1
-                counts["noise_prefiltered"] += 1
-            elif result == "enriched":
-                counts["enriched"] += 1
-            else:
-                counts["failed"] += 1
-                counts["failed_llm"] += 1
+            _record(art, _enrich_one(art))
+
+    # The list can end before the limit is reached.
+    if unconfirmed and client.check_server():
+        _count_server_failures()
+
+    if client.server_down.is_set():
+        left = waiting + len(unconfirmed)
+        log.error("enrich_stopped server_down base_url=%s left=%d", cfg.llm.base_url, left)
+        notify(
+            f"[{cfg.profile}] AI server stopped responding",
+            f"Enrichment stopped: {cfg.llm.backend} at {cfg.llm.base_url} no longer replies. "
+            f"{left} article(s) left waiting for the next run.",
+            priority="urgent",
+            tags="warning,electric_plug",
+        )
 
     retries, recovered = client.retry_stats()
     if retries:
