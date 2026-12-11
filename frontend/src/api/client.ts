@@ -1,7 +1,6 @@
 import type { Personal } from "../lib/personal";
 import { IS_PRIVATE, privateFetch } from "../lib/session";
 import type {
-  Article,
   ArticleDetail,
   ArticlesResponse,
   ProfileInfo,
@@ -101,11 +100,3 @@ export const api = {
 };
 
 export const IS_STATIC_MODE = IS_STATIC;
-
-export function getArticlesByTier(articles: Article[]): Record<string, Article[]> {
-  const buckets: Record<string, Article[]> = { T1: [], T2: [], T3: [], NOISE: [] };
-  for (const a of articles) {
-    buckets[a.tier]?.push(a);
-  }
-  return buckets;
-}

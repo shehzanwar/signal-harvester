@@ -194,14 +194,22 @@ python scripts/bench_model.py <label> <port> 3 60    # benchmark a server: golde
 
 The dashboard is a single-page React app served by FastAPI at `localhost:8001` (or exported as a static JSON snapshot for GitHub Pages, see [Deployment](#deployment)).
 
-**Visual hierarchy:**
-- **T1** articles: the top 5 always render full-width with a red accent border, fully expanded. The rest collapse behind an "All Critical (N)" toggle, so a heavy news day doesn't bury the top stories under dozens more of the same tier
-- **T2**: responsive 3-column card grid
-- **T3**: compact collapsible list, headline and metadata only. Full summary on hover (desktop) or tap-through to the detail panel (touch)
-- **Noise**: hidden, count shown in the footer ("41 items filtered as noise")
-- **KPI strip** (sticky header): today's new articles, T1 count, average sentiment bar, noise count, last run time and a health dot
-- **Date grouping:** Today / Yesterday / This Week / Earlier, shown only when a section actually spans more than one bucket
-- **5-min mode:** a condensed view of all Critical plus the top 3 Notable stories, for a fast catch-up read
+It is built for a phone first and for finishing: a short morning edition with an end, not an endless list.
+
+**Home**, in order:
+
+- **Must know:** five Critical and Notable stories, ranked by how many outlets covered them (Critical counts as two extra). The rest sit behind "N more".
+- **Your teams:** news about followed teams, players and competitions. Every one with news gets a story before any gets a second; a name only mentioned in passing is filtered out.
+- **For you:** ten stories matching your interests, at most three from any one.
+- **You're caught up**, then On This Day and, on Sundays, a weekend catch-up.
+
+Reports of the same event are shown once. Rules for choosing and ordering live in [frontend/src/lib/home.ts](frontend/src/lib/home.ts), tested on made-up stories.
+
+**Sections** (World, Politics, Sports, Entertainment, Games, Tech, Markets) show how many stories are new since your last visit, with a "Top" strip when enough stories have two or more outlets. A visit ends after 30 minutes away.
+
+**Story page:** summary, source and time, a free link first when the original is paywalled and another outlet is free, who else covered it, and why it ranked where it did. The phone's back gesture closes it.
+
+**More** holds search, All stories (by tier, with filters, a 5-minute view and multi-select), Blindspots (important stories only one outlet reported), Trends, reading stats and settings.
 
 **Two sentiment layers:**
 - **Editorial tone:** how the *journalist* frames the story (label, score, rationale)
@@ -213,19 +221,11 @@ The dashboard is a single-page React app served by FastAPI at `localhost:8001` (
 
 The `daily-briefing` profile no longer carries subreddit feeds: Reddit's `.rss` endpoints stopped delivering in mid-November 2026 and now return 404, and its `.json` API refuses unauthenticated requests. A subreddit feed is still just a feed, so another profile can list one where it works, and [harvester/sources/rss.py](harvester/sources/rss.py) keeps a throttle for Reddit's rate limit.
 
-**For You feed:** a learned, cross-tier ranking that personalises the order from your reading behaviour. Signals are collected entirely client-side (opens, dwell time, saves, mutes, and a weak "skip" signal via `IntersectionObserver`: an article visible for 2 s or more without being opened nudges its weight down slightly) and stored in `localStorage`, so nothing is sent anywhere. Category exploration uses real Thompson sampling (a proper Beta draw via the Gamma-ratio method) to occasionally surface a category you haven't engaged with, so the feed doesn't collapse into a filter bubble. Ranking uses Maximal Marginal Relevance (λ=0.7, weighted toward the backend's own cluster grouping over frontend tag overlap) to stay diverse as the model learns. The score breakdown for any article is in its detail panel ("Why ranked here?").
+**For you** orders stories by relevance (follows and interests) first. Within one relevance level it uses what this device has learned from your opens, saves and mutes, then the number of outlets, then recency. Learning stays in `localStorage`; nothing is sent anywhere.
 
-**Navigation:** category chips (feed-derived, deterministic, no LLM involved) filter the whole dashboard. A category with a genuine internal split gets a second-level subcategory row (for example `technology` → `ai`/`security`), shown only when two or more subcategories actually have articles. A separate tag-chip bar surfaces the top trending tags: above the feed on desktop, inside the Filters sheet on mobile. Fully responsive down to phone width, with a single-column layout, bottom nav and 44 px touch targets.
+**Phone and keyboard:** swipe a story left to save or right to mark read, pull to refresh, swipe a story page down to close it. Layouts clear the notch and home bar, targets are at least 44 px, and the last edition opens offline. On a computer, `j`/`k` move, `Enter` opens the story, `o` the original, `s` saves, `r` marks read, `x` selects and `/` searches.
 
-**Batch operations:** multi-select mode lets you mark-read, save, or mute several articles at once from a floating action bar. Every batch action, and every single-article save/read/mute, shows an undo toast rather than committing silently. A "new since last visit" badge (backed by a real `localStorage` timestamp) and a Reading Stats panel round out the session tools.
-
-**Blindspots & On This Day:** the Blindspots panel surfaces T1/T2 stories from the last 2 days covered by exactly one source: important per the enrichment model, but not picked up elsewhere in the feed set. On This Day resurfaces the top T1 story from 7 and 30 days ago (T1 is the one tier exempt from retention pruning, see [Pipeline reliability](#pipeline-reliability)), plus real historical events for today's date from Wikipedia's public on-this-day API (frontend-only, cached in `localStorage` per calendar day). Both panels read the full dataset regardless of the current filter, and both are collapsed by default so they don't compete with the feed on a phone's first screen. The detail panel's cluster section is a chronological story timeline (first-reported marker, one entry per source, current article called out).
-
-**Reading streak:** a small readout in the KPI strip (`🔥 Nd streak · X/50 this week`), backed by `localStorage`. No badges or pop-ups.
-
-### Mobile
-
-Below `640px`, a lightweight headline-card variant replaces `ArticleCard` everywhere in the feed, with swipe-left-to-save and swipe-right-to-read gestures (Pointer Events, so mouse drag works in a desktop browser too). The detail panel adds a drag handle and swipe-down-to-dismiss, and the page supports pull-to-refresh. A first-visit topic picker seeds "For You" with an initial affinity. The bottom nav's Today tab carries an unread badge and a progress ring. The "Background" tier (routinely 70%+ of all articles) is virtualized with `@tanstack/react-virtual`, and the public demo loads today's cards first, the last 7 days next, and older months only on scroll or search, so first paint on a phone doesn't wait on a multi-MB payload.
+The public demo loads today's cards first, the last 7 days next, and older months only when searching or scrolling back, so first paint on a phone does not wait on a multi-MB payload.
 
 Implementation notes for the mobile, ranking and feature work: [docs/mobile-perf-plan.md](docs/mobile-perf-plan.md).
 
