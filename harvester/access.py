@@ -4,10 +4,23 @@ Used by the private export only: nothing here reaches the public demo.
 """
 from __future__ import annotations
 
+import re
 from typing import Any
 from urllib.parse import urlsplit
 
 from harvester.config import ProfileConfig
+
+# Lines a page's video player or consent wall leaves in the extracted text.
+_NOTICE = re.compile(
+    r"^(one of your browser extensions seems to be blocking the video player"
+    r"|to display this content from .*you must enable"
+    r"|please use chrome browser for a more accessible video player"
+    r"|(watch|listen to) .{0,200}player above\.?$"
+    r"|- published)",
+    re.IGNORECASE,
+)
+# Less than this is a caption or a video's blurb, not an article worth opening.
+_MIN_ARTICLE_CHARS = 400
 
 
 def _matches(url: str, domain: str) -> bool:
@@ -38,3 +51,15 @@ def is_free(article: dict[str, Any], cfg: ProfileConfig) -> bool:
     if any(_matches(url, domain) for domain in cfg.paywalled_domains):
         return False
     return library_link(url, cfg) is None
+
+
+def reader_text(article: dict[str, Any], cfg: ProfileConfig) -> str | None:
+    """The text to show in the reader view, or None to offer no reader view."""
+    if not article.get("extracted_text") or not is_free(article, cfg):
+        return None
+    kept = [
+        line for line in article["extracted_text"].splitlines()
+        if not _NOTICE.match(line.strip())
+    ]
+    text = "\n".join(kept).strip()
+    return text if len(text) >= _MIN_ARTICLE_CHARS else None

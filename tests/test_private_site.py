@@ -48,7 +48,7 @@ def cfg(tmp_path: Path) -> ProfileConfig:
             con.execute(
                 "INSERT INTO articles (id, feed_name, url, title, fetched_at, extracted_text,"
                 " summary, status) VALUES (?,?,?,?,?,?,'teaser','enriched')",
-                (aid, feed, url, aid, when, f"BODY {aid}"),
+                (aid, feed, url, aid, when, f"BODY {aid} " + "x" * 400),
             )
             con.execute(
                 "INSERT INTO enrichments (article_id, summary, tier, sentiment_label,"
@@ -71,7 +71,7 @@ def test_private_export(cfg: ProfileConfig, tmp_path: Path) -> None:
     assert cards["free"]["taste_match"] == {"title": "Film"}
 
     day = _read(data, "detail/2026-12-10.json")
-    assert day["free"]["reader_text"] == "BODY free"
+    assert day["free"]["reader_text"].startswith("BODY free")
     assert "reader_text" not in day["paid"]
     # Older days share one file per month, so the file count stays flat.
     assert "old" in _read(data, "detail/2026-10.json")

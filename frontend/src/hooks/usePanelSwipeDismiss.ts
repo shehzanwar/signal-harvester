@@ -1,4 +1,5 @@
 import { useRef, useState } from "react";
+import { TAP_SLOP } from "../lib/gestures";
 import { useIsMobile } from "../lib/hooks";
 
 const DISMISS_THRESHOLD = 150;
@@ -31,7 +32,7 @@ export function usePanelSwipeDismiss(onClose: () => void) {
   const onPointerMove = (e: React.PointerEvent) => {
     if (!dragArmed.current || activePointerId.current !== e.pointerId) return;
     const dy = e.clientY - dragStartY.current;
-    if (dy <= 0) return; // upward/no movement — leave native scroll alone
+    if (dy <= TAP_SLOP) return; // upward/no movement — leave native scroll alone
     // The panel is a modal overlay mounted alongside the page's own
     // pull-to-refresh handler (App.tsx) — without this, dragging the panel
     // down to dismiss would also bubble up and open the pull-to-refresh

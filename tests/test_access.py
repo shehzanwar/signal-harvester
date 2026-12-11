@@ -4,7 +4,7 @@ from __future__ import annotations
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 
-from harvester.access import is_free, library_link
+from harvester.access import is_free, library_link, reader_text
 from harvester.config import LibraryConfig, load_profile
 from harvester.store.db import Database
 
@@ -69,3 +69,18 @@ def test_today_is_the_latest_day_with_stories(tmp_path: Path) -> None:
             )
     total, items = db.get_articles_page(today_only=True)
     assert (total, [a["id"] for a in items]) == (1, ["new"])
+
+
+def test_player_notices_are_stripped_and_a_stub_gets_no_reader_view() -> None:
+    cfg = _cfg()
+    notice = (
+        "One of your browser extensions seems to be blocking the video player from loading. "
+        "To watch this content, you may need to disable it on this site."
+    )
+    body = "Lawmakers voted on Thursday. " * 20
+    article = {"feed_name": "BBC World News", "url": "https://www.bbc.co.uk/a"}
+
+    cleaned = reader_text({**article, "extracted_text": f"{notice}\n- Published\n{body}"}, cfg)
+    assert cleaned == body.strip()
+    stub = f"{notice}\nTo display this content from YouTube, you must enable tracking.\nShort blurb."
+    assert reader_text({**article, "extracted_text": stub}, cfg) is None

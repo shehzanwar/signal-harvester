@@ -27,7 +27,7 @@ from datetime import UTC, date, datetime, timedelta
 from pathlib import Path
 from typing import Any
 
-from harvester.access import is_free, library_link
+from harvester.access import library_link, reader_text
 from harvester.cluster import attach_cluster_metadata
 from harvester.config import ProfileConfig
 from harvester.enrich.prompts import PROMPT_VERSION
@@ -114,8 +114,8 @@ def export_site(cfg: ProfileConfig, out_dir: str = DEFAULT_OUT, private: bool = 
             months.setdefault(day[:7] or "unknown", []).append(card)
         detail = _detail(a)
         # Text is only kept for retention.raw_data_days, so only recent days have it.
-        if private and a.get("extracted_text") and is_free(a, cfg):
-            detail["reader_text"] = a["extracted_text"]
+        if private and (text := reader_text(a, cfg)):
+            detail["reader_text"] = text
         # Private: one file per day for the last week, one per month before that.
         key = day if not private or day >= week_start else day[:7]
         details.setdefault(key or "unknown", {})[a["id"]] = detail

@@ -9,7 +9,7 @@ export function SignInAgain() {
   return (
     <div
       role="alert"
-      className="fixed inset-x-0 top-0 z-[60] flex items-center justify-between gap-3 border-b border-amber-700 bg-amber-950 px-4 py-3 text-sm text-amber-100"
+      className="fixed inset-x-0 top-0 z-[60] flex items-center justify-between gap-3 border-b border-amber-700 bg-amber-950 px-4 py-3 pt-[max(0.75rem,env(safe-area-inset-top))] text-sm text-amber-100"
     >
       <span>Your sign-in has expired. These stories may be out of date.</span>
       {/* A full page load goes to the Access login. */}

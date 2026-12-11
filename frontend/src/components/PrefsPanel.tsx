@@ -101,7 +101,7 @@ export function PrefsPanel({ open, onClose, prefs, onUpdate, onReplacePrefs }: P
                    sm:max-w-lg sm:rounded-2xl overflow-y-auto shadow-2xl flex flex-col"
       >
         {/* Header */}
-        <div className="flex items-center justify-between p-4 border-b border-neutral-800 sticky top-0 bg-neutral-900 z-10">
+        <div className="flex items-center justify-between p-4 pt-[max(1rem,env(safe-area-inset-top))] border-b border-neutral-800 sticky top-0 bg-neutral-900 z-10">
           <h2 className="text-base font-semibold text-white">Preferences</h2>
           <button
             onClick={onClose}

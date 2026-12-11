@@ -1,5 +1,6 @@
 import { useRef, useState } from "react";
 import type { QueryClient } from "@tanstack/react-query";
+import { TAP_SLOP } from "../lib/gestures";
 
 export interface PullToRefreshResult {
   pullDistance: number;
@@ -29,6 +30,9 @@ export function usePullToRefresh(isMobile: boolean, queryClient: QueryClient): P
 
   const onPullPointerDown = (e: React.PointerEvent) => {
     if (!isMobile || refreshing || window.scrollY > 0) return;
+    // Panels and sheets sit inside the page element, with the page still at the
+    // top behind them: a drag in one is not a pull on the feed.
+    if ((e.target as Element).closest('[role="dialog"]')) return;
     pullStartY.current = e.clientY;
     pullArmed.current = true;
     pullPointerId.current = e.pointerId;
@@ -37,7 +41,7 @@ export function usePullToRefresh(isMobile: boolean, queryClient: QueryClient): P
   const onPullPointerMove = (e: React.PointerEvent) => {
     if (!pullArmed.current || pullPointerId.current !== e.pointerId) return;
     const dy = e.clientY - pullStartY.current;
-    if (dy <= 0 || window.scrollY > 0) {
+    if (dy <= TAP_SLOP || window.scrollY > 0) {
       setPullDistance(0);
       return;
     }
