@@ -13,7 +13,11 @@ export type TapAction =
   | "follow"
   | "unfollow"
   | "unmute_topic"
-  | "unmute_source";
+  | "unmute_source"
+  | "undo"
+  | "save"
+  | "unsave"
+  | "follow_settings";
 
 interface Tap {
   id: string;
@@ -30,7 +34,11 @@ type SentTap = Tap & { sent_at: string };
 
 const QUEUE_KEY = "signal-tap-queue";
 const SENT_KEY = "signal-sent-taps";
-const SENT_KEPT = 200;
+// Enough for a week of taps and the one-off upload of an old phone's saves.
+const SENT_KEPT = 1000;
+const EARLIER_KEY = "signal-phone-sent";
+// Dated before any real tap, so what a phone already held never overrides one.
+const EARLIER = "1970-01-01T00:00:00.000Z";
 const FOLLOW_KEY = "signal-follows";
 const CHANGED = "signal:taps";
 
@@ -103,32 +111,62 @@ export async function flushTaps(): Promise<void> {
   }
 }
 
+function queue(taps: Tap[]): void {
+  write(QUEUE_KEY, [...read<Tap[]>(QUEUE_KEY, []), ...taps]);
+  changed();
+  void flushTaps();
+}
+
+/** Returns the tap's id, which is what an undo names. */
 export function sendTap(
   action: TapAction,
   articleId: string | null,
   value: string | null = null,
   article?: { title: string; feed_name: string; tags: string[] },
-): void {
+): string {
   const tap: Tap = {
     id: crypto.randomUUID(),
     article_id: articleId,
     action,
-    value: value?.slice(0, 200) ?? null,
+    // Settings are JSON, which a cut would break; the server takes up to 600.
+    value: (action === "follow_settings" ? value : value?.slice(0, 200)) ?? null,
     created_at: new Date().toISOString(),
     story: article && { title: article.title, source: article.feed_name, tags: article.tags },
   };
-  write(QUEUE_KEY, [...read<Tap[]>(QUEUE_KEY, []), tap]);
-  changed();
-  void flushTaps();
+  queue([tap]);
+  return tap.id;
+}
+
+export const undoTaps = (...ids: string[]): void => {
+  for (const id of ids) sendTap("undo", null, id);
+};
+
+/**
+ * Once per phone: send what it saved and muted before the PC kept either, so the
+ * PC keeps those stories and another phone gets them back.
+ */
+export function sendEarlier(): void {
+  if (read<boolean>(EARLIER_KEY, false)) return;
+  const tap = (action: TapAction, article_id: string | null, value: string | null): Tap => ({
+    id: crypto.randomUUID(), article_id, action, value, created_at: EARLIER,
+  });
+  const saved = read<unknown>("signal-saved", []);
+  const prefs = read<{ mutedTags?: unknown }>("signal-prefs", {});
+  const strings = (v: unknown) => (Array.isArray(v) ? v.filter((x): x is string => typeof x === "string") : []);
+  const taps = [
+    ...strings(saved).map((id) => tap("save", id, null)),
+    ...strings(prefs.mutedTags).map((tag) => tap("mute_topic", null, tag.slice(0, 200))),
+  ];
+  write(EARLIER_KEY, true);
+  if (taps.length) queue(taps);
 }
 
 export const followedLabels = (): string[] => read<string[]>(FOLLOW_KEY, []);
 
-/** Follow or unfollow a name or tag. Returns this phone's own new list. */
-export function toggleFollow(label: string, articleId: string, following: boolean): string[] {
+/** This phone's own list of tapped names, for when the owner's data is missing. */
+export function noteFollow(label: string, following: boolean): string[] {
   const current = followedLabels().filter((l) => l !== label);
-  const next = following ? current : [...current, label];
+  const next = following ? [...current, label] : current;
   write(FOLLOW_KEY, next);
-  sendTap(following ? "unfollow" : "follow", articleId, label);
   return next;
 }

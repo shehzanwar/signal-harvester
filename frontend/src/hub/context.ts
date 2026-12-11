@@ -3,6 +3,7 @@ import type { FollowInfo, ForYouStory, Picked, Story, TeamGroup } from "../lib/h
 import type { Personal } from "../lib/personal";
 import type { Prefs } from "../lib/prefs";
 import type { Article, ProfileInfo, StaticMeta, Stats, TrendsResponse } from "../types";
+import type { Actions } from "./useActions";
 
 export interface Hub {
   profile?: ProfileInfo;
@@ -21,6 +22,18 @@ export interface Hub {
   /** Everything loaded, as the All stories and search screens use it. */
   loaded: Article[];
   memories: Article[];
+  /** Private site: the saved stories the PC holds, however old. */
+  savedStories: Article[];
+  /** The last 7 days, one report per event, and whether they have arrived. */
+  week: Article[];
+  weekLoaded: boolean;
+  /** What a mute names in this story, or null. */
+  muted: (a: Article) => string | null;
+  actions: Actions;
+  /** The story whose card menu is open. */
+  menu: Article | null;
+  openMenu: (a: Article) => void;
+  closeMenu: () => void;
   noise: number;
   must: Picked;
   teams: { groups: TeamGroup[]; rest: Story[] };
@@ -41,8 +54,6 @@ export interface Hub {
   prefs: Prefs;
   updatePrefs: (updater: (p: Prefs) => Prefs) => void;
   replacePrefs: (p: Prefs) => void;
-  muteTopic: (a: Article, tag: string) => void;
-  muteSource: (a: Article) => void;
   streak: { current: number; weeklyRead: number };
 
   todayOnly: boolean;

@@ -33,6 +33,8 @@ export interface ArticlesDataResult {
   loadOlder: () => void;
   /** Static mode only: older T1 cards for On This Day. */
   memories: Article[];
+  /** The last 7 days have arrived, not just today's cards. */
+  weekLoaded: boolean;
 }
 
 /**
@@ -164,5 +166,6 @@ export function useArticlesData(todayOnly: boolean, debouncedSearch: string): Ar
     loadingOlder: archive.pending,
     loadOlder,
     memories: memoriesData?.items ?? [],
+    weekLoaded: !IS_STATIC_MODE || !!fullArticlesData || (!scopeTodayOnly && !!articlesData),
   };
 }

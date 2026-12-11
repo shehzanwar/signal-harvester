@@ -2,10 +2,12 @@ import { lazy, Suspense, useEffect } from "react";
 import { PullIndicator } from "./components/PullIndicator";
 import { SignInAgain } from "./components/SignInAgain";
 import { Toast } from "./components/Toast";
+import { CardMenu } from "./hub/CardMenu";
 import { BottomBar } from "./hub/chrome";
 import { HubContext, type Hub } from "./hub/context";
 import { Home, SectionScreen } from "./hub/Home";
-import { FollowingScreen, ForYouScreen, MoreScreen, SavedScreen, SearchScreen } from "./hub/Lists";
+import { FollowingScreen } from "./hub/Following";
+import { ForYouScreen, MoreScreen, SavedScreen, SearchScreen } from "./hub/Lists";
 import { useRoute, type Route } from "./hub/route";
 import { Story } from "./hub/Story";
 import { useHubState } from "./hub/useHubState";
@@ -95,6 +97,7 @@ export default function App() {
           </Suspense>
         </main>
         {story && <Story id={story} onClose={closeStory} />}
+        {hub.menu && <CardMenu key={hub.menu.id} article={hub.menu} />}
         <BottomBar screen={page.screen} />
         {toast && <Toast key={toast.key} message={toast.message} onUndo={toast.undo} onDismiss={dismissToast} />}
         <div aria-live="polite" role="status" className="sr-only">{toast?.message ?? ""}</div>

@@ -9,7 +9,7 @@ interface Props {
 
 export function Toast({ message, onUndo, onDismiss }: Props) {
   useEffect(() => {
-    const id = setTimeout(onDismiss, 4000);
+    const id = setTimeout(onDismiss, 6000);
     return () => clearTimeout(id);
   }, [onDismiss]);
 

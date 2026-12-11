@@ -14,8 +14,15 @@ const base = () => ({
   pulled_at: null,
   follows: structuredClone(profile),
   mutes: { tags: [], sources: [] },
+  saved: [] as string[],
   weights: { tags: {}, follows: {}, sources: {} },
 });
+
+for (const c of cases.limits.matches) {
+  test(`matching with the owner's settings: ${c.name}`, () => {
+    assert.deepEqual(matcher(cases.limits.follows)(c.title, c.summary, c.tags, c.category), c.expect);
+  });
+}
 
 for (const c of cases.matches) {
   test(`matching: ${c.name}`, () => {
@@ -32,6 +39,11 @@ for (const c of cases.replays) {
     assert.deepEqual(state.follows.map((f) => f.id).filter((id) => !ids.has(id)).sort(), c.added);
     assert.deepEqual([...state.mutes.tags].sort(), c.muted_tags);
     assert.deepEqual([...state.mutes.sources].sort(), c.muted_sources);
+    if (c.saved) assert.deepEqual(state.saved, c.saved);
+    for (const [id, want] of Object.entries(c.settings ?? {})) {
+      const follow = state.follows.find((f) => f.id === id);
+      assert.deepEqual({ also: follow?.also ?? [], only: follow?.only ?? [] }, want);
+    }
     if (c.weights) assert.deepEqual(state.weights, c.weights);
     assert.deepEqual(replay(base(), [...c.taps, ...c.taps], now), state);
   });

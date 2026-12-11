@@ -46,18 +46,3 @@ export function usePrefs(): [Prefs, (updater: (p: Prefs) => Prefs) => void, (p: 
   return [prefs, update, replace];
 }
 
-/** True if the article should be hidden by the user's mute rules. */
-export function isMuted(
-  article: { tags?: string[]; title?: string; enrich_summary?: string },
-  prefs: Prefs,
-): boolean {
-  if (prefs.mutedTags.length) {
-    const muted = new Set(prefs.mutedTags.map((t) => t.toLowerCase()));
-    if ((article.tags ?? []).some((t) => muted.has(t.toLowerCase()))) return true;
-  }
-  if (prefs.mutedKeywords.length) {
-    const hay = `${article.title ?? ""} ${article.enrich_summary ?? ""}`.toLowerCase();
-    if (prefs.mutedKeywords.some((k) => k && hay.includes(k.toLowerCase()))) return true;
-  }
-  return false;
-}

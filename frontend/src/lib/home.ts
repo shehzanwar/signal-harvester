@@ -62,18 +62,20 @@ interface Scored {
 function scorer(personal: PhoneFollows | null) {
   const match = personal ? matcher(personal.follows.filter((f) => f.active)) : null;
   const removed = new Set(personal?.follows.filter((f) => !f.active).map((f) => f.id));
+  const limits = new Map(personal?.follows.filter((f) => f.only?.length).map((f) => [f.id, f.only!]));
   return (article: Article): Scored => {
     const places: Record<string, Place> = { ...(article.follow_places ?? {}) };
     if (!article.follow_places) for (const id of article.follows ?? []) places[id] = "summary";
     let changed = false;
     for (const id of Object.keys(places)) {
-      if (removed.has(id)) {
+      const only = limits.get(id);
+      if (removed.has(id) || (only && !only.includes(article.category ?? ""))) {
         delete places[id];
         changed = true;
       }
     }
     if (match) {
-      const found = match(article.title, article.enrich_summary ?? "", article.tags);
+      const found = match(article.title, article.enrich_summary ?? "", article.tags, article.category ?? "");
       for (const [id, place] of Object.entries(found)) {
         if (!places[id]) {
           places[id] = place;
@@ -90,6 +92,12 @@ function scorer(personal: PhoneFollows | null) {
     if (all.length && all.every((p) => p === "passing")) relevance = interests.length ? 1 : 0;
     return { article, places, relevance, interests };
   };
+}
+
+/** The follows one article names, brought up to date with this phone's taps. */
+export function follower(personal: PhoneFollows | null): (a: Article) => string[] {
+  const score = scorer(personal);
+  return (a) => Object.keys(score(a).places);
 }
 
 // ── one event, once ──────────────────────────────────────────────────────────

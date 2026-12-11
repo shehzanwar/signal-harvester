@@ -1,6 +1,7 @@
 import { useRef, useState, type PointerEvent, type ReactNode } from "react";
 import { TAP_SLOP } from "../lib/gestures";
 import type { Story } from "../lib/home";
+import { IS_PRIVATE } from "../lib/session";
 import type { Article } from "../types";
 import { useHub } from "./context";
 import { filmMark, when } from "./format";
@@ -10,7 +11,7 @@ import { href } from "./route";
 const THRESHOLD = 80;
 
 /** Swipe left saves, swipe right marks read. A tap or a vertical drag passes through. */
-function useSwipe(onLeft: () => void, onRight: () => void) {
+export function useSwipe(onLeft: () => void, onRight: () => void) {
   const [offset, setOffset] = useState(0);
   const start = useRef<{ x: number; y: number; id: number } | null>(null);
   const axis = useRef<"x" | "y" | null>(null);
@@ -85,9 +86,22 @@ export function Row({ article, story: given, variant = "slim", label, tier, obse
   );
   const outlets = story?.outlets.length ?? article.cluster_sources?.length ?? 1;
   const film = filmMark(article);
+  const [revealed, setRevealed] = useState(false);
+  // Lesser muted stories are left out of the lists; a Critical one is folded.
+  const muted = (story?.tier ?? article.tier) === "T1" ? hub.muted(article) : null;
+
+  if (muted && !revealed) {
+    return (
+      <div className="row">
+        <button type="button" className="folded" data-article-id={article.id} onClick={() => setRevealed(true)}>
+          Muted: {muted}. Tap to show
+        </button>
+      </div>
+    );
+  }
 
   return (
-    <div className="row">
+    <div className={IS_PRIVATE ? "row has-menu" : "row"}>
       {offset !== 0 && (
         <div className={`under ${offset > 0 ? "read" : "save"}`} aria-hidden="true">
           {offset > 0 ? (read ? "Mark unread" : "Mark read") : saved ? "Remove" : "Save"}
@@ -114,6 +128,12 @@ export function Row({ article, story: given, variant = "slim", label, tier, obse
           {film && <span className="film">{film}</span>}
         </span>
       </a>
+      {IS_PRIVATE && (
+        <button type="button" className="dots" aria-label={`Options for: ${article.title}`} onClick={() => hub.openMenu(article)}
+          style={offset ? { transform: `translateX(${offset}px)` } : undefined}>
+          <Icon name="dots" size={20} />
+        </button>
+      )}
     </div>
   );
 }

@@ -38,6 +38,15 @@ async function getStatic<T>(file: string): Promise<T> {
   return res.json() as Promise<T>;
 }
 
+// Private site only. A plain fetch: some servers answer a missing file with the
+// app's own page, which must not read as an expired login. The other data files
+// notice that.
+const owners = <T>(file: string, valid: (data: T) => boolean): Promise<T | null> =>
+  fetch(`${DATA_BASE}/${file}`, { redirect: "manual" })
+    .then((res) => (res.ok ? (res.json() as Promise<T>) : null))
+    .then((data) => (data && valid(data) ? data : null))
+    .catch(() => null);
+
 // ── API client ───────────────────────────────────────────────────────────────
 export const api = {
   articles: (params?: {
@@ -88,15 +97,18 @@ export const api = {
   profile: (): Promise<ProfileInfo> =>
     IS_STATIC ? getStatic<ProfileInfo>("profile.json") : get<ProfileInfo>("/profile"),
 
-  // Private site only: the owner's follows, mutes and weights. Without it the
-  // app works as it did before there was one.
-  // A plain fetch: some servers answer a missing file with the app's own page,
-  // which must not read as an expired login. The other data files notice that.
+  // The owner's follows, mutes, saves and weights. Without it the app works as it
+  // did before there was one.
   personal: (): Promise<Personal | null> =>
-    fetch(`${DATA_BASE}/personal.json`, { redirect: "manual" })
-      .then((res) => (res.ok ? (res.json() as Promise<Personal>) : null))
-      .then((p) => (p && Array.isArray(p.follows) && p.mutes && p.weights ? p : null))
-      .catch(() => null),
+    owners<Personal>("personal.json", (p) => Array.isArray(p.follows) && !!p.mutes && !!p.weights),
+
+  // The saved stories, each with its details, however old.
+  saved: (): Promise<ArticlesResponse | null> =>
+    owners<ArticlesResponse>("saved.json", (s) => Array.isArray(s.items)),
+
+  // People and places named this week, as [name, stories].
+  names: (): Promise<{ names: [string, number][] } | null> =>
+    owners<{ names: [string, number][] }>("names.json", (n) => Array.isArray(n.names)),
 
   meta: (): Promise<StaticMeta | null> =>
     IS_STATIC ? getStatic<StaticMeta>("meta.json").catch(() => null) : Promise.resolve(null),
