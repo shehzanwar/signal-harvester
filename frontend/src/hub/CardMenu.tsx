@@ -1,6 +1,6 @@
 // The "⋯" menu on a story card: quick feedback without opening the story.
 // Private site only. Every choice closes the menu and offers Undo.
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useArticleDetail } from "../hooks/useArticleDetail";
 import { useFocusTrap } from "../lib/hooks";
 import { isFollowed } from "../lib/personal";
@@ -24,6 +24,10 @@ export function CardMenu({ article: card }: { article: Article }) {
   const ref = useRef<HTMLDivElement>(null);
   const close = useSheet(hub.closeMenu);
   useFocusTrap(true, ref);
+  // A second list replaces the button that was focused: carry focus into it.
+  useEffect(() => {
+    if (view !== "main") ref.current?.querySelector<HTMLElement>(".option, .chip")?.focus();
+  }, [view]);
 
   const act = (run: () => void) => {
     run();

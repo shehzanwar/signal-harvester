@@ -9,6 +9,7 @@ import { BROAD, followStories, fullerNames, nudges, preview, strength } from "..
 import { SECTIONS, type FollowInfo } from "../lib/home";
 import { MAX_ALSO } from "../lib/personal";
 import { IS_PRIVATE } from "../lib/session";
+import type { Article } from "../types";
 import { Back, Empty, Title } from "./chrome";
 import { useHub } from "./context";
 import { when } from "./format";
@@ -35,7 +36,9 @@ export function FollowingScreen({ id }: { id: string }) {
   const defined = (follow: string) => hub.personal?.follows.find((f) => f.id === follow);
   const one = hub.follows.find((f) => f.id === id);
 
-  if (id && one) return <OneFollow follow={one} definition={editable ? defined(one.id) : undefined} />;
+  if (id && one) {
+    return <OneFollow key={one.id} follow={one} list={stories.get(one.id) ?? []} definition={editable ? defined(one.id) : undefined} />;
+  }
 
   return (
     <>
@@ -87,9 +90,8 @@ function FollowRow({ follow, only, editable, count }: {
   );
 }
 
-function OneFollow({ follow, definition }: { follow: FollowInfo; definition?: Follow }) {
+function OneFollow({ follow, list, definition }: { follow: FollowInfo; list: Article[]; definition?: Follow }) {
   const hub = useHub();
-  const list = useWeek().get(follow.id) ?? [];
   const [limit, setLimit] = useState(30);
   const [editing, setEditing] = useState<Settings | null>(null);
   const current: Settings = { also: definition?.also ?? [], only: definition?.only ?? [] };
@@ -123,6 +125,7 @@ function OneFollow({ follow, definition }: { follow: FollowInfo; definition?: Fo
       )}
       {list.length ? (
         <section className="sec">
+          <h2 className="sr-only">Stories</h2>
           {list.slice(0, limit).map((a) => <Row key={a.id} article={a} />)}
           {list.length > limit && <More onClick={() => setLimit((n) => n + 30)}>{list.length - limit} more</More>}
         </section>
@@ -219,12 +222,12 @@ function AddFollow() {
         </div>
       )}
       {long && !existing?.active && (
-        <div className="found" aria-live="polite">
+        <div className="found">
           {!hub.weekLoaded || !matches ? (
             <p className="small">Loading the week's stories…</p>
           ) : (
             <>
-              <h3>{matches.length} {matches.length === 1 ? "story" : "stories"} in the last 7 days</h3>
+              <h3 role="status">{matches.length} {matches.length === 1 ? "story" : "stories"} in the last 7 days</h3>
               {matches.length > BROAD && <p className="warn">This may be too broad.</p>}
               {!matches.length && <p className="warn">No stories found in your sources. You'll see them if they appear.</p>}
               {matches.slice(0, 3).map((a) => (

@@ -89,7 +89,10 @@ export function SavedScreen() {
         ? hub.personal?.saved ? `${saved.length} saved, kept until you unsave them` : `${saved.length} saved on this device`
         : undefined}>Saved</Title>
       {saved.length ? (
-        <section className="sec">{saved.map((a) => <Row key={a.id} article={a} />)}</section>
+        <section className="sec">
+          <h2 className="sr-only">Saved stories</h2>
+          {saved.map((a) => <Row key={a.id} article={a} />)}
+        </section>
       ) : (
         <Empty title="Nothing saved yet">
           <p>Swipe a story left, or open it and tap Save.</p>

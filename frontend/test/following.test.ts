@@ -85,6 +85,16 @@ test("a muted Critical story is still listed, and a lesser one is not", () => {
   assert.deepEqual(buildStories(stories, null, hidden).map((s) => s.tier), ["T1"]);
 });
 
+test("muting one outlet leads with another's report, still Critical", () => {
+  const reports = [
+    article("Quake hits city", { tier: "T1", cluster_id: "q", feed_name: "Muted Wire" }),
+    article("City shaken by quake", { tier: "T2", cluster_id: "q", feed_name: "Other News" }),
+  ];
+  const [story] = buildStories(reports, null, (a) => a.feed_name === "Muted Wire");
+  assert.equal(story.lead.feed_name, "Other News");
+  assert.equal(story.tier, "T1");
+});
+
 test("older data without saves leaves the phone's own list in charge", () => {
   const old = owner();
   delete old.saved;

@@ -208,7 +208,11 @@ export function group(articles: Article[]): Article[][] {
 
 const paid = (a: Article) => (a.access ? 1 : 0);
 
-/** One entry per event. `hidden` is the owner's mutes; a T1 story is never hidden. */
+/**
+ * One entry per event. `hidden` is the owner's mutes; a T1 story is never hidden.
+ * A report that isn't muted leads, so muting one outlet doesn't fold an event
+ * others cover. The story keeps the best tier of its reports.
+ */
 export function buildStories(
   articles: Article[],
   personal: PhoneFollows | null = null,
@@ -220,6 +224,7 @@ export function buildStories(
     const scored = members.map(score);
     const lead = [...members].sort(
       (a, b) =>
+        Number(hidden(a)) - Number(hidden(b)) ||
         TIER_ORDER[a.tier] - TIER_ORDER[b.tier] ||
         paid(a) - paid(b) ||
         (b.cluster_size ?? 1) - (a.cluster_size ?? 1) ||
@@ -237,7 +242,7 @@ export function buildStories(
       id: lead.id,
       lead,
       members,
-      tier: lead.tier,
+      tier: members.reduce<Tier>((t, m) => (TIER_ORDER[m.tier] < TIER_ORDER[t] ? m.tier : t), lead.tier),
       outlets: [...new Set(members.flatMap((m) => [m.feed_name, ...(m.cluster_sources ?? [])]))],
       places,
       headlines,

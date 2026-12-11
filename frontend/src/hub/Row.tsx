@@ -88,6 +88,7 @@ export function Row({ article, story: given, variant = "slim", label, tier, obse
   const film = filmMark(article);
   const [revealed, setRevealed] = useState(false);
   // Lesser muted stories are left out of the lists; a Critical one is folded.
+  // Judged on the report shown, which is a muted one only when there is no other.
   const muted = (story?.tier ?? article.tier) === "T1" ? hub.muted(article) : null;
 
   if (muted && !revealed) {
