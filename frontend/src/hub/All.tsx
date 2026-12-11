@@ -1,6 +1,6 @@
 // All stories: today by tier, the 5-minute view, filters and multi-select.
 import { useEffect, useMemo, useRef, useState } from "react";
-import { SECTIONS, buildStories, sectionOf, type Story } from "../lib/home";
+import { SECTIONS, at, buildStories, sectionOf, type Story } from "../lib/home";
 import { useFocusTrap } from "../lib/hooks";
 import { mutedByPersonal } from "../lib/personal";
 import { isMuted } from "../lib/prefs";
@@ -22,7 +22,7 @@ interface Filters {
 const NONE: Filters = { hideRead: false, compact: false, section: "", sub: "", interest: "", tags: [] };
 
 const social = (s: Story) => Math.max(...s.members.map((m) => m.social_score ?? 0));
-const newest = (a: Story, b: Story) => b.published.localeCompare(a.published);
+const newest = (a: Story, b: Story) => at(b.published) - at(a.published);
 
 export function AllScreen() {
   const hub = useHub();
@@ -30,6 +30,18 @@ export function AllScreen() {
   const [filters, setFilters] = useState(NONE);
   const [sheet, setSheet] = useState(false);
   const [picked, setPicked] = useState<ReadonlySet<string> | null>(null);
+  const [shown, setShown] = useState(60);
+  // The phone's back gesture closes the filters, not the screen.
+  const openSheet = () => {
+    history.pushState({ sheet: true }, "");
+    setSheet(true);
+  };
+  const closeSheet = () => (history.state?.sheet ? history.back() : setSheet(false));
+  useEffect(() => {
+    const onPop = () => setSheet(false);
+    window.addEventListener("popstate", onPop);
+    return () => window.removeEventListener("popstate", onPop);
+  }, []);
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
@@ -63,7 +75,7 @@ export function AllScreen() {
   const noise = base.filter((a) => a.tier === "NOISE" && wanted(a));
   const notable = [...t2].sort((a, b) => social(b) - social(a)).slice(0, 5);
   const crowd = t3.filter((s) => social(s) >= 200).sort((a, b) => social(b) - social(a)).slice(0, 3);
-  const active = [filters.hideRead, filters.section, filters.sub, filters.interest, filters.tags.length, !hub.todayOnly].filter(Boolean).length;
+  const active = [filters.hideRead, filters.section, filters.sub, filters.interest, filters.tags.length].filter(Boolean).length;
 
   const row = (s: Story) => <Row key={s.id} article={s.lead} story={s} tier />;
 
@@ -79,11 +91,11 @@ export function AllScreen() {
     };
     return (
       <>
-        <button type="button" className="back" onClick={() => setPicked(null)}><Icon name="back" />Done</button>
+        <div className="story-bar"><button type="button" className="back" onClick={() => setPicked(null)}><Icon name="back" />Done</button></div>
         <Title note="Tap stories to choose them">Select stories</Title>
         <section className="sec">
           <h2>All tiers</h2>
-          {[...t1, ...t2, ...t3].slice(0, 120).map((s) => (
+          {[...t1, ...t2, ...t3].slice(0, shown).map((s) => (
             <button key={s.id} type="button" className="pick" aria-pressed={picked.has(s.lead.id)} onClick={() => toggle(s.lead.id)}>
               <span className="box">{picked.has(s.lead.id) && <Icon name="check" size={16} />}</span>
               <span>
@@ -96,6 +108,7 @@ export function AllScreen() {
               </span>
             </button>
           ))}
+          {stories.length > shown && <More onClick={() => setShown((n) => n + 120)}>{stories.length - shown} more</More>}
         </section>
         {picked.size > 0 && (
           <div className="batch" role="toolbar" aria-label="Selected stories">
@@ -117,7 +130,7 @@ export function AllScreen() {
         <button type="button" aria-pressed={view === "five"} onClick={() => setView("five")}>5-minute view</button>
       </div>
       <div className="tools">
-        <button type="button" onClick={() => setSheet(true)}><Icon name="filter" size={18} />Filters{active ? ` (${active})` : ""}</button>
+        <button type="button" onClick={openSheet}><Icon name="filter" size={18} />Filters{active ? ` (${active})` : ""}</button>
         <button type="button" onClick={() => setPicked(new Set())}><Icon name="check" size={18} />Select</button>
       </div>
       <p className="small desk-only sec">
@@ -131,8 +144,8 @@ export function AllScreen() {
           <div className="end">
             <h2>That's five minutes</h2>
             <p>
-              {Math.max(0, t1.length - 7)} more critical, {Math.max(0, t2.length - 3)} more notable and {t3.length + noise.length} background
-              stories are in Tiers.
+              {[t1.length > 7 && `${t1.length - 7} more critical`, t2.length > 3 && `${t2.length - 3} more notable`, `${t3.length} background`]
+                .filter(Boolean).join(", ")} stories are in Tiers.
             </p>
             <button type="button" className="outline" onClick={() => setView("tiers")}>Show all tiers</button>
           </div>
@@ -159,7 +172,7 @@ export function AllScreen() {
         </>
       )}
 
-      {sheet && <FilterSheet filters={filters} set={setFilters} close={() => setSheet(false)} base={base} count={stories.length} />}
+      {sheet && <FilterSheet filters={filters} set={setFilters} close={closeSheet} base={base} count={stories.length} />}
     </div>
   );
 }
@@ -234,7 +247,10 @@ function FilterSheet({ filters, set, close, base, count }: {
       <div className="scrim" onClick={close} aria-hidden="true" />
       <div className="sheet" role="dialog" aria-modal="true" aria-label="Filters" ref={ref}
         onKeyDown={(e) => e.key === "Escape" && close()}>
-        <h2>Filters</h2>
+        <div className="sheet-head">
+          <h2>Filters</h2>
+          <button type="button" aria-label="Close filters" onClick={close}><Icon name="close" /></button>
+        </div>
         {toggle("Today only", hub.todayOnly, () => hub.setTodayOnly(!hub.todayOnly))}
         {toggle("Hide read", filters.hideRead, () => set({ ...filters, hideRead: !filters.hideRead }))}
         {toggle("Compact rows", filters.compact, () => set({ ...filters, compact: !filters.compact }), "desk-only")}

@@ -3,7 +3,7 @@ import { useArticleDetail } from "../hooks/useArticleDetail";
 import { MAX_DRAG, usePanelSwipeDismiss } from "../hooks/usePanelSwipeDismiss";
 import { recordEngagement } from "../lib/affinity";
 import { useFocusTrap } from "../lib/hooks";
-import { reasons } from "../lib/home";
+import { at, reasons } from "../lib/home";
 import { isFollowed } from "../lib/personal";
 import { IS_PRIVATE } from "../lib/session";
 import { followedLabels, sendTap, toggleFollow, type TapAction } from "../lib/taps";
@@ -22,8 +22,8 @@ export function Story({ id, onClose }: { id: string; onClose: () => void }) {
   useFocusTrap(true, panelRef);
 
   return (
-    <main
-      ref={panelRef as React.RefObject<HTMLElement>}
+    <div
+      ref={panelRef as React.RefObject<HTMLDivElement>}
       className="story-page"
       role="dialog"
       aria-modal="true"
@@ -53,11 +53,11 @@ export function Story({ id, onClose }: { id: string; onClose: () => void }) {
         <Body key={article.id} article={article} />
       ) : (
         <div className="empty">
-          <h2>{hub.loading ? "Loading the story" : "This story is no longer here"}</h2>
-          {!hub.loading && <p>It may have dropped out of the saved stories.</p>}
+          <h2>{hub.loading ? "Loading the story" : "This story is no longer in the archive"}</h2>
+          {!hub.loading && <p>Older, lesser stories are removed after a few weeks.</p>}
         </div>
       )}
-    </main>
+    </div>
   );
 }
 
@@ -75,10 +75,10 @@ function Body({ article }: { article: Article }) {
     others.set(m.feed_name, { outlet: m.feed_name, url: m.url, title: m.title, published_at: m.published_at, access: m.access });
   }
   others.delete(article.feed_name);
-  const coverage = [...others.values()].sort((a, b) => (a.published_at ?? "").localeCompare(b.published_at ?? ""));
+  const coverage = [...others.values()].sort((a, b) => at(a.published_at) - at(b.published_at));
   // Sources the data names without a link to their story.
-  const unlinked = (article.cluster_sources ?? []).filter((s) => s !== article.feed_name && !others.has(s));
-  const first = coverage[0]?.published_at && article.published_at && coverage[0].published_at < article.published_at
+  const unlinked = (story?.outlets ?? article.cluster_sources ?? []).filter((s) => s !== article.feed_name && !others.has(s));
+  const first = at(coverage[0]?.published_at) && at(coverage[0]?.published_at) < at(article.published_at)
     ? coverage[0].outlet : null;
 
   // The main button goes to a free outlet when this one isn't and another is.
@@ -148,7 +148,7 @@ function Body({ article }: { article: Article }) {
               <span className="what">{c.title}</span>
             </a>
           ))}
-          {unlinked.length > 0 && <p className="small">{unlinked.join(", ")}</p>}
+          {unlinked.length > 0 && <p className="small">Also: {unlinked.join(", ")}</p>}
         </>
       )}
 

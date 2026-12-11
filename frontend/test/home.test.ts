@@ -187,3 +187,14 @@ test("reasons are given in plain words", () => {
   const s = named("s", { city: "title" }, { outlets: ["a", "b"] });
   assert.deepEqual(reasons(s, { follows, interestLabel: (k) => k }), ["You follow Harbour City.", "2 outlets covered it."]);
 });
+
+test("times with different offsets are ordered by the instant, not the text", () => {
+  const early = story("early", { published: "2026-12-10T17:00:00+00:00", lead: article("early", { category: "technology" }) });
+  const late = story("late", { published: "2026-12-10T13:00:00-05:00", lead: article("late", { category: "technology" }) });
+  assert.deepEqual(section([early, late], "technology").latest.map((s) => s.id), ["late", "early"]);
+});
+
+test("a headline match beats a passing summary mention of a more specific follow", () => {
+  const s = named("derby", { rovers: "summary", league: "tag" });
+  assert.equal(mainFollow(s, follows)?.id, "league");
+});

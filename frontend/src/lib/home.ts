@@ -36,7 +36,9 @@ const TIER_ORDER: Record<Tier, number> = { T1: 0, T2: 1, T3: 2, NOISE: 3 };
 const SPECIFIC: Record<string, number> = { person: 0, team: 1, competition: 2 };
 
 export const level = (story: Story, follow: string): number => LEVEL[story.places[follow] ?? "passing"];
-const newest = (a: Story, b: Story) => b.published.localeCompare(a.published);
+/** An article's time as a number. Sources write offsets differently, so text can't be compared. */
+export const at = (iso?: string): number => (iso && Date.parse(iso)) || 0;
+const newest = (a: Story, b: Story) => at(b.published) - at(a.published);
 const best = <T extends string>(a: T | undefined, b: T, rank: Record<T, number>): T =>
   a === undefined || rank[b] > rank[a] ? b : a;
 
@@ -213,7 +215,7 @@ export function buildStories(
         TIER_ORDER[a.tier] - TIER_ORDER[b.tier] ||
         paid(a) - paid(b) ||
         (b.cluster_size ?? 1) - (a.cluster_size ?? 1) ||
-        (b.published_at ?? "").localeCompare(a.published_at ?? ""),
+        at(b.published_at) - at(a.published_at),
     )[0];
     const places: Record<string, Place> = {};
     const headlines: Record<string, Article> = {};
@@ -264,7 +266,10 @@ export interface TeamGroup {
 export function mainFollow(story: Story, follows: FollowInfo[]): FollowInfo | undefined {
   return follows
     .filter((f) => level(story, f.id) > 0)
-    .sort((a, b) => (SPECIFIC[a.kind] ?? 3) - (SPECIFIC[b.kind] ?? 3) || level(story, b.id) - level(story, a.id))[0];
+    .sort((a, b) =>
+      Number(level(story, b.id) > 1) - Number(level(story, a.id) > 1) ||
+      (SPECIFIC[a.kind] ?? 3) - (SPECIFIC[b.kind] ?? 3) ||
+      level(story, b.id) - level(story, a.id))[0];
 }
 
 /**
@@ -348,7 +353,7 @@ export function forYou(
   const pool = stories
     .filter((s) => !shown.has(s.id) && s.relevance >= 1)
     .filter((s) => !Object.keys(s.places).some((id) => grouped.has(id) && level(s, id) > 0))
-    .map((story) => ({ story, learned: learned(story.lead) }))
+    .map((story) => ({ story, learned: Math.round(learned(story.lead) * 2) / 2 }))
     .sort(
       (a, b) =>
         Math.round(b.story.relevance) - Math.round(a.story.relevance) ||

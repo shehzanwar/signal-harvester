@@ -74,8 +74,9 @@ interface Props {
   observe?: (el: HTMLElement | null) => void;
 }
 
-export function Row({ article, story, variant = "slim", label, tier, observe }: Props) {
+export function Row({ article, story: given, variant = "slim", label, tier, observe }: Props) {
   const hub = useHub();
+  const story = given ?? hub.storyOf(article.id); // the same outlet count on every screen
   const read = hub.readIds.has(article.id);
   const saved = hub.savedIds.has(article.id);
   const { offset, handlers } = useSwipe(

@@ -1,6 +1,5 @@
-import { useRef, useState } from "react";
-import { SECTIONS, section, type SectionKey } from "../lib/home";
-import { useImpressionTracker } from "../lib/hooks";
+import { useState } from "react";
+import { SECTIONS, mainFollow, section, type SectionKey } from "../lib/home";
 import { catchUp, onThisDay } from "../lib/lookback";
 import { Masthead, Empty } from "./chrome";
 import { useHub } from "./context";
@@ -14,9 +13,6 @@ export function Home() {
   const { must, teams, forYou } = hub;
   const [allMust, setAllMust] = useState(false);
   const [allTeams, setAllTeams] = useState(false);
-  // A For you story scrolled past unopened counts against stories like it.
-  const opened = useRef(new Set<string>());
-  const observe = useImpressionTracker(forYou.top.map((x) => x.story.lead), opened);
   const sunday = new Date().getDay() === 0 ? catchUp(hub.recent, hub.readIds) : [];
   const memory = onThisDay(hub.recent, hub.memories)[0];
 
@@ -63,11 +59,19 @@ export function Home() {
           <h2>Your teams</h2>
           {teams.groups.map((g) => (
             <div key={g.follow.id}>
-              <div className="team">{g.follow.label}</div>
+              <h3 className="team">{g.follow.label}</h3>
               {g.items.map(({ story, article }) => <Row key={story.id} article={article} story={story} />)}
             </div>
           ))}
-          {allTeams && teams.rest.map((s) => <Row key={s.id} article={s.lead} story={s} />)}
+          {allTeams && hub.follows.map((follow) => {
+            const more = teams.rest.filter((s) => mainFollow(s, hub.follows)?.id === follow.id);
+            return more.length > 0 && (
+              <div key={follow.id}>
+                <h3 className="team">More {follow.label}</h3>
+                {more.map((s) => <Row key={s.id} article={s.headlines[follow.id] ?? s.lead} story={s} />)}
+              </div>
+            );
+          })}
           {teams.rest.length > 0 && (
             <More onClick={() => setAllTeams((v) => !v)}>
               {allTeams ? "Show fewer" : `${teams.rest.length} more team stories`}
@@ -79,8 +83,8 @@ export function Home() {
       {forYou.top.length > 0 && (
         <section className="sec" id="sec-3">
           <h2>For you</h2>
-          {forYou.top.map(({ story, label }) => (
-            <Row key={story.id} article={story.lead} story={story} label={label} observe={observe} />
+          {forYou.top.filter((x) => !allMust || !must.rest.includes(x.story)).map(({ story, label }) => (
+            <Row key={story.id} article={story.lead} story={story} label={label} />
           ))}
           {forYou.rest.length > 0 && <More href={href("foryou")}>{forYou.rest.length} more for you</More>}
         </section>
@@ -89,7 +93,7 @@ export function Home() {
       <div className="end">
         <h2>You're caught up</h2>
         <p>{hub.since ? `Last visit ${when(hub.since)}` : "Welcome. This is today's edition."}</p>
-        <a className="outline" href={href("all")}>Everything else, {hub.today.length} stories</a>
+        <a className="outline" href={href("all")}>All {hub.today.length} of today's stories</a>
       </div>
 
       {/* After the finish line: neither counts towards it. */}
@@ -105,7 +109,7 @@ export function Home() {
           {memory && (
             <a className="link" href={href("onthisday")}>
               <Icon name="calendar" />
-              <span><b>On This Day</b><small>{memory.article.title}</small></span>
+              <span><b>On This Day</b><small>{memory.label}: {memory.article.title}</small></span>
               <span className="end-n"><Icon name="chev" size={16} /></span>
             </a>
           )}
@@ -126,7 +130,7 @@ export function SectionScreen({ name }: { name: string }) {
       <Masthead section={known.key} />
       {!top.length && !latest.length && (
         <Empty title={`No ${known.label.toLowerCase()} stories today`}>
-          <p>None of your sources published one in today's edition.</p>
+          <p>Nothing in today's edition is filed here.</p>
           <a className="outline" href={href("home")}>Back to Today</a>
         </Empty>
       )}

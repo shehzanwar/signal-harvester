@@ -76,7 +76,7 @@ p { text-wrap: pretty; }
 .sec > h2, .heading { display: flex; align-items: baseline; justify-content: space-between; gap: 10px; padding-bottom: 6px;
   border-bottom: 2px solid var(--ink); font: 700 22px var(--serif); }
 .sec > h2 span, .heading span { font: 400 13px var(--sans); color: var(--soft); }
-.team { font: italic 400 17px var(--serif); color: var(--accent); padding-top: 18px; }
+.team { display: block; font: italic 400 17px var(--serif); color: var(--accent); padding-top: 18px; }
 .team + .row .item { padding-top: 6px; }
 .row { position: relative; overflow: hidden; border-bottom: 1px solid var(--line); }
 .row .item { display: block; padding: 15px 0; background: var(--bg); touch-action: pan-y; }
@@ -159,6 +159,8 @@ textarea.input { width: 100%; padding: 10px 12px; font-size: 14px; }
 .sheet { position: fixed; z-index: 41; left: 0; right: 0; bottom: 0; max-width: 680px; max-height: 85vh; overflow-y: auto;
   margin: 0 auto; padding: 8px 20px calc(var(--sab) + 12px); background: var(--sheet); border-top: 1px solid var(--line);
   border-radius: 18px 18px 0 0; overscroll-behavior: contain; }
+.sheet-head { display: flex; align-items: center; justify-content: space-between; }
+.sheet-head button { width: 44px; height: 44px; display: flex; align-items: center; justify-content: center; }
 .sheet h2 { font: 700 20px var(--serif); padding: 8px 0 4px; }
 .sheet h3 { font-size: 13px; color: var(--soft); font-weight: 600; padding: 12px 0 8px; }
 .sheet .primary { margin-top: 14px; }

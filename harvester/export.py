@@ -108,6 +108,14 @@ def add_relevance(
         a["relevance"] = int(score) if score == int(score) else score
 
 
+def _instant(when: str | None) -> float:
+    """Sources write offsets differently, so times can't be compared as text."""
+    try:
+        return datetime.fromisoformat((when or "").replace("Z", "+00:00")).timestamp()
+    except ValueError:
+        return 0.0
+
+
 def add_coverage(
     articles: list[dict[str, Any]], cfg: ProfileConfig, private: bool = False
 ) -> None:
@@ -126,7 +134,7 @@ def add_coverage(
 
     for members in clusters.values():
         # One link per outlet, free ones first, then in the order they were published.
-        ordered = sorted(members, key=lambda m: (not free(m), m.get("published_at") or ""))
+        ordered = sorted(members, key=lambda m: (not free(m), _instant(m.get("published_at"))))
         for a in members:
             a["access"] = None if levels[a["id"]] == "free" else levels[a["id"]]
             others: dict[str, dict[str, Any]] = {}

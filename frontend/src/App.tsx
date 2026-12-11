@@ -32,7 +32,7 @@ function Screen({ page }: { page: Route }) {
   switch (page.screen) {
     case "s": return <SectionScreen key={page.arg} name={page.arg} />;
     case "foryou": return <ForYouScreen />;
-    case "following": return <FollowingScreen />;
+    case "following": return <FollowingScreen id={page.arg} />;
     case "saved": return <SavedScreen />;
     case "search": return <SearchScreen />;
     case "more": return <MoreScreen />;

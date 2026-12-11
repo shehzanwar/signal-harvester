@@ -1,6 +1,8 @@
 // More, For you in full, Following, Saved and search.
 import { useState } from "react";
+import { at, level } from "../lib/home";
 import { blindspots } from "../lib/lookback";
+import { IS_PRIVATE } from "../lib/session";
 import { Back, Empty, Title } from "./chrome";
 import { useHub } from "./context";
 import { when } from "./format";
@@ -32,7 +34,7 @@ export function MoreScreen() {
         <h2>Read more</h2>
         <Link to="all" icon="read" name="All stories" note="By tier, with filters and the 5-minute view" count={hub.today.length} />
         <Link to="onthisday" icon="calendar" name="On This Day" note="Past front-page stories and history" />
-        <Link to="catchup" icon="bookmark" name="Weekend catch-up" note="Stories worth a second look, on Sundays" />
+        <Link to="catchup" icon="bookmark" name="Weekend catch-up" note="Stories worth a second look. On Home on Sundays." />
       </section>
       <section className="group">
         <h2>Look closer</h2>
@@ -77,16 +79,33 @@ export function ForYouScreen() {
 
 const KIND: Record<string, string> = { person: "Player", team: "Team", competition: "Competition" };
 
-export function FollowingScreen() {
+export function FollowingScreen({ id }: { id: string }) {
   const hub = useHub();
+  const stories = (follow: string) => hub.today.filter((s) => level(s, follow) > 0).sort((x, y) => at(y.published) - at(x.published));
+  const one = hub.follows.find((f) => f.id === id);
+  if (one) {
+    const list = stories(one.id);
+    return (
+      <>
+        <Back to="following" label="Following" />
+        <Title note={`${list.length} in today's edition`}>{one.label}</Title>
+        {list.length ? (
+          <section className="sec">{list.map((s) => <Row key={s.id} article={s.headlines[one.id] ?? s.lead} story={s} />)}</section>
+        ) : (
+          <Empty title="No stories today"><p>Nothing in today's edition names {one.label}.</p></Empty>
+        )}
+      </>
+    );
+  }
   return (
     <>
-      <Title note="Adding and removing here comes next. Until then, follow from a story on your private site.">Following</Title>
+      <Title note={IS_PRIVATE ? "Follow or unfollow from any story. Editing here comes next." : "What this edition watches for."}>Following</Title>
       <section className="sec">
         {hub.follows.map((f) => (
-          <div key={f.id} className="link">
+          <a key={f.id} className="link" href={href("following", f.id)}>
             <span><b>{f.label}</b><small>{KIND[f.kind] ?? "Topic"}</small></span>
-          </div>
+            <span className="end-n">{stories(f.id).length} today<Icon name="chev" size={16} /></span>
+          </a>
         ))}
       </section>
     </>
@@ -94,7 +113,7 @@ export function FollowingScreen() {
 }
 
 const byDate = <T extends { published_at?: string }>(list: T[]) =>
-  [...list].sort((a, b) => (b.published_at ?? "").localeCompare(a.published_at ?? ""));
+  [...list].sort((a, b) => at(b.published_at) - at(a.published_at));
 
 export function SavedScreen() {
   const hub = useHub();
@@ -111,7 +130,7 @@ export function SavedScreen() {
           <a className="outline" href={href("home")}>Back to Today</a>
         </Empty>
       )}
-      {(hub.todayOnly || hub.hasOlder) && (
+      {hub.savedIds.size > saved.length && (hub.todayOnly || hub.hasOlder) && (
         <div className="end">
           <button type="button" className="outline" onClick={() => (hub.todayOnly ? hub.setTodayOnly(false) : hub.loadOlder())}>
             Look further back
@@ -148,6 +167,7 @@ export function SearchScreen() {
             {found.length} {found.length === 1 ? "story" : "stories"}, newest first
             {found.length > 0 && `, back to ${when(found[found.length - 1].published_at)}`}
           </p>
+          {!found.length && <p className="small">Try a shorter word, or a name or tag.</p>}
           {found.slice(0, limit).map((a) => <Row key={a.id} article={a} />)}
           {found.length > limit && <More onClick={() => setLimit((n) => n + 50)}>{found.length - limit} more</More>}
         </section>

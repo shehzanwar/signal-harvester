@@ -125,9 +125,10 @@ export function TrendsScreen() {
             {days.map((d) => <Meter key={d.date} label={date(d.date)} value={d.T1 + d.T2 + d.T3} max={volume} />)}
           </section>
           <section className="sec">
-            <h2>Tone a day<span>-1 negative, +1 positive</span></h2>
+            <h2>Tone a day<span>below zero is negative</span></h2>
             {days.map((d) => (
-              <Meter key={d.date} label={date(d.date)} value={(d.avg_sentiment ?? 0) + 1} max={2} shown={(d.avg_sentiment ?? 0).toFixed(2)} />
+              <Meter key={d.date} label={date(d.date)} value={Math.abs(d.avg_sentiment ?? 0)}
+                max={Math.max(0.01, ...days.map((x) => Math.abs(x.avg_sentiment ?? 0)))} shown={(d.avg_sentiment ?? 0).toFixed(2)} />
             ))}
           </section>
         </>
@@ -156,7 +157,7 @@ export function StatsScreen() {
   const s = hub.stats;
   const rows: [string, string | number][] = [
     ["New in the last run", s?.today_new ?? 0],
-    ["Critical, 7 days", s?.t1_7d ?? 0],
+    ["Critical reports, 7 days", s?.t1_7d ?? 0],
     ["Tone, 7 days", s?.avg_sentiment_7d?.toFixed(2) ?? "–"],
     ["Filtered as noise", s?.noise_filtered ?? 0],
     ["Failed in the last run", s?.last_run?.failed ?? 0],
@@ -178,7 +179,7 @@ export function StatsScreen() {
         {(["T1", "T2", "T3"] as const).map((t) => {
           const all = week.filter((a) => a.tier === t);
           const done = all.filter((a) => hub.readIds.has(a.id)).length;
-          return <Meter key={t} label={`Read of ${t}`} value={done} max={all.length} shown={`${done}/${all.length}`} />;
+          return <Meter key={t} label={{ T1: "Critical", T2: "Notable", T3: "Background" }[t]} value={done} max={all.length} shown={`${done}/${all.length}`} />;
         })}
       </section>
       {top.length > 0 && (
@@ -310,7 +311,7 @@ export function SettingsScreen() {
       <section className="group">
         <h2>What you've been opening</h2>
         <p className="small">Learned on this device. It only orders stories of equal relevance under For you.</p>
-        {[...learned.liked, ...learned.disliked].map((r) => (
+        {[...learned.liked, ...learned.disliked].filter((r) => !r.feature.startsWith("tier:")).map((r) => (
           <div key={r.feature} className="link">
             <span><b>{r.label}</b></span>
             <span className="end-n">{r.weight > 0 ? "+" : ""}{r.weight.toFixed(1)}</span>
