@@ -96,3 +96,31 @@ def test_stale_files_are_removed(exported: Path) -> None:
     cfg.output.root = str(exported.parent.parent / "db")
     export_site(cfg, out_dir=str(exported.parent))
     assert not stale.exists()
+
+
+@pytest.mark.parametrize("private", [False, True])
+def test_metered_feed_stories_still_export(tmp_path: Path, private: bool) -> None:
+    """`access` only decides the reading view: the story, its summary and its link stay."""
+    cfg = load_profile(_PROFILE)
+    cfg.libraries = {}
+    metered = [f.name for f in cfg.feeds if f.access == "metered"]
+    assert {"Deadline", "The Verge", "STAT News", "Wired", "MIT Technology Review"} <= set(metered)
+    cfg.output.root = str(tmp_path / "db")
+    db = Database.from_config(cfg)
+    db.init_schema()
+    for i, feed in enumerate(metered):
+        _add(db, f"m{i}", 0)
+        with db._conn() as con:
+            con.execute(
+                "UPDATE articles SET feed_name=?, extracted_text=? WHERE id=?",
+                (feed, f"{_SECRET} " * 100, f"m{i}"),
+            )
+    export_site(cfg, out_dir=str(tmp_path / "out"), private=private)
+    data = tmp_path / "out" / "data"
+
+    cards = {c["feed_name"]: c for c in _read(data, "index-today.json")["items"]}
+    assert set(cards) == set(metered)
+    for card in cards.values():
+        assert card["enrich_summary"].startswith("AI summary")
+        assert card["url"].startswith("https://example.org/")
+    assert all("reader_text" not in d for d in _read(data, "detail/2026-12-10.json").values())

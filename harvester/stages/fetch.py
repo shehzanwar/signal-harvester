@@ -3,10 +3,26 @@ from __future__ import annotations
 import logging
 from typing import Any
 
+from harvester.notify import notify
 from harvester.sources.rss import RSSSource
 from harvester.stages.context import RunContext
 
 log = logging.getLogger(__name__)
+
+# A feed that has failed this many runs in a row is reported. Only the run that
+# reaches the number reports it, so one broken feed sends one message, not one a day.
+_DEAD_AFTER_RUNS = 3
+
+
+def _alert_dead_feeds(profile: str, health: list[dict[str, Any]]) -> None:
+    dead = [f for f in health if f["consecutive_errors"] == _DEAD_AFTER_RUNS]
+    if not dead:
+        return
+    notify(
+        f"[{profile}] {len(dead)} feed(s) failing",
+        "\n".join(f"{f['feed_name']}: {(f['last_error'] or '')[:150]}" for f in dead),
+        tags="warning",
+    )
 
 
 def fetch_articles(ctx: RunContext) -> list[dict[str, Any]]:
@@ -29,10 +45,9 @@ def fetch_articles(ctx: RunContext) -> list[dict[str, Any]]:
     # weeks was invisible short of someone opening the dashboard's health tab.
     # 48h (not the API's 3-day display default) so this fires while it's still
     # a same-week fix, not a "when did this even break" investigation.
-    stale = [
-        f for f in db.get_feed_health([fc.name for fc in cfg.feeds], silent_days=2.0)
-        if f["status"] in ("silent", "error")
-    ]
+    health = db.get_feed_health([fc.name for fc in cfg.feeds], silent_days=2.0)
+    _alert_dead_feeds(cfg.profile, health)
+    stale = [f for f in health if f["status"] in ("silent", "error")]
     for f in stale:
         log.warning(
             "feed_stale feed=%s status=%s last_checked=%s consecutive_errors=%d last_error=%s",

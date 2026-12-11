@@ -18,46 +18,60 @@ paywalled_domains:
   - ft.com
 
 feeds:
+  # access: what a reader can see without paying. Only "free" feeds get the
+  # in-app reading view; the others still appear, with a summary and a link out.
+  # Checked 2026-12-10.
+
   # ── Technology ────────────────────────────────────────────────────────────
   # subcategory: ai / security / (unset = general tech)
   - name: Ars Technica
     url: https://feeds.arstechnica.com/arstechnica/index
+    access: free
     trust: high
     category: technology
   - name: The Verge
     url: https://www.theverge.com/rss/index.xml
+    access: metered
     trust: high
     category: technology
   - name: TechCrunch
     url: https://techcrunch.com/feed/
+    access: free
     trust: medium
     category: technology
   - name: TechCrunch AI
     url: https://techcrunch.com/category/artificial-intelligence/feed/
+    access: free
     trust: medium
     max_articles: 10
     category: technology
     subcategory: ai
   - name: MIT Technology Review
     url: https://www.technologyreview.com/feed/
+    access: metered
     trust: high
     category: technology
   - name: Wired
     url: https://www.wired.com/feed/rss
+    access: metered
     trust: medium
+    max_articles: 8
     category: technology
   - name: Hacker News Front Page
     url: https://hnrss.org/frontpage
+    access: free
     trust: medium
     category: technology
   - name: The Record
     url: https://therecord.media/feed
+    access: free
     trust: high
     max_articles: 15
     category: technology
     subcategory: security
   - name: Krebs on Security
     url: https://krebsonsecurity.com/feed/
+    access: free
     trust: high
     max_articles: 5
     category: technology
@@ -67,43 +81,43 @@ feeds:
   # subcategory: markets / business / analysis
   - name: CNBC Business
     url: https://www.cnbc.com/id/10001147/device/rss/rss.html
+    access: free
     trust: high
     category: finance
     subcategory: business
   - name: MarketWatch Top Stories
     url: https://feeds.marketwatch.com/marketwatch/topstories/
+    access: metered
     trust: high
-    category: finance
-    subcategory: markets
-  - name: Yahoo Finance
-    url: https://finance.yahoo.com/rss/topfinstories
-    trust: medium
-    max_articles: 10
+    max_articles: 5
     category: finance
     subcategory: markets
   - name: NYT Business
-    access: metered
     url: https://rss.nytimes.com/services/xml/rss/nyt/Business.xml
+    access: metered
     trust: high
+    max_articles: 5
     category: finance
     subcategory: business
   - name: Bloomberg Markets
-    access: paywalled
     url: https://feeds.bloomberg.com/markets/news.rss
+    access: paywalled
     trust: high
+    max_articles: 5
     category: finance
     subcategory: markets
   - name: The Economist Finance
-    access: paywalled
     url: https://www.economist.com/finance-and-economics/rss.xml
+    access: paywalled
     trust: high
     max_articles: 5
     category: finance
     subcategory: analysis
-  - name: Reuters Business
-    url: https://www.reutersagency.com/feed/?best-topics=business-finance&post_type=best
+  - name: Guardian Business
+    url: https://www.theguardian.com/uk/business/rss
+    access: free
     trust: high
-    max_articles: 20
+    max_articles: 4
     category: finance
     subcategory: business
 
@@ -111,139 +125,236 @@ feeds:
   # subcategory: us / international
   - name: Axios
     url: https://api.axios.com/feed/
+    access: free
     trust: high
     category: politics
     subcategory: us
   - name: Politico
     url: https://rss.politico.com/politics-news.xml
+    access: free
     trust: high
     category: politics
     subcategory: us
   - name: The Hill
     url: https://thehill.com/feed/
+    access: free
     trust: medium
-    max_articles: 20
+    max_articles: 5
     category: politics
     subcategory: us
   - name: BBC Politics
     url: https://feeds.bbci.co.uk/news/politics/rss.xml
+    access: free
     trust: high
     category: politics
     subcategory: international
 
-  # ── Sports ────────────────────────────────────────────────────────────────
-  # subcategory: soccer (Reddit r/soccer below) / (unset = general multi-sport)
+  # ── Sports: followed teams and competitions ───────────────────────────────
+  # subcategory: soccer / nfl / nba / f1. Listed before the general sports feeds
+  # (and teams before their league) so a story both carry is filed here: the
+  # first feed to list a URL keeps it.
+  - name: Guardian Inter Miami
+    url: https://www.theguardian.com/football/inter-miami/rss
+    access: free
+    trust: high
+    max_articles: 2
+    category: sports
+    subcategory: soccer
+  - name: Guardian Man United
+    url: https://www.theguardian.com/football/manchester-united/rss
+    access: free
+    trust: high
+    max_articles: 4
+    category: sports
+    subcategory: soccer
+  - name: Guardian Barcelona
+    url: https://www.theguardian.com/football/barcelona/rss
+    access: free
+    trust: high
+    max_articles: 2
+    category: sports
+    subcategory: soccer
+  - name: Guardian Real Madrid
+    url: https://www.theguardian.com/football/realmadrid/rss
+    access: free
+    trust: high
+    max_articles: 2
+    category: sports
+    subcategory: soccer
+  - name: Guardian Premier League
+    url: https://www.theguardian.com/football/premierleague/rss
+    access: free
+    trust: high
+    max_articles: 4
+    category: sports
+    subcategory: soccer
+  - name: Guardian Champions League
+    url: https://www.theguardian.com/football/championsleague/rss
+    access: free
+    trust: high
+    max_articles: 3
+    category: sports
+    subcategory: soccer
+  - name: Guardian Lakers
+    url: https://www.theguardian.com/sport/los-angeles-lakers/rss
+    access: free
+    trust: high
+    max_articles: 2
+    category: sports
+    subcategory: nba
+  - name: Silver Screen and Roll
+    url: https://www.silverscreenandroll.com/rss/index.xml
+    access: free
+    trust: medium
+    max_articles: 4
+    category: sports
+    subcategory: nba
+  - name: Guardian 49ers
+    url: https://www.theguardian.com/sport/san-francisco-49ers/rss
+    access: free
+    trust: high
+    max_articles: 2
+    category: sports
+    subcategory: nfl
+  - name: Niners Nation
+    url: https://www.ninersnation.com/rss/index.xml
+    access: free
+    trust: medium
+    max_articles: 4
+    category: sports
+    subcategory: nfl
+  - name: Guardian F1
+    url: https://www.theguardian.com/sport/formulaone/rss
+    access: free
+    trust: high
+    max_articles: 3
+    category: sports
+    subcategory: f1
+  - name: BBC F1
+    url: https://feeds.bbci.co.uk/sport/formula1/rss.xml
+    access: free
+    trust: high
+    max_articles: 3
+    category: sports
+    subcategory: f1
+
+  # ── Sports: general ───────────────────────────────────────────────────────
   - name: ESPN
     url: https://www.espn.com/espn/rss/news
+    access: free
     trust: medium
     max_articles: 15
     category: sports
   - name: BBC Sport
     url: https://feeds.bbci.co.uk/sport/rss.xml
+    access: free
     trust: high
     category: sports
   - name: The Athletic
-    access: paywalled
     url: https://theathletic.com/rss/news/
+    access: paywalled
     trust: high
-    max_articles: 15
+    max_articles: 10
     category: sports
   - name: Sky Sports
     url: https://www.skysports.com/rss/12040
+    access: free
     trust: medium
     category: sports
 
+  # ── Games ─────────────────────────────────────────────────────────────────
+  - name: IGN
+    url: https://feeds.feedburner.com/ign/games-all
+    access: free
+    trust: medium
+    max_articles: 5
+    category: games
+  - name: VGC
+    url: https://www.videogameschronicle.com/feed/
+    access: free
+    trust: medium
+    max_articles: 4
+    category: games
+  - name: Eurogamer
+    url: https://www.eurogamer.net/feed
+    access: free
+    trust: medium
+    max_articles: 4
+    category: games
+
   # ── Entertainment ─────────────────────────────────────────────────────────
-  # Added for the "Screen" niche (Part 4 feed audit, 2026-07): the profile had
-  # zero entertainment coverage before this — no category, no feed. One trade
-  # source per the audit's cap of 1.
+  # Film and TV, for the "Screen" niche.
   - name: Deadline
     url: https://deadline.com/feed/
+    access: metered
     trust: medium
     max_articles: 15
+    category: entertainment
+  - name: Variety
+    url: https://variety.com/feed/
+    access: free
+    trust: medium
+    max_articles: 5
+    category: entertainment
+  - name: Guardian Film
+    url: https://www.theguardian.com/film/rss
+    access: free
+    trust: high
+    max_articles: 3
+    category: entertainment
+  - name: Guardian TV
+    url: https://www.theguardian.com/tv-and-radio/rss
+    access: free
+    trust: high
+    max_articles: 2
     category: entertainment
 
   # ── World News ────────────────────────────────────────────────────────────
   # subcategory: health / science / (unset = general world news)
-  - name: Reuters World
-    url: https://www.reutersagency.com/feed/?best-topics=world&post_type=best
-    trust: high
-    max_articles: 20
-    category: world
   - name: NPR World
     url: https://feeds.npr.org/1004/rss.xml
+    access: free
     trust: high
     category: world
   - name: BBC World News
     url: https://feeds.bbci.co.uk/news/world/rss.xml
+    access: free
     trust: high
     category: world
   - name: Al Jazeera
     url: https://www.aljazeera.com/xml/rss/all.xml
+    access: free
     trust: high
     category: world
   - name: The Guardian World
     url: https://www.theguardian.com/world/rss
+    access: free
     trust: high
     category: world
   - name: PBS NewsHour
     url: https://www.pbs.org/newshour/feeds/rss/headlines
+    access: free
     trust: high
     category: world
   - name: DW News
     url: https://rss.dw.com/rdf/rss-en-world
+    access: free
     trust: high
     max_articles: 15
     category: world
   - name: France 24
     url: https://www.france24.com/en/rss
+    access: free
     trust: high
     max_articles: 15
     category: world
   - name: STAT News
     url: https://www.statnews.com/feed/
+    access: metered
     trust: high
     max_articles: 10
     category: world
     subcategory: health
-
-  # ── Reddit (RSS only: reddit.com blocks API access, so no comment text or upvotes) ──
-  # Community-curated, not editorially vetted like the sources above — trust:
-  # medium. Caps kept low (5, vs 10-20 elsewhere): Reddit's Atom feeds carry
-  # no score/upvote data, so the LLM can't distinguish "genuinely important"
-  # from "merely popular" within Reddit content the way corroboration across
-  # wire services does. Link posts to articles already covered by another
-  # feed above won't be deduplicated (different URL — the Reddit permalink,
-  # not the linked article), but will usually cluster with the existing
-  # article by title similarity and get visually collapsed on the dashboard.
-  - name: Reddit r/worldnews
-    url: https://www.reddit.com/r/worldnews/top/.rss?t=day&limit=10
-    trust: medium
-    max_articles: 5
-    category: world
-  - name: Reddit r/technology
-    url: https://www.reddit.com/r/technology/top/.rss?t=day&limit=10
-    trust: medium
-    max_articles: 5
-    category: technology
-  - name: Reddit r/politics
-    url: https://www.reddit.com/r/politics/top/.rss?t=day&limit=10
-    trust: medium
-    max_articles: 5
-    category: politics
-    subcategory: us
-  - name: Reddit r/science
-    url: https://www.reddit.com/r/science/top/.rss?t=day&limit=10
-    trust: medium
-    max_articles: 5
-    category: world
-    subcategory: science
-  - name: Reddit r/soccer
-    url: https://www.reddit.com/r/soccer/top/.rss?t=day&limit=10
-    trust: medium
-    max_articles: 5
-    category: sports
-    subcategory: soccer
 
 watch_topics:
   - breaking news

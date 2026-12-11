@@ -11,6 +11,7 @@ from typing import Any
 import httpx
 from pydantic import ValidationError
 
+from harvester.access import strip_notices
 from harvester.config import ProfileConfig, T2GateItem
 from harvester.enrich.prompts import PROMPT_VERSION, build_system_prompt, build_user_message
 from harvester.enrich.schemas import EnrichmentResult
@@ -276,6 +277,9 @@ class EnrichmentClient:
         cfg: ProfileConfig,
         taste_candidates: list[dict[str, Any]] | None = None,
     ) -> dict[str, Any]:
+        # Both passes and their checks read the text without player and consent notices.
+        if article.get("extracted_text"):
+            article = {**article, "extracted_text": strip_notices(article["extracted_text"])}
         raw = self._enrich_llamacpp(article, cfg, taste_candidates)
         result = _parse_and_validate(raw, article)
         storage = result.to_storage_dict(

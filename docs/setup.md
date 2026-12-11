@@ -57,7 +57,7 @@ the first step of `publish.cmd` and `run_harvester.cmd`. Edit the paths at the t
 python -m harvester validate-config
 # Config valid:
 #   profile       : daily-briefing
-#   feeds         : 39
+#   feeds         : 50
 #   watch_topics  : ['breaking news', ...]
 #   model         : harvester-enrich
 #   output.root   : output/daily-briefing

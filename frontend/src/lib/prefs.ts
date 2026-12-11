@@ -9,7 +9,7 @@ export interface Prefs {
   categoryOrder: string[]; // ordering of category keys in the bar
 }
 
-export const DEFAULT_CATEGORY_ORDER = ["technology", "finance", "politics", "sports", "world"];
+export const DEFAULT_CATEGORY_ORDER = ["technology", "finance", "politics", "sports", "entertainment", "games", "world"];
 
 export const DEFAULT_PREFS: Prefs = {
   mutedTags: [],

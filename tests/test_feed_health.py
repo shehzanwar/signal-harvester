@@ -5,6 +5,7 @@ from __future__ import annotations
 
 from datetime import UTC, datetime, timedelta
 
+from harvester.stages import fetch
 from harvester.store.db import Database
 
 
@@ -64,3 +65,18 @@ def test_feed_error_status_independent_of_silent_days(tmp_path):
 
     assert results[0]["status"] == "error"
     assert results[0]["consecutive_errors"] == 1
+
+
+def test_dead_feed_is_reported_once_at_the_third_failed_run(tmp_path, monkeypatch):
+    sent = []
+    monkeypatch.setattr(fetch, "notify", lambda title, message, **_: sent.append((title, message)))
+    db = _make_db(tmp_path)
+    for run in range(1, 7):
+        db.save_feed_health([
+            {"feed_name": "DeadFeed", "checked_at": _iso(100 - run), "article_count": 0, "error": "HTTP 404"},
+            {"feed_name": "HealthyFeed", "checked_at": _iso(100 - run), "article_count": 3, "error": None},
+        ])
+        fetch._alert_dead_feeds("p", db.get_feed_health(["DeadFeed", "HealthyFeed"]))
+        assert len(sent) == (0 if run < 3 else 1), run
+
+    assert sent == [("[p] 1 feed(s) failing", "DeadFeed: HTTP 404")]

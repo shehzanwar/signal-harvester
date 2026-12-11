@@ -2,8 +2,8 @@ import { useState } from "react";
 import { CATEGORY_DEFS } from "../lib/categories";
 import { BottomSheet } from "./BottomSheet";
 
-// Emoji per real category key (CATEGORY_DEFS — technology/finance/politics/
-// sports/world). The original sketch this is based on invented eight topics
+// Emoji per real category key (CATEGORY_DEFS in lib/categories.ts). The
+// original sketch this is based on invented eight topics
 // (science, ai, geopolitics, ...) that don't exist as categories in this
 // app's data model — matched to what's actually in frontend/src/lib/categories.ts.
 const TOPIC_EMOJI: Record<string, string> = {
@@ -11,6 +11,8 @@ const TOPIC_EMOJI: Record<string, string> = {
   finance: "📈",
   politics: "🏛",
   sports: "⚽",
+  entertainment: "🎬",
+  games: "🎮",
   world: "🌍",
 };
 
