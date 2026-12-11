@@ -21,7 +21,7 @@ The pipeline is domain-agnostic. All domain knowledge lives in a single YAML pro
 
 | Profile | Feeds | Use case |
 |---|---|---|
-| `daily-briefing` (live) | 39 across technology, finance, politics, sports, world (incl. 5 Reddit subreddits) | General daily intelligence briefing: the profile running in production |
+| `daily-briefing` (live) | 50 across technology, finance, politics, sports, games, entertainment, world | General daily intelligence briefing: the profile running in production |
 | `personal-finance` | 12 across banking, investing, policy, general | Tax policy, Fed rate decisions, retirement rules, credit card changes, filtered for personal financial impact rather than market news |
 | `soccer-intel` | 9 | Transfer market, injury reports, tactical analysis |
 | `ai-research` | 12 (arXiv cs.AI/LG/CL, lab blogs, and more) | Foundation model releases, benchmark results, policy |
@@ -209,9 +209,9 @@ The dashboard is a single-page React app served by FastAPI at `localhost:8001` (
 
 **Social signals:** cards and the detail panel show score and comment counts from Hacker News, Lemmy and Mastodon where a story was found, with a permalink to the discussion. All three are keyless and best-effort. Twitter/X, YouTube and Bluesky were removed in v2: they needed credentials or cookies that expire, and nothing downstream read the comment text.
 
-#### Reddit (RSS, not social API)
+#### Reddit
 
-Reddit is ingested as regular RSS feeds (subreddit `.rss` endpoints, see the `Reddit r/...` entries in [configs/profiles/daily-briefing.yaml](configs/profiles/daily-briefing.yaml)), not as a social-signal source. reddit.com blocks unauthenticated `.json` API access outright (403, regardless of User-Agent), and OAuth app registration for new personal projects has been locked down since mid-2026, so there is no credentialed path either. This trades comment text and upvote counts (Reddit's Atom feeds have never carried either) for Reddit posts as first-class content: the LLM tiers them on title and content alone, and a post covering a story already caught by another feed usually clusters with it by title similarity rather than duplicating. The feed endpoint rate-limits to about 1 request per minute regardless of auth, so [harvester/sources/rss.py](harvester/sources/rss.py) has a Reddit-specific throttle.
+The `daily-briefing` profile no longer carries subreddit feeds: Reddit's `.rss` endpoints stopped delivering in mid-November 2026 and now return 404, and its `.json` API refuses unauthenticated requests. A subreddit feed is still just a feed, so another profile can list one where it works, and [harvester/sources/rss.py](harvester/sources/rss.py) keeps a throttle for Reddit's rate limit.
 
 **For You feed:** a learned, cross-tier ranking that personalises the order from your reading behaviour. Signals are collected entirely client-side (opens, dwell time, saves, mutes, and a weak "skip" signal via `IntersectionObserver`: an article visible for 2 s or more without being opened nudges its weight down slightly) and stored in `localStorage`, so nothing is sent anywhere. Category exploration uses real Thompson sampling (a proper Beta draw via the Gamma-ratio method) to occasionally surface a category you haven't engaged with, so the feed doesn't collapse into a filter bubble. Ranking uses Maximal Marginal Relevance (λ=0.7, weighted toward the backend's own cluster grouping over frontend tag overlap) to stay diverse as the model learns. The score breakdown for any article is in its detail panel ("Why ranked here?").
 
@@ -242,7 +242,8 @@ Implementation notes for the mobile, ranking and feature work: [docs/mobile-perf
 - **Prompt drift detection:** a sha256 hash of the actual prompt *template file* is logged every run and stored per run. `harvester prompt-stats` flags when the template changed without a `PROMPT_VERSION` bump, which the version string alone can't catch
 - **Conditional GET:** feeds are fetched with `If-None-Match` / `If-Modified-Since` from stored validators; a `304` skips the feed. Validators expire after 7 days so a feed is always fully re-read at least weekly
 - **Tiered retention:** T1 kept forever; T2/T3/NOISE prune on independent, shorter windows (defaults 90d/21d/3d). Raw `extracted_text` and LLM `raw_response` are cleared 7 days after enrichment (summary, tier, sentiment and tags are untouched). Configurable per profile under `retention:`
-- **Feed staleness warning:** logs a warning for any feed that has gone 48 h without returning an article; the dashboard's feed-health tab shows the same data
+- **Feed staleness warning:** logs a warning for any feed that has gone 48 h without returning an article; the dashboard's feed-health tab shows the same data. A feed that fails three runs in a row also sends one ntfy alert per outage, retried until it is delivered. A newly added feed's entries from more than three days before it was added are skipped
+- **Page notices:** video-player and cookie-consent lines are removed from article text before the model reads it, with the same rules as the reading view ([harvester/access.py](harvester/access.py))
 - **Context budget warning:** the LLM client logs a warning when a call's token usage crosses 90% of `num_ctx`, so context overflow shows up as a log line instead of a silently truncated prompt
 - **Backend fast-fail:** before enrichment starts, `EnrichmentClient.health_check()` probes the LLM backend once. If it is unreachable the run skips enrichment immediately instead of discovering it one article at a time, and articles are left untouched (not marked `failed_llm`) so the retry budget isn't spent on attempts that never happened
 - **llama-server health check:** [scripts/ensure_llamaserver.ps1](scripts/ensure_llamaserver.ps1) checks whether llama-server is responding, starts it if not, and waits up to 2 minutes for the model to load. `publish.cmd` and `run_harvester.cmd` call it as their first step, so the server runs on demand rather than at login. After the pipeline step, [scripts/stop_llamaserver.ps1](scripts/stop_llamaserver.ps1) stops a server that the check started (it records the process id in `logs/llama-server.pid`; a server you started by hand is left alone), so the model leaves the GPU as soon as the run is done. It exists because a crashed llama-server once stayed down across two scheduled runs (about 800 failed enrichments) before anyone noticed
@@ -316,7 +317,7 @@ The Markdown digest is the "dashboard-down" fallback: a complete, readable artif
 ## Anti-goals
 
 - Not a web crawler: RSS feeds only, never arbitrary crawling
-- Not a general social-media aggregator: HN, Lemmy and Mastodon exist solely to show how much discussion a story drew. Reddit is the one exception, ingested as RSS content like any news source (see [Reddit (RSS, not social API)](#reddit-rss-not-social-api))
+- Not a general social-media aggregator: HN, Lemmy and Mastodon exist solely to show how much discussion a story drew
 - Not a multi-user SaaS
 - Not real-time. Daily is the product.
 

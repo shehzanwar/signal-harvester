@@ -5,6 +5,8 @@ export const CATEGORY_DEFS: { key: string; label: string }[] = [
   { key: "finance", label: "Finance" },
   { key: "politics", label: "Politics" },
   { key: "sports", label: "Sports" },
+  { key: "entertainment", label: "Entertainment" },
+  { key: "games", label: "Games" },
   { key: "world", label: "World" },
 ];
 

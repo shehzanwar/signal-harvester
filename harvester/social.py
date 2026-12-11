@@ -9,10 +9,8 @@ All are keyless and run on every pipeline run:
 Reddit is NOT a provider here. reddit.com blocks unauthenticated .json
 requests with a 403 anti-bot response regardless of User-Agent, and OAuth app
 registration for new/personal projects has been locked down since mid-2026.
-Reddit content is ingested as regular RSS feeds instead (subreddit .rss
-endpoints — see the "Reddit r/..." entries in configs/profiles/daily-briefing.yaml),
-which carry no score data. harvester/sources/rss.py has a reddit-specific
-throttle for the ~1 req/min rate limit on those feed endpoints.
+A profile can list a subreddit's .rss feed like any other feed (no score data);
+harvester/sources/rss.py throttles those to Reddit's ~1 req/min.
 
 Twitter/X, YouTube, Bluesky and comment-text fetching were removed in v2: they
 needed credentials or cookies that expire, and nothing downstream reads comment

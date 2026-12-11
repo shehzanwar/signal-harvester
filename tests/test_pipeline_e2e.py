@@ -27,6 +27,7 @@ import pytest
 
 from harvester.config import ProfileConfig
 from harvester.pipeline import run_pipeline
+from harvester.store.db import Database
 
 SNAPSHOT = Path(__file__).parent / "fixtures" / "pipeline_snapshot.json"
 
@@ -240,6 +241,10 @@ def test_run_pipeline_matches_recorded_snapshot(tmp_path, monkeypatch, concurren
     monkeypatch.delenv("NTFY_TOPIC", raising=False)
 
     cfg = _cfg(tmp_path, concurrency)
+    # The entries are dated; without this a later run would treat them as a new feed's backlog.
+    db = Database.from_config(cfg)
+    db.init_schema()
+    db.save_feed_starts(["Tech", "Finance"], "2026-12-05T00:00:00+00:00")
     counts = run_pipeline(cfg)
     snap = _snapshot(tmp_path, counts, fakes)
 

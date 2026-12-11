@@ -26,23 +26,27 @@ _NTFY_BASE = "https://ntfy.sh"
 _TIMEOUT = 10.0
 
 
-def notify(title: str, message: str, priority: str = "default", tags: str | None = None) -> None:
+def notify(title: str, message: str, priority: str = "default", tags: str | None = None) -> bool:
     """Best-effort push notification. Never raises — a notification failure
-    must not take down the pipeline run it's trying to report on.
+    must not take down the pipeline run it's trying to report on. Returns True only
+    when ntfy accepted the message, for callers that retry.
 
     priority: "min" | "low" | "default" | "high" | "urgent" (ntfy's scale)
     tags: comma-separated ntfy emoji-shortcode tags, e.g. "warning,skull"
     """
     topic = os.environ.get("NTFY_TOPIC")
     if not topic:
-        return
+        return False
     headers = {"Title": title, "Priority": priority}
     if tags:
         headers["Tags"] = tags
     try:
-        httpx.post(f"{_NTFY_BASE}/{topic}", content=message.encode("utf-8"), headers=headers, timeout=_TIMEOUT)
-    except httpx.HTTPError as exc:
+        resp = httpx.post(f"{_NTFY_BASE}/{topic}", content=message.encode("utf-8"), headers=headers, timeout=_TIMEOUT)
+        resp.raise_for_status()
+    except (httpx.HTTPError, httpx.InvalidURL) as exc:
         log.debug("ntfy_notify_failed title=%r err=%s", title, exc)
+        return False
+    return True
 
 
 # Discord colors (decimal, matching Discord's own embed color swatches).

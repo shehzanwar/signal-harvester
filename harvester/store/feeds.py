@@ -37,6 +37,36 @@ class FeedsMixin(StoreBase):
                 [{"url": url, **v} for url, v in validators.items()],
             )
 
+    def get_alerted_feeds(self) -> set[str]:
+        with self._conn() as con:
+            return {r["feed_name"] for r in con.execute("SELECT feed_name FROM feed_alerts")}
+
+    def save_feed_alerts(self, feed_names: list[str], alerted_at: str) -> None:
+        with self._conn() as con:
+            con.executemany(
+                "INSERT OR REPLACE INTO feed_alerts (feed_name, alerted_at) VALUES (?, ?)",
+                [(name, alerted_at) for name in feed_names],
+            )
+
+    def clear_feed_alerts(self, feed_names: list[str]) -> None:
+        with self._conn() as con:
+            con.executemany("DELETE FROM feed_alerts WHERE feed_name=?", [(n,) for n in feed_names])
+
+    def get_feed_starts(self) -> dict[str, str]:
+        with self._conn() as con:
+            return {r["feed_name"]: r["started_at"] for r in con.execute("SELECT * FROM feed_starts")}
+
+    def save_feed_starts(self, feed_names: list[str], started_at: str) -> None:
+        with self._conn() as con:
+            con.executemany(
+                "INSERT OR IGNORE INTO feed_starts (feed_name, started_at) VALUES (?, ?)",
+                [(name, started_at) for name in feed_names],
+            )
+
+    def get_feeds_with_articles(self) -> set[str]:
+        with self._conn() as con:
+            return {r["feed_name"] for r in con.execute("SELECT DISTINCT feed_name FROM articles")}
+
     def save_feed_health(self, records: list[dict[str, Any]]) -> None:
         """Persist one health record per feed from the current pipeline run."""
         with self._conn() as con:

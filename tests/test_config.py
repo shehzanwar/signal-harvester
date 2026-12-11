@@ -62,7 +62,7 @@ def test_daily_briefing_feeds_have_known_categories():
     if not path.exists():
         pytest.skip("daily-briefing.yaml not found (run from project root)")
     cfg = load_profile(path)
-    known = {"technology", "finance", "politics", "sports", "world", "entertainment"}
+    known = {"technology", "finance", "politics", "sports", "world", "entertainment", "games"}
     for feed in cfg.feeds:
         assert feed.category in known, f"{feed.name} has category {feed.category!r}"
 

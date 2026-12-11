@@ -1,6 +1,8 @@
-"""Which stories are free to read, and which a library card opens.
+"""Which stories are free to read, which a library card opens, and the page
+notices that are not part of an article.
 
-Used by the private export only: nothing here reaches the public demo.
+Access rules are used by the private export only: nothing about them reaches the
+public demo. strip_notices() is also used before enrichment.
 """
 from __future__ import annotations
 
@@ -10,17 +12,37 @@ from urllib.parse import urlsplit
 
 from harvester.config import ProfileConfig
 
-# Lines a page's video player or consent wall leaves in the extracted text.
+# What can follow "- Published" in the BBC's byline: "1 day ago", "28 August 2024",
+# or nothing on the line. Anything else is a bullet point of the story.
+_BYLINE_WHEN = (
+    r"\d{1,2} (?:(?:minute|hour|day)s? ago"
+    r"|(?:january|february|march|april|may|june|july|august|september|october|november|december)"
+    r"(?: \d{4})?)"
+)
+# Lines a page's video player or consent wall leaves in the extracted text, plus
+# that byline.
 _NOTICE = re.compile(
     r"^(one of your browser extensions seems to be blocking the video player"
     r"|to display this content from .*you must enable"
     r"|please use chrome browser for a more accessible video player"
     r"|(watch|listen to) .{0,200}player above\.?$"
-    r"|- published)",
+    # Sky Sports' cookie wall, one line each.
+    r"|this content is provided by .{0,80}, which may be using cookies"
+    r"|to show you this content, we need your permission to use cookies"
+    r"|you can use the buttons below to amend your preferences to enable cookies"
+    r"|unfortunately we have been unable to verify if you have consented to cookies"
+    r"|to view this content you can use the button below to allow cookies"
+    r"|- published\s*(?:" + _BYLINE_WHEN + r")?$)",
     re.IGNORECASE,
 )
 # Less than this is a caption or a video's blurb, not an article worth opening.
 _MIN_ARTICLE_CHARS = 400
+
+
+def strip_notices(text: str) -> str:
+    """The text without the lines a video player or consent wall left in it."""
+    kept = [line for line in text.splitlines() if not _NOTICE.match(line.strip())]
+    return "\n".join(kept).strip()
 
 
 def _matches(url: str, domain: str) -> bool:
@@ -57,9 +79,5 @@ def reader_text(article: dict[str, Any], cfg: ProfileConfig) -> str | None:
     """The text to show in the reader view, or None to offer no reader view."""
     if not article.get("extracted_text") or not is_free(article, cfg):
         return None
-    kept = [
-        line for line in article["extracted_text"].splitlines()
-        if not _NOTICE.match(line.strip())
-    ]
-    text = "\n".join(kept).strip()
+    text = strip_notices(article["extracted_text"])
     return text if len(text) >= _MIN_ARTICLE_CHARS else None
