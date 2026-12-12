@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState, type ReactNode } from "react";
+import { useEdition } from "../lib/edition";
 import { SECTIONS, sectionOf } from "../lib/home";
 import { useHub } from "./context";
 import { longDate, when } from "./format";
@@ -47,6 +48,9 @@ function useOnline(): boolean {
 export function Masthead({ section }: { section?: string }) {
   const hub = useHub();
   const online = useOnline();
+  const { status } = useEdition();
+  // No connection, no answer in time, or the login has run out: this is the saved copy.
+  const saved = !online || status === "offline" || status === "expired";
   const tabs = useRef<HTMLDivElement>(null);
   const updated = hub.meta?.exported_at ?? hub.stats?.last_run?.finished_at;
   const counts = new Map<string, number>();
@@ -68,8 +72,7 @@ export function Masthead({ section }: { section?: string }) {
       <header className="mast">
         <h1>{title}</h1>
         <p className="status">
-          {updated && <span>Updated {when(updated)}</span>}
-          {!online && <span>· Offline, showing the saved copy</span>}
+          {updated && <span>{saved ? "Saved at" : "Updated"} {when(updated)}</span>}
         </p>
       </header>
       <div className="tabs" ref={tabs}>
