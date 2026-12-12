@@ -1,7 +1,7 @@
 // More, For you in full, Saved and search.
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { IS_PRIVATE } from "../lib/session";
-import { clearPhone, useEdition } from "../lib/edition";
+import { clearPhone, offlineReport, useEdition } from "../lib/edition";
 import { at } from "../lib/home";
 import { blindspots } from "../lib/lookback";
 import { Back, Empty, Title } from "./chrome";
@@ -22,6 +22,17 @@ function Link({ to, icon, name, note, count }: { to: string; icon: IconName; nam
 }
 
 /** Removes what the app saved on this phone, for one that is sold or handed on. */
+function OfflineLine() {
+  const { held, status } = useEdition();
+  const [text, setText] = useState("");
+  useEffect(() => {
+    let live = true;
+    void offlineReport().then((r) => { if (live) setText(r.text); });
+    return () => { live = false; };
+  }, [held, status]);
+  return text ? <p className="small" role="status">{text}</p> : null;
+}
+
 function ClearPhone() {
   const { held } = useEdition();
   const [step, setStep] = useState<"idle" | "ask" | "busy" | "done">("idle");
@@ -77,6 +88,7 @@ export function MoreScreen() {
       <section className="group">
         <h2>App</h2>
         <Link to="settings" icon="gear" name="Settings" note="Mutes, sections, backup and about" />
+        <OfflineLine />
         <ClearPhone />
       </section>
     </>

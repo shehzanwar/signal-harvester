@@ -27,10 +27,11 @@ self.addEventListener("install", (event) => {
         // Everything or nothing: a failed install leaves the last version in charge.
         await Promise.all(
           SHELL.map(async (file) => {
-            const url = new URL(file, SCOPE).href;
+            // Cloudflare Pages answers /index.html with a redirect to /, so the app's page
+            // is fetched, and saved, as the folder address, which is what a phone opens.
+            const url = file === "index.html" ? SCOPE : new URL(file, SCOPE).href;
             const res = await fetch(url, { cache: "reload", redirect: "manual" });
             if (!real(res)) throw new Error(`Could not save ${file}`);
-            if (file === "index.html") await cache.put(SCOPE, res.clone());
             await cache.put(url, res);
           }),
         );

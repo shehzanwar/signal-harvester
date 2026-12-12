@@ -305,3 +305,25 @@ export async function clearPhone(): Promise<void> {
   }
   set({ held: null, waiting: null, status: "idle" });
 }
+
+/** Can this phone open the app with no signal? A plain answer for the More screen. */
+export async function offlineReport(): Promise<{ ready: boolean; text: string }> {
+  if (!enabled() || !("serviceWorker" in navigator)) {
+    return { ready: false, text: "Not available in this browser." };
+  }
+  try {
+    const reg = await navigator.serviceWorker.getRegistration();
+    if (!reg?.active) return { ready: false, text: "Not ready: the app has not been saved on this phone yet." };
+    if (!navigator.serviceWorker.controller) {
+      return { ready: false, text: "Not ready: close the app and open it again once while online." };
+    }
+    const keys = await caches.keys();
+    if (!keys.some((k) => k.startsWith("app-"))) return { ready: false, text: "Not ready: the app files are missing." };
+    if (!state.held || !keys.includes(`edition-${state.held.id}`)) {
+      return { ready: false, text: "Not ready: no edition saved yet. Stay online a minute." };
+    }
+    return { ready: true, text: "Ready: the app and the saved edition open without signal." };
+  } catch {
+    return { ready: false, text: "Not ready: this phone would not let the app save files." };
+  }
+}
