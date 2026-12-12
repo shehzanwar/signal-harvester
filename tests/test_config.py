@@ -79,3 +79,22 @@ def test_load_real_profiles(tmp_path):
         assert cfg.profile
         assert cfg.feeds
         assert cfg.watch_topics
+
+
+def test_llm_defaults_use_ip_address_and_one_second_pause():
+    cfg = ProfileConfig.model_validate(_MINIMAL)
+    assert cfg.llm.base_url == "http://127.0.0.1:11435/v1"
+    assert cfg.llm.pause_secs == 1.0
+
+
+def test_pause_secs_can_be_set_and_cannot_be_negative():
+    assert ProfileConfig.model_validate({**_MINIMAL, "llm": {"pause_secs": 0}}).llm.pause_secs == 0
+    with pytest.raises(ValidationError, match="pause_secs"):
+        ProfileConfig.model_validate({**_MINIMAL, "llm": {"pause_secs": -1}})
+
+
+def test_daily_briefing_profile_uses_ip_address_and_sets_pause(monkeypatch):
+    monkeypatch.delenv("LLM_BASE_URL", raising=False)
+    cfg = load_profile("configs/profiles/daily-briefing.yaml")
+    assert cfg.llm.base_url == "http://127.0.0.1:11435/v1"
+    assert cfg.llm.pause_secs == 1

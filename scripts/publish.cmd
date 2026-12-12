@@ -47,9 +47,19 @@ SET PIPETEMPLOG=%TEMP%\signalharvester-pipeline-%LOGSTAMP%.log
 SET HEALTHLOGFILE=logs\healthcheck-%LOGSTAMP%.log
 SET LOGFILE=logs\pipeline-run-%LOGSTAMP%.log
 
-REM Feedback and follow taps from the private site, before anything else. A
-REM failure here is harmless: the taps wait on the site for the next run.
+REM Bring this checkout up to the latest merged main before anything else, so a
+REM merged PR goes live on the next run without a manual `git pull`. Only a
+REM fast-forward pull, only on main with no uncommitted changes; otherwise it logs a
+REM warning and the run carries on with the current code. It never resets, stashes or
+REM installs anything. Exit code 10 means this very file changed: cmd.exe reads batch
+REM files as it runs, so start the new copy and stop this one (the guard stops a loop).
+REM The CALL and the EXIT are one line on purpose, so cmd never reads the old file again.
 IF NOT EXIST "logs" MKDIR "logs" >NUL 2>&1
+python -m harvester update-code >> "logs\update-%LOGSTAMP%.log" 2>&1
+IF ERRORLEVEL 10 IF NOT "%SH_RELAUNCHED%"=="1" (SET SH_RELAUNCHED=1& CALL "%~f0" %*& EXIT /B)
+
+REM Feedback and follow taps from the private site. A failure here is harmless:
+REM the taps wait on the site for the next run.
 python -m harvester --profile "%PROFILE%" pull-taps >> "logs\taps-%LOGSTAMP%.log" 2>&1
 
 REM Skip the (45-60 min, GPU-heavy) health check + pipeline when today's run

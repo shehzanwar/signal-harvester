@@ -141,6 +141,10 @@ def main() -> None:
     )
     priv.add_argument("--no-upload", action="store_true", help="Build the folder but upload nothing")
     sub.add_parser("private-check", help="Check that every private address asks for a login")
+    sub.add_parser(
+        "update-code",
+        help="Pull the latest main (fast-forward only, clean tree on main) before the daily run",
+    )
     sub.add_parser("pull-taps", help="Save feedback and follow taps from the private site")
     sub.add_parser(
         "golden-candidates",
@@ -403,6 +407,11 @@ def main() -> None:
         if args.command == "private-check":
             sys.exit(private_site.check())
         sys.exit(private_site.deploy(cfg, placeholder=args.placeholder, send=not args.no_upload))
+
+    if args.command == "update-code":
+        from harvester.selfupdate import update_code
+
+        sys.exit(update_code())
 
     if args.command == "pull-taps":
         from harvester.config import load_profile
