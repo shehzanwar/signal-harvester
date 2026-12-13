@@ -30,7 +30,7 @@ python -m pytest tests/test_golden.py -v
 The harness calls `EnrichmentClient.enrich()` on each article and asserts:
 1. `tier` matches `expected.tier`
 2. `tier_rationale` contains all strings in `expected.tier_rationale_contains`
-3. `sentiment.label` matches `expected.sentiment_label` (if specified)
+3. `editorial_tone.label` matches `expected.sentiment_label` (if specified)
 
 ## Adding articles
 
