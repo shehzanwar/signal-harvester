@@ -141,10 +141,11 @@ tiers:
 llm:
   backend: llamacpp
   model: harvester-enrich            # arbitrary label; llama-server serves whatever GGUF it launched with
-  base_url: http://localhost:11435/v1
+  base_url: http://127.0.0.1:11435/v1
   num_ctx: 16384
   max_article_tokens: 1500
   concurrency: 1                     # must match llama-server's -np
+  pause_secs: 1                      # rest after each story the model handles (seconds); 0 = none
 
 output:
   root: "output/personal-finance"   # UNC paths work: \\NAS\intel\personal-finance

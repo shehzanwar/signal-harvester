@@ -64,7 +64,7 @@ class LLMConfig(BaseModel):
     # /v1/chat/completions. See EnrichmentClient.
     backend: Literal["llamacpp"] = "llamacpp"
     model: str = "qwen3:8b"
-    base_url: str = "http://localhost:11435/v1"
+    base_url: str = "http://127.0.0.1:11435/v1"
     num_ctx: int = 16384
     max_article_tokens: int = 3500
     temperature: float = 0.2
@@ -77,6 +77,11 @@ class LLMConfig(BaseModel):
     seed: int | None = None
     # Parallel enrichment workers. Requires -np N on llama-server to match.
     concurrency: int = 1
+    # Seconds to rest after each story the model handles during enrichment. On this PC the
+    # name "localhost" used to add a 2-second wait to every request, which also gave the
+    # graphics card a break; 127.0.0.1 removes that wait, so the rest is set here instead.
+    # Lower it once the card has run a week without trouble; 0 turns it off.
+    pause_secs: float = Field(default=1.0, ge=0)
 
 
 class PromptsConfig(BaseModel):
