@@ -334,3 +334,50 @@ def test_topup_review_and_key(tmp_path):
     assert key["t001"] == {"label": "T1", "source": "owner"}
     assert key["t000"]["source"] == "owner" and key["t005"] == {"label": "T3", "source": "claude_ab"}
     assert key["old"] == {"label": "T3", "source": "claude"}
+
+
+def _ab_dir(tmp_path):
+    ids = _topup_dir(tmp_path, 40)
+    la = {i: "T1" if n < 8 else "T2" if n < 20 else "T3" for n, i in enumerate(ids)}
+    lb = dict(la)
+    lb["t002"], lb["t030"] = "T2", "T2"  # A/B differ on a Critical and on a T3
+    for tag, lab in (("a", la), ("b", lb)):
+        be.write_jsonl(tmp_path / f"claude_labels_{tag}.jsonl", [
+            {"item": n, "id": i, "label": lab[i], "reason": f"{tag}-r", "ts": "t"} for n, i in enumerate(ids)])
+    be.write_jsonl(tmp_path / "claude_labels.jsonl", [
+        {"item": 0, "id": "old", "repeat": False, "label": "T3", "reason": "r", "ts": "t"}])
+    return ids
+
+
+def test_adjudication_key_and_spotcheck(tmp_path):
+    from harvester.blind_label import ReviewSession
+
+    _ab_dir(tmp_path)
+    assert be.make_adj_batches(tmp_path, seed=1) == 1
+    row = json.loads((tmp_path / "claude_batches_adj" / "batch_01.jsonl").read_text().splitlines()[0])
+    assert set(row) == {"item", "source", "date", "title", "opening", "candidate_1", "candidate_2"}
+    items = json.loads((tmp_path / "claude_items_adj.json").read_text())
+    assert sorted(m["story_id"] for m in items) == ["t002", "t030"]
+    assert "t002" not in be.key_labels(tmp_path)  # undecided until adjudicated
+    out = tmp_path / "o"
+    out.mkdir()
+    be.write_jsonl(out / "out_01.jsonl", [{"item": m["item"], "label": "T1" if m["story_id"] == "t002" else "T3", "reason": "rule"} for m in items])
+    be.merge_adj(tmp_path, out)
+    key = be.key_labels(tmp_path)
+    assert key["t002"] == {"label": "T1", "source": "claude_adj"} and key["t030"]["label"] == "T3"
+    assert key["t005"] == {"label": "T1", "source": "claude_ab"} and key["old"]["source"] == "claude"
+    sc = be.make_spotcheck_set(tmp_path, seed=5, n=15)
+    assert len(sc["ids"]) == 15 and sc == be.make_spotcheck_set(tmp_path, seed=5, n=15)
+    tk = be.topup_key(tmp_path)
+    assert all(tk[i]["label"] in ("T1", "T2") for i in sc["ids"])
+    assert sum(tk[i]["label"] == "T1" for i in sc["ids"]) >= 5
+    (tmp_path / "review_set_spotcheck.json").write_text(json.dumps(sc))
+    s = ReviewSession(tmp_path, "spotcheck")
+    assert "claude" not in s.story(None)
+    for pos, sid in enumerate(sc["ids"]):
+        s.label(pos, "T3" if pos == 0 else tk[sid]["label"])
+    nxt = s.story(None)
+    assert nxt["pos"] == 15 and nxt["claude"]["reason"]  # the one disagreement comes back with the key's reason
+    s.label(15, "T2")
+    key = be.key_labels(tmp_path)
+    assert key[sc["ids"][0]] == {"label": "T2", "source": "owner"}

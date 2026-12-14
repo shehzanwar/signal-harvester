@@ -131,6 +131,20 @@ def cmd_ab_merge(a: argparse.Namespace) -> None:
     print(f"review set: {len(rs['ids'])} stories ({len(rs['critical_notable_either'])} Critical/Notable by A or B, {len(rs['ab_disagree'])} A/B disagree)")
 
 
+def cmd_adj_batches(a: argparse.Namespace) -> None:
+    print(be.make_adj_batches(a.dir, a.seed), "adjudication batches written")
+
+
+def cmd_adj_merge(a: argparse.Namespace) -> None:
+    rows = be.merge_adj(a.dir, a.out)
+    print("adjudicated:", dict(Counter(r["label"] for r in rows)))
+    tk = be.topup_key(a.dir)
+    print("top-up key:", dict(Counter((v["label"], v["source"]) for v in tk.values())))
+    sc = be.make_spotcheck_set(a.dir, a.seed)
+    (Path(a.dir) / "review_set_spotcheck.json").write_text(json.dumps(sc, indent=1), encoding="utf-8")
+    print(f"spot-check: {len(sc['ids'])} stories (key has {sc['n_critical_in_key']} Critical, {sc['n_notable_in_key']} Notable in the top-up)")
+
+
 def cmd_label(a: argparse.Namespace) -> None:
     from harvester.blind_label import serve
 
@@ -198,6 +212,14 @@ def cmd_review_report(a: argparse.Namespace) -> None:
         print(f"topup: reviewed {len(done)}/{len(rt['ids'])}; A/B stats {json.dumps(be.ab_stats(ab))}")
         print(f"topup owner final agrees with A=B on {len(fin)}; owner blind counts:",
               dict(Counter(rv[i]["blind"] for i in done)))
+    if (d / "review_set_spotcheck.json").exists():
+        sc = json.loads((d / "review_set_spotcheck.json").read_text(encoding="utf-8"))
+        tk = be.topup_key(d)
+        rv = be.read_review(d / "review_labels_spotcheck.jsonl") if (d / "review_labels_spotcheck.jsonl").exists() else {}
+        done = [i for i in sc["ids"] if "blind" in rv.get(i, {})]
+        same = [i for i in done if rv[i]["blind"] == tk[i]["label"]]
+        fin = [i for i in done if rv[i].get("final", rv[i]["blind"]) == tk[i]["label"]]
+        print(f"spot-check: reviewed {len(done)}/{len(sc['ids'])}; blind agrees with key on {len(same)}, final agrees on {len(fin)}")
     print("final key sources:", dict(Counter(v["source"] for v in be.key_labels(d).values())))
     print("key labels:", dict(Counter(v["label"] for v in be.key_labels(d).values())))
 
@@ -224,6 +246,13 @@ def main() -> None:
     sg.add_argument("--out-a", default=None, help="folder with A's out_NN.jsonl (default claude_batches_a)")
     sg.add_argument("--out-b", default=None)
     sg.set_defaults(fn=cmd_ab_merge)
+    sj = sub.add_parser("adj-batches")
+    sj.add_argument("--seed", type=int, required=True)
+    sj.set_defaults(fn=cmd_adj_batches)
+    sk = sub.add_parser("adj-merge", help="merge the adjudicator's output and draw the spot-check")
+    sk.add_argument("--seed", type=int, required=True)
+    sk.add_argument("--out", default=None)
+    sk.set_defaults(fn=cmd_adj_merge)
     sub.add_parser("merge-topup").set_defaults(fn=cmd_merge_topup)
     sl = sub.add_parser("label")
     sl.add_argument("--host", default="127.0.0.1", help="only change for phone labelling, after the owner says yes")
@@ -239,7 +268,7 @@ def main() -> None:
     sr = sub.add_parser("review", help="the owner reviews Claude's labels (blind pass, then disagreements)")
     sr.add_argument("--host", default="127.0.0.1")
     sr.add_argument("--port", type=int, default=8766)
-    sr.add_argument("--round", default="", choices=["", "topup"], help="topup = the labeller A/B round")
+    sr.add_argument("--round", default="", choices=["", "topup", "spotcheck"], help="topup = labellers A/B; spotcheck = the 15-story check of the top-up key")
     sr.set_defaults(fn=cmd_review)
     sub.add_parser("review-report", help="owner vs Claude agreement").set_defaults(fn=cmd_review_report)
     ss = sub.add_parser("split")

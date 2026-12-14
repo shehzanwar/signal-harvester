@@ -16,7 +16,15 @@ from http.server import BaseHTTPRequestHandler, HTTPServer, ThreadingHTTPServer
 from pathlib import Path
 from typing import Any
 
-from harvester.blind_eval import LABELS, ab_key, claude_key, opening, read_labels, read_review
+from harvester.blind_eval import (
+    LABELS,
+    ab_key,
+    claude_key,
+    opening,
+    read_labels,
+    read_review,
+    topup_key,
+)
 
 N_REPEATS = 10
 MIN_GAP = 25  # a repeat shows at least this many stories after its first showing
@@ -226,8 +234,10 @@ class ReviewSession:
         self.tiers = json.loads((self.dir / "tiers.json").read_text(encoding="utf-8"))
         self.round = round_
         sfx = f"_{round_}" if round_ else ""
-        if round_:
+        if round_ == "topup":
             self.claude = ab_key(self.dir)
+        elif round_ == "spotcheck":
+            self.claude = topup_key(self.dir)  # the key's label and reason (A=B, or the adjudicator's)
         else:
             rows = [json.loads(x) for x in (self.dir / "claude_labels.jsonl").read_text(encoding="utf-8").splitlines() if x.strip()]
             self.claude = claude_key(rows)
@@ -236,11 +246,11 @@ class ReviewSession:
 
     def agrees(self, sid: str, blind: str) -> bool:
         c = self.claude[sid]
-        return blind == c["a"] == c["b"] if self.round else blind == c["label"]
+        return blind == c["a"] == c["b"] if self.round == "topup" else blind == c["label"]
 
     def hint(self, sid: str) -> dict[str, str]:
         c = self.claude[sid]
-        if self.round:
+        if self.round == "topup":
             return {"label": f"A: {NAMES[c['a']]} / B: {NAMES[c['b']]}",
                     "reason": f"A: {c['reason_a']} B: {c['reason_b']}"}
         return {"label": NAMES[c["label"]], "reason": c["reason"]}
