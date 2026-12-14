@@ -11,7 +11,6 @@ Everything lives in output/eval/blind-v1/ (git-ignored). No GPU, no LLM calls.
 
 import argparse
 import json
-import re
 import sqlite3
 import sys
 from collections import Counter
@@ -29,14 +28,8 @@ PROFILE = "configs/profiles/daily-briefing.yaml"
 
 
 def tier_text() -> dict:
-    """The tier rules exactly as the enrichment prompt gives them to the model."""
-    from harvester.config import load_profile
-
-    cfg = load_profile(PROFILE)
-    tmpl = Path(cfg.prompts.enrichment).read_text(encoding="utf-8-sig")
-    m = re.search(r"^- NOISE: (.*?)\n\nRules:", tmpl, re.S | re.M)
-    noise = re.sub(r"\s*\n\s*", " ", m.group(1)).strip() if m else "promotional content, listicles, ..."
-    return {"T1": cfg.tiers.T1.strip(), "T2": cfg.tiers.T2.strip(), "T3": cfg.tiers.T3.strip(), "NOISE": noise}
+    """The tier rules exactly as the enrichment prompt gives them to the model (working tree)."""
+    return be.load_tiers()
 
 
 def cmd_copy(a: argparse.Namespace) -> None:
@@ -145,10 +138,20 @@ def cmd_adj_merge(a: argparse.Namespace) -> None:
     print(f"spot-check: {len(sc['ids'])} stories (key has {sc['n_critical_in_key']} Critical, {sc['n_notable_in_key']} Notable in the top-up)")
 
 
+def cmd_tiers(a: argparse.Namespace) -> None:
+    """Write the tier rules to a file in the data folder (never touches tiers.json unless named so)."""
+    t = be.load_tiers(ref=a.ref, profile=a.profile, template=a.template, json_file=a.json)
+    out = Path(a.dir) / a.out
+    if out.exists() and not a.force:
+        sys.exit(f"{out} exists; pass --force to overwrite")
+    out.write_text(json.dumps(t, indent=1, ensure_ascii=False), encoding="utf-8")
+    print("wrote", out, {k: len(v) for k, v in t.items()})
+
+
 def cmd_label(a: argparse.Namespace) -> None:
     from harvester.blind_label import serve
 
-    serve(a.dir, a.host, a.port)
+    serve(a.dir, a.host, a.port, a.tiers)
 
 
 def _stats(d: Path) -> tuple[dict, dict]:
@@ -192,7 +195,7 @@ def cmd_claude_merge(a: argparse.Namespace) -> None:
 def cmd_review(a: argparse.Namespace) -> None:
     from harvester.blind_label import serve_review
 
-    serve_review(a.dir, a.host, a.port, a.round)
+    serve_review(a.dir, a.host, a.port, a.round, a.tiers)
 
 
 def cmd_review_report(a: argparse.Namespace) -> None:
@@ -254,7 +257,16 @@ def main() -> None:
     sk.add_argument("--out", default=None)
     sk.set_defaults(fn=cmd_adj_merge)
     sub.add_parser("merge-topup").set_defaults(fn=cmd_merge_topup)
+    st = sub.add_parser("tiers", help="write tier text from a git ref, files or a JSON file, e.g. --ref v17-branch --out tiers_v17.json")
+    st.add_argument("--out", required=True)
+    st.add_argument("--ref", help="git ref holding configs/profiles/daily-briefing.yaml and prompts/enrichment.md")
+    st.add_argument("--profile", help="profile YAML file")
+    st.add_argument("--template", help="enrichment prompt file")
+    st.add_argument("--json", help="a ready tiers JSON file (keys T1, T2, T3, NOISE)")
+    st.add_argument("--force", action="store_true")
+    st.set_defaults(fn=cmd_tiers)
     sl = sub.add_parser("label")
+    sl.add_argument("--tiers", default="tiers.json", help="tier text file in the data folder")
     sl.add_argument("--host", default="127.0.0.1", help="only change for phone labelling, after the owner says yes")
     sl.add_argument("--port", type=int, default=8765)
     sl.set_defaults(fn=cmd_label)
@@ -266,6 +278,7 @@ def main() -> None:
     sm.add_argument("--seed", type=int, required=True)
     sm.set_defaults(fn=cmd_claude_merge)
     sr = sub.add_parser("review", help="the owner reviews Claude's labels (blind pass, then disagreements)")
+    sr.add_argument("--tiers", default="tiers.json", help="tier text file in the data folder")
     sr.add_argument("--host", default="127.0.0.1")
     sr.add_argument("--port", type=int, default=8766)
     sr.add_argument("--round", default="", choices=["", "topup", "spotcheck"], help="topup = labellers A/B; spotcheck = the 15-story check of the top-up key")

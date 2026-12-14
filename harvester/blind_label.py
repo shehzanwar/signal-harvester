@@ -60,12 +60,12 @@ def build_order(ids: list[str], seed: int, n_repeats: int = N_REPEATS, min_gap: 
 
 
 class Session:
-    def __init__(self, blind_dir: str | Path):
+    def __init__(self, blind_dir: str | Path, tiers_file: str = "tiers.json"):
         self.dir = Path(blind_dir)
         self.lock = threading.Lock()
         self.stories = {s["id"]: s for s in
                         (json.loads(x) for x in (self.dir / "pool.jsonl").read_text(encoding="utf-8").splitlines() if x.strip())}
-        self.tiers = json.loads((self.dir / "tiers.json").read_text(encoding="utf-8"))
+        self.tiers = json.loads((self.dir / tiers_file).read_text(encoding="utf-8"))
         self.order_path = self.dir / "order.json"
         if self.order_path.exists():
             self.order = json.loads(self.order_path.read_text(encoding="utf-8"))
@@ -202,8 +202,8 @@ def make_handler(session: Session, server_ref: list[HTTPServer]):
     return H
 
 
-def serve(blind_dir: str | Path, host: str = "127.0.0.1", port: int = 8765) -> None:
-    session = Session(blind_dir)
+def serve(blind_dir: str | Path, host: str = "127.0.0.1", port: int = 8765, tiers_file: str = "tiers.json") -> None:
+    session = Session(blind_dir, tiers_file)
     ref: list[HTTPServer] = []
     srv = ThreadingHTTPServer((host, port), make_handler(session, ref))
     ref.append(srv)
@@ -225,13 +225,13 @@ class ReviewSession:
     never sent). Pass 2: only where the owner differs, show Claude's label and reason; the owner
     picks the final tier. Saved to review_labels.jsonl on every click."""
 
-    def __init__(self, blind_dir: str | Path, round_: str = ""):
+    def __init__(self, blind_dir: str | Path, round_: str = "", tiers_file: str = "tiers.json"):
         """round_ "" = the first 150 (one Claude label); "topup" = labellers A and B."""
         self.dir = Path(blind_dir)
         self.lock = threading.Lock()
         self.stories = {s["id"]: s for s in
                         (json.loads(x) for x in (self.dir / "pool.jsonl").read_text(encoding="utf-8").splitlines() if x.strip())}
-        self.tiers = json.loads((self.dir / "tiers.json").read_text(encoding="utf-8"))
+        self.tiers = json.loads((self.dir / tiers_file).read_text(encoding="utf-8"))
         self.round = round_
         sfx = f"_{round_}" if round_ else ""
         if round_ == "topup":
@@ -302,8 +302,9 @@ class ReviewSession:
         return pos + 1
 
 
-def serve_review(blind_dir: str | Path, host: str = "127.0.0.1", port: int = 8766, round_: str = "") -> None:
-    session = ReviewSession(blind_dir, round_)
+def serve_review(blind_dir: str | Path, host: str = "127.0.0.1", port: int = 8766, round_: str = "",
+                 tiers_file: str = "tiers.json") -> None:
+    session = ReviewSession(blind_dir, round_, tiers_file)
     ref: list[HTTPServer] = []
     srv = ThreadingHTTPServer((host, port), make_handler(session, ref))  # type: ignore[arg-type]
     ref.append(srv)

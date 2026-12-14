@@ -381,3 +381,54 @@ def test_adjudication_key_and_spotcheck(tmp_path):
     s.label(15, "T2")
     key = be.key_labels(tmp_path)
     assert key[sc["ids"][0]] == {"label": "T2", "source": "owner"}
+
+
+_PROFILE = "tiers:\n  T1: >\n    crit text\n  T2: >\n    note text\n  T3: >\n    bg text\n"
+_TEMPLATE = "intro\n- NOISE: promo,\n  listicles.\n\nRules:\n1. x\n"
+
+
+def test_tiers_from_texts_file_and_ref(tmp_path):
+    t = be.tiers_from_texts(_PROFILE, _TEMPLATE)
+    assert t == {"T1": "crit text", "T2": "note text", "T3": "bg text", "NOISE": "promo, listicles."}
+    (tmp_path / "p.yaml").write_text(_PROFILE)
+    (tmp_path / "t.md").write_text(_TEMPLATE)
+    assert be.load_tiers(profile=tmp_path / "p.yaml", template=tmp_path / "t.md") == t
+    (tmp_path / "t.json").write_text(json.dumps(t))
+    assert be.load_tiers(json_file=tmp_path / "t.json") == t
+    (tmp_path / "bad.json").write_text(json.dumps({"T1": "x"}))
+    with pytest.raises(ValueError):
+        be.load_tiers(json_file=tmp_path / "bad.json")
+    with pytest.raises(ValueError):
+        be.tiers_from_texts(_PROFILE, "no noise paragraph")
+
+
+def test_tiers_from_git_ref(tmp_path):
+    import subprocess
+
+    def git(*a):
+        subprocess.run(["git", "-c", "user.name=t", "-c", "user.email=t@t", *a], cwd=tmp_path, check=True, capture_output=True)
+
+    git("init", "-q")
+    (tmp_path / "configs" / "profiles").mkdir(parents=True)
+    (tmp_path / "prompts").mkdir()
+    (tmp_path / "configs/profiles/daily-briefing.yaml").write_text(_PROFILE)
+    (tmp_path / "prompts/enrichment.md").write_text(_TEMPLATE)
+    git("add", "-A")
+    git("commit", "-qm", "v1")
+    git("tag", "v1")
+    (tmp_path / "prompts/enrichment.md").write_text(_TEMPLATE.replace("promo", "ads"))  # working tree moved on
+    t = be.git_show("v1", "prompts/enrichment.md", cwd=tmp_path)
+    assert "promo" in t
+    assert be.tiers_from_texts(be.git_show("v1", "configs/profiles/daily-briefing.yaml", cwd=tmp_path), t)["NOISE"].startswith("promo")
+
+
+def test_session_uses_named_tiers_file(tmp_path):
+    from harvester.blind_label import Session
+
+    _make_dir(tmp_path)
+    (tmp_path / "labels.jsonl").unlink()
+    (tmp_path / "pool_manifest.json").write_text(json.dumps({"seed": 1}))
+    (tmp_path / "tiers.json").write_text(json.dumps({"T1": "old", "T2": "", "T3": "", "NOISE": ""}))
+    (tmp_path / "tiers_v17.json").write_text(json.dumps({"T1": "new", "T2": "", "T3": "", "NOISE": ""}))
+    assert Session(tmp_path).tiers["T1"] == "old"
+    assert Session(tmp_path, "tiers_v17.json").tiers["T1"] == "new"

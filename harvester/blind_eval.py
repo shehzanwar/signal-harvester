@@ -722,3 +722,42 @@ def merge_adj(blind_dir: str | Path, out_dir: str | Path | None = None) -> list[
         rows.append({"item": n, "id": meta[n], "label": got[n]["label"], "reason": str(got[n].get("reason", "")), "ts": ts})
     write_jsonl(d / "claude_labels_adj.jsonl", rows)
     return rows
+
+
+# ------------------------------------------------------- tier text from a file or git ref
+
+
+def tiers_from_texts(profile_yaml: str, template: str) -> dict[str, str]:
+    """The tier rules as the enrichment prompt gives them to the model: T1/T2/T3 from the profile's
+    `tiers`, NOISE from the prompt template's "- NOISE:" paragraph."""
+    import yaml
+
+    t = (yaml.safe_load(profile_yaml) or {})["tiers"]
+    m = re.search(r"^- NOISE: (.*?)\n\nRules:", template, re.S | re.M)
+    if not m:
+        raise ValueError("no '- NOISE:' paragraph followed by 'Rules:' in the prompt template")
+    return {"T1": str(t["T1"]).strip(), "T2": str(t["T2"]).strip(), "T3": str(t["T3"]).strip(),
+            "NOISE": re.sub(r"\s*\n\s*", " ", m.group(1)).strip()}
+
+
+def git_show(ref: str, path: str, cwd: str | Path | None = None) -> str:
+    return subprocess.run(["git", "show", f"{ref}:{path}"], capture_output=True, text=True, check=True,
+                          encoding="utf-8", cwd=cwd).stdout
+
+
+def load_tiers(*, ref: str | None = None, profile: str | Path | None = None,
+               template: str | Path | None = None, json_file: str | Path | None = None,
+               profile_path: str = "configs/profiles/daily-briefing.yaml",
+               template_path: str = "prompts/enrichment.md") -> dict[str, str]:
+    """Tier text from (in order) a ready JSON file, a git ref (profile and template read with
+    `git show`), explicit profile/template files, or the working tree's own copies."""
+    if json_file:
+        d = json.loads(Path(json_file).read_text(encoding="utf-8"))
+        if set(d) != {"T1", "T2", "T3", "NOISE"}:
+            raise ValueError("tiers JSON needs exactly the keys T1, T2, T3, NOISE")
+        return d
+    if ref:
+        return tiers_from_texts(git_show(ref, profile_path), git_show(ref, template_path))
+    prof = Path(profile or profile_path)
+    tmpl = Path(template or template_path)
+    return tiers_from_texts(prof.read_text(encoding="utf-8-sig"), tmpl.read_text(encoding="utf-8-sig"))
