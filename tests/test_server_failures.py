@@ -4,6 +4,7 @@ from __future__ import annotations
 import json
 import threading
 import time
+import types
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from typing import Any
 
@@ -106,7 +107,7 @@ def harness(tmp_path, monkeypatch):
         lambda title, message, priority="default", tags=None: alerts.append((title, message, priority)),
     )
 
-    def run(plan, *, stories: int = 12, concurrency: int = 1):
+    def run(plan, *, stories: int = 12, concurrency: int = 1, pause_secs: float = 0):
         server = FakeServer(plan)
         servers.append(server)
         cfg = ProfileConfig.model_validate({
@@ -116,7 +117,7 @@ def harness(tmp_path, monkeypatch):
             "sentiment_target": "a security team",
             "tiers": {"T1": "a", "T2": "b", "T3": "c"},
             "llm": {"backend": "llamacpp", "base_url": f"http://127.0.0.1:{server.server_port}/v1",
-                    "model": "fake", "concurrency": concurrency},
+                    "model": "fake", "concurrency": concurrency, "pause_secs": pause_secs},
             "output": {"root": str(tmp_path / "out")},
         })
         db = Database.from_config(cfg)
@@ -218,3 +219,19 @@ def test_server_dying_near_the_end_of_the_list_is_still_noticed(harness):
     assert rows.count(("extracted", 0)) == 2
     assert counts["failed"] == 0
     assert "2 article(s) left waiting" in alerts[0][1]
+
+
+def test_pause_secs_rests_after_each_story_the_model_handled(harness, monkeypatch):
+    rests: list[float] = []
+    fake_time = types.SimpleNamespace(monotonic=time.monotonic, sleep=rests.append)
+    monkeypatch.setattr(enrich_stage, "time", fake_time)
+    counts, rows, _ = harness(lambda n: "ok", stories=5, pause_secs=1.5)
+    assert counts["enriched"] == 5
+    assert rests == [1.5] * 5
+
+
+def test_zero_pause_never_sleeps(harness, monkeypatch):
+    rests: list[float] = []
+    monkeypatch.setattr(enrich_stage, "time", types.SimpleNamespace(monotonic=time.monotonic, sleep=rests.append))
+    harness(lambda n: "ok", stories=3, pause_secs=0)
+    assert rests == []

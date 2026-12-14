@@ -98,6 +98,12 @@ def enrich_articles(ctx: RunContext) -> EnrichmentClient:
 
     log.info("enrich_start count=%d", len(to_enrich))
 
+    def _rest() -> None:
+        # A short rest after each story the model handled, so the graphics card is not
+        # driven back to back. Stories skipped without a model call do not rest.
+        if cfg.llm.pause_secs > 0:
+            time.sleep(cfg.llm.pause_secs)
+
     def _enrich_one(art: dict[str, Any]) -> str:
         """Returns 'prefiltered' | 'enriched' | 'failed' | 'server_failed' | 'waiting'."""
         title = art.get("title", "")
@@ -126,13 +132,16 @@ def enrich_articles(ctx: RunContext) -> EnrichmentClient:
                 "enriched id=%s tier=%s latency_ms=%d",
                 art["id"], enrichment["tier"], latency_ms,
             )
+            _rest()
             return "enriched"
         except ServerError as exc:
             log.warning("enrich_server_failed id=%s error=%s", art["id"], exc)
+            _rest()
             return "server_failed"
         except Exception as exc:
             log.warning("enrich_failed id=%s error=%s", art["id"], exc)
             db.mark_failed(art["id"], "failed_llm")
+            _rest()
             return "failed"
 
     # Server failures in a row. They are not yet counted against their stories: if the

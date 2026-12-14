@@ -570,12 +570,14 @@ llm:
   backend: llamacpp
   model: harvester-enrich
   # Override via LLM_BASE_URL env var (e.g. http://host.docker.internal:11435/v1 in Docker)
-  base_url: ${LLM_BASE_URL:-http://localhost:11435/v1}
+  base_url: ${LLM_BASE_URL:-http://127.0.0.1:11435/v1}
   num_ctx: 16384
   max_article_tokens: 1500
   # Parallel enrichment workers. Must match -np N in scripts/start_llamaserver.ps1.
   # Default 1 (full 16384 ctx/request). Set to 2 + change -np to 2 for 2x throughput.
   concurrency: 1
+  # Rest (seconds) after each story the model handles. Lower once the GPU has run a week clean.
+  pause_secs: 1
 
 output:
   root: "output/daily-briefing"

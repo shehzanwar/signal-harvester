@@ -61,7 +61,7 @@ def test_golden(golden_file: Path, enrich_client, cfg) -> None:
 
     exp_label = expected.get("sentiment_label")
     if exp_label:
-        got = result["sentiment"]["label"]
+        got = result["editorial_tone"]["label"]
         assert got == exp_label, (
             f"Sentiment mismatch: expected={exp_label!r} got={got!r} for {golden_file.stem}"
         )
