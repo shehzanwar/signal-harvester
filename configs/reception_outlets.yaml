@@ -1,0 +1,307 @@
+# Extra outlets for the Reception layer (R1): headlines and links only, read hourly.
+#
+# side:   left | centre | right | not_rated
+#         These labels are OUR OWN judgement, not copied from any rating service, and the
+#         owner reviews them. `reason` is the one-line why. Specialist or hard-to-place
+#         outlets are not_rated. "Left" and "right" are US-style; outlets from elsewhere are
+#         not_rated unless their lean is clear, and `country` is always shown.
+# terms:  what was checked on 2026-12-11 before the outlet was added. Rule: no logins, no
+#         browser imitation, no getting around blocks. An outlet that refuses is dropped.
+#         A feed is kept only when (a) it answered an identified, non-browser client,
+#         (b) robots.txt allows it, and (c) the outlet publishes it for readers and the
+#         terms I could read do not bar this use (private, personal reading of headlines).
+# enabled: false = checked but not collected yet (terms could not be read, or the owner's
+#         call is needed). Nothing is collected from a disabled outlet.
+
+outlets:
+  # ---------------------------------------------------------------- left
+  - id: wapo
+    name: The Washington Post
+    feed: https://feeds.washingtonpost.com/rss/politics
+    side: left
+    country: US
+    state_funded: false
+    reason: Editorial board and columnists lean centre-left; news desk is mainstream.
+    terms: "RSS Terms of Service (2021) says feeds are for personal use in a news reader and more. No robots.txt on the feed host."
+  - id: vox
+    name: Vox
+    feed: https://www.vox.com/rss/index.xml
+    side: left
+    country: US
+    state_funded: false
+    reason: Explanatory journalism with a consistently progressive editorial slant.
+    terms: "Vox Media terms read: no bar on feeds. robots.txt allows."
+  - id: slate
+    name: Slate
+    feed: https://slate.com/feeds/all.rss
+    side: left
+    country: US
+    state_funded: false
+    reason: Opinion-led magazine with a liberal editorial line.
+    terms: "Publishes its own RSS page and user agreement: no bar on feeds. robots.txt allows."
+  - id: motherjones
+    name: Mother Jones
+    feed: https://www.motherjones.com/feed/
+    side: left
+    country: US
+    state_funded: false
+    reason: Nonprofit magazine with an openly progressive investigative focus.
+    terms: "Terms say feeds are free for personal, non-commercial use with attribution. robots.txt allows."
+  - id: newrepublic
+    name: The New Republic
+    feed: https://newrepublic.com/rss.xml
+    side: left
+    country: US
+    state_funded: false
+    reason: Long-standing liberal opinion magazine.
+    terms: "Terms of use read: no bar on feeds. robots.txt allows."
+  - id: thenation
+    name: The Nation
+    feed: https://www.thenation.com/feed/?post_type=article
+    side: left
+    country: US
+    state_funded: false
+    reason: Self-described progressive weekly.
+    terms: "Terms of use read: no bar on feeds. robots.txt allows."
+  - id: intercept
+    name: The Intercept
+    feed: https://theintercept.com/feed/?rss
+    side: left
+    country: US
+    state_funded: false
+    reason: Adversarial investigative outlet from the left, often critical of both parties.
+    terms: "Terms of use read: no bar on feeds. robots.txt allows."
+    enabled: false   # held so left and right counts stay close; switch on if you want it
+  - id: dailykos
+    name: Daily Kos
+    feed: https://www.dailykos.com/blogs/main.rss
+    side: left
+    country: US
+    state_funded: false
+    reason: Community blog network openly aligned with the Democratic left.
+    terms: "Terms of service read: no bar on feeds. robots.txt allows."
+    enabled: false   # held for balance, as above
+
+  # ---------------------------------------------------------------- centre
+  - id: cbs
+    name: CBS News
+    feed: https://www.cbsnews.com/latest/rss/main
+    side: centre
+    country: US
+    state_funded: false
+    reason: Mainstream US broadcaster; straight news reporting.
+    terms: "Publishes an RSS Feeds page for readers. Terms bar unauthorised scraping; an official feed is not that. robots.txt allows."
+  - id: abcnews
+    name: ABC News (US)
+    feed: https://abcnews.go.com/abcnews/topstories
+    side: centre
+    country: US
+    state_funded: false
+    reason: Mainstream US broadcaster; straight news reporting.
+    terms: "Its RSS page says headlines are available to facilitate reading in news aggregators. robots.txt allows."
+  - id: nbcnews
+    name: NBC News
+    feed: https://feeds.nbcnews.com/nbcnews/public/news
+    side: centre
+    country: US
+    state_funded: false
+    reason: Mainstream US broadcaster; straight news reporting.
+    terms: "Publishes an RSS page. NBCUniversal terms read: no feed-specific bar. robots.txt allows."
+  - id: csmonitor
+    name: The Christian Science Monitor
+    feed: https://rss.csmonitor.com/feeds/all
+    side: centre
+    country: US
+    state_funded: false
+    reason: Nonprofit daily with a deliberately non-partisan news approach.
+    terms: "RSS page: files offered to individuals for personal viewing in an RSS reader. Fits private reading."
+  - id: skynews
+    name: Sky News
+    feed: https://feeds.skynews.com/feeds/rss/world.xml
+    side: centre
+    country: UK
+    state_funded: false
+    reason: UK broadcaster bound by impartiality rules; straight news reporting.
+    terms: "Publishes an RSS page inviting feed readers. robots.txt allows."
+  - id: cbc
+    name: CBC News
+    feed: https://www.cbc.ca/webfeed/rss/rss-topstories
+    side: centre
+    country: Canada
+    state_funded: true
+    reason: Canadian public broadcaster; straight news reporting.
+    terms: "Publishes an RSS page inviting feed readers. robots.txt allows."
+  - id: straitstimes
+    name: The Straits Times
+    feed: https://www.straitstimes.com/news/world/rss.xml
+    side: not_rated
+    country: Singapore
+    state_funded: false
+    reason: Asian regional paper; left/right does not fit it and press freedom there is limited.
+    terms: "Publishes an RSS Feeds page. robots.txt allows."
+  - id: euronews
+    name: Euronews
+    feed: https://www.euronews.com/rss
+    side: centre
+    country: France
+    state_funded: false
+    reason: Pan-European broadcaster; straight news reporting.
+    terms: "Publishes its feed openly; terms read: no feed bar. robots.txt allows."
+
+  # ---------------------------------------------------------------- right
+  - id: foxnews
+    name: Fox News
+    feed: https://moxie.foxnews.com/google-publisher/latest.xml
+    side: right
+    country: US
+    state_funded: false
+    reason: News desk is mainstream; opinion programming and editorial line lean right.
+    terms: "Its RSS page: free headlines for personal, non-commercial use. This is the feed that page lists. robots.txt allows."
+  - id: breitbart
+    name: Breitbart News
+    feed: https://feeds.feedburner.com/breitbart
+    side: right
+    country: US
+    state_funded: false
+    reason: Openly populist-right news and opinion site.
+    terms: "Official feed. Terms license display for personal use, which private reading is. robots.txt allows."
+  - id: freebeacon
+    name: Washington Free Beacon
+    feed: https://freebeacon.com/feed/
+    side: right
+    country: US
+    state_funded: false
+    reason: Conservative investigative and opinion outlet.
+    terms: "Terms of use read: no bar on feeds. robots.txt allows."
+  - id: theblaze
+    name: TheBlaze
+    feed: https://www.theblaze.com/feeds/feed.rss
+    side: right
+    country: US
+    state_funded: false
+    reason: Conservative news and commentary outlet.
+    terms: "Terms grant personal, non-commercial access: fits private reading. robots.txt allows."
+  - id: thedispatch
+    name: The Dispatch
+    feed: https://thedispatch.com/feed/
+    side: right
+    country: US
+    state_funded: false
+    reason: Centre-right outlet that is often critical of the populist right; label is a close call.
+    terms: "Its RSS page: feeds for personal use in a news reader. robots.txt allows."
+  - id: nypost
+    name: New York Post
+    feed: https://nypost.com/feed/
+    side: right
+    country: US
+    state_funded: false
+    reason: Tabloid with a right-leaning editorial line.
+    terms: "Publishes an RSS page, but its terms bar automated collection with wording I could not settle. Owner to decide."
+    enabled: false
+  - id: washexaminer
+    name: Washington Examiner
+    feed: https://www.washingtonexaminer.com/feed
+    side: right
+    country: US
+    state_funded: false
+    reason: Conservative news and opinion outlet.
+    terms: "Terms page did not load as text, so I could not read it. Held."
+    enabled: false
+  - id: dailywire
+    name: The Daily Wire
+    feed: https://www.dailywire.com/feeds/rss.xml
+    side: right
+    country: US
+    state_funded: false
+    reason: Conservative commentary and news outlet.
+    terms: "Terms page did not load as text, so I could not read it. Held."
+    enabled: false
+  - id: nationalreview
+    name: National Review
+    feed: https://www.nationalreview.com/feed/
+    side: right
+    country: US
+    state_funded: false
+    reason: Long-standing conservative magazine.
+    terms: "Its terms and RSS pages refused my client (403), so I could not read them. Held."
+    enabled: false
+  - id: washtimes
+    name: The Washington Times
+    feed: https://www.washingtontimes.com/rss/headlines/news/
+    side: right
+    country: US
+    state_funded: false
+    reason: Conservative daily.
+    terms: "Its terms and RSS pages refused my client (403), so I could not read them. Held."
+    enabled: false
+
+  # ---------------------------------------------------------------- not rated
+  - id: reason
+    name: Reason
+    feed: https://reason.com/feed/
+    side: not_rated
+    country: US
+    state_funded: false
+    reason: Libertarian magazine; does not map cleanly onto left or right.
+    terms: "Publishes an RSS page; terms read: no feed bar. robots.txt allows."
+  - id: propublica
+    name: ProPublica
+    feed: https://feeds.propublica.org/propublica/main
+    side: not_rated
+    country: US
+    state_funded: false
+    reason: Nonprofit investigative newsroom; specialist, so not placed on the scale.
+    terms: "Legal page read: no bar on its feed. Feed host has no robots.txt."
+  - id: spiked
+    name: spiked
+    feed: https://www.spiked-online.com/feed/
+    side: not_rated
+    country: UK
+    state_funded: false
+    reason: Contrarian UK libertarian site; does not map onto a US-style left or right.
+    terms: "Terms allow personal, non-commercial use. robots.txt allows."
+  - id: fortune
+    name: Fortune
+    feed: https://fortune.com/feed/
+    side: not_rated
+    country: US
+    state_funded: false
+    reason: Business magazine; specialist.
+    terms: "Publishes an RSS page; terms read: no feed bar. robots.txt allows."
+  - id: businessinsider
+    name: Business Insider
+    feed: https://feeds.businessinsider.com/custom/all
+    side: not_rated
+    country: US
+    state_funded: false
+    reason: Business and general news; specialist.
+    terms: "Terms invite readers to sign up for RSS feeds. robots.txt allows."
+
+# Looked at and left out. Not loaded by the collector; kept here so the check is on record.
+excluded:
+  - {name: The Times of India, why: "RSS terms forbid displaying or aggregating the feed."}
+  - {name: Newsmax, why: "Terms bar building a database from its content; RSS policy limited to headline use in a reader."}
+  - {name: Daily Mail, why: "Terms reserve all automated access and data mining; no licence implied."}
+  - {name: The Telegraph, why: "Its site answers automated clients with a paid access-token wall, so it does not want this use."}
+  - {name: Daily Caller, why: "Terms forbid any automated device or process to copy, monitor or index."}
+  - {name: Newsweek, why: "Terms forbid any automated means of accessing or collecting content."}
+  - {name: South China Morning Post, why: "Terms forbid any automated system to access or extract content for any purpose."}
+  - {name: The Times of Israel, why: "robots.txt disallows the feed."}
+  - {name: The Australian, why: "robots.txt disallows the feed, and the host refused connections."}
+  - {name: The Atlantic, why: "robots.txt disallows the feed."}
+  - {name: The Independent, why: "Refused with HTTP 429."}
+  - {name: USA Today, why: "Refused with HTTP 402."}
+  - {name: Al Arabiya English, why: "Refused with HTTP 403."}
+  - {name: RNZ, why: "Refused with HTTP 403."}
+  - {name: Just the News, why: "Refused with HTTP 403."}
+  - {name: The American Prospect, why: "Refused with HTTP 429."}
+  - {name: CNN, why: "Its public feed is stale: newest item is from April 2024."}
+  - {name: Salon, why: "Feed stale since 2026-11-05 and its last post is a goodbye."}
+  - {name: HuffPost, why: "Feed answers with no entries."}
+  - {name: MSNBC / MS NOW, why: "No working feed found (404)."}
+  - {name: The Spectator, why: "Feed address 404."}
+  - {name: Reuters, why: "No public feed (404)."}
+  - {name: Jacobin, why: "Terms page could not be read."}
+  - {name: Common Dreams, why: "Terms page could not be found."}
+  - {name: ABC Australia, why: "Terms page refused my client (403), so I could not read it."}
+  - {name: The Hindu, why: "Terms not read."}

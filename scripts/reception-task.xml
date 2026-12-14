@@ -1,0 +1,46 @@
+<?xml version="1.0" encoding="UTF-16"?>
+<!-- Template. Do not import as is: docs/reception.md has the command that fills in
+     @PROJECT_DIR@ and writes the UTF-16 copy Task Scheduler needs. -->
+<Task version="1.4" xmlns="http://schemas.microsoft.com/windows/2004/02/mit/task">
+  <RegistrationInfo>
+    <Description>Signal Harvester, Reception R1: read headlines from extra outlets, hourly. Headlines and links only; no AI, no GPU. Never between 05:30 and 07:00.</Description>
+  </RegistrationInfo>
+  <Triggers>
+    <!-- 07:00, then every hour for 22 h: last run 05:00. Nothing from 05:30 to 07:00. -->
+    <CalendarTrigger>
+      <Repetition>
+        <Interval>PT1H</Interval>
+        <Duration>PT22H30M</Duration>
+        <StopAtDurationEnd>true</StopAtDurationEnd>
+      </Repetition>
+      <StartBoundary>2026-12-12T07:00:00</StartBoundary>
+      <Enabled>true</Enabled>
+      <ScheduleByDay><DaysInterval>1</DaysInterval></ScheduleByDay>
+    </CalendarTrigger>
+  </Triggers>
+  <Principals>
+    <Principal id="Author">
+      <LogonType>InteractiveToken</LogonType>
+      <RunLevel>LeastPrivilege</RunLevel>
+    </Principal>
+  </Principals>
+  <Settings>
+    <MultipleInstancesPolicy>IgnoreNew</MultipleInstancesPolicy>
+    <DisallowStartIfOnBatteries>false</DisallowStartIfOnBatteries>
+    <StopIfGoingOnBatteries>false</StopIfGoingOnBatteries>
+    <StartWhenAvailable>false</StartWhenAvailable>
+    <ExecutionTimeLimit>PT10M</ExecutionTimeLimit>
+    <Hidden>true</Hidden>
+    <Enabled>true</Enabled>
+    <AllowStartOnDemand>true</AllowStartOnDemand>
+    <Priority>9</Priority>
+  </Settings>
+  <Actions Context="Author">
+    <!-- pythonw has no console window, so nothing flashes on screen. -->
+    <Exec>
+      <Command>@PROJECT_DIR@\.venv\Scripts\pythonw.exe</Command>
+      <Arguments>-m harvester.reception collect</Arguments>
+      <WorkingDirectory>@PROJECT_DIR@</WorkingDirectory>
+    </Exec>
+  </Actions>
+</Task>
