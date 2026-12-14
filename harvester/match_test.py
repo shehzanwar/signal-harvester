@@ -471,7 +471,6 @@ def topup_pool(db: str | Path, out_dir: str | Path, seed: int = 20261215, per_ki
     private = json.loads((d / "pool_private.json").read_text(encoding="utf-8"))
     have = {pair_key(p["a_id"], p["b_id"]) for p in private.values()}
     rows = [json.loads(line) for line in (d / "pool.jsonl").read_text(encoding="utf-8").splitlines() if line.strip()]
-    n_new = 0
     topup: list[dict[str, Any]] = []
     for kind, lst in kinds.items():
         lst = list(dict.fromkeys(lst))
