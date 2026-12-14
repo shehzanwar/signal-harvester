@@ -183,3 +183,92 @@ def test_default_dir_resolution(tmp_path, monkeypatch):
     assert be.default_dir() == be.REL_DIR  # a local one wins
     monkeypatch.setenv("BLIND_DIR", str(tmp_path / "x"))
     assert be.default_dir() == tmp_path / "x"
+
+
+def _claude_rows(n=40):
+    labs = ["T1", "T2", "T3", "NOISE", "NOT_ARTICLE"]
+    rows = [{"item": i, "id": f"id{i:03d}", "repeat": False, "label": labs[i % 5], "reason": f"why {i}", "ts": "t"}
+            for i in range(n)]
+    rows += [{"item": n + k, "id": f"id{k:03d}", "repeat": True, "label": rows[k]["label"] if k % 2 else "T3",
+              "reason": "", "ts": "t"} for k in range(4)]
+    return rows
+
+
+def test_claude_self_agreement_and_review_set():
+    rows = _claude_rows()
+    sa = be.claude_self_agreement(rows)
+    assert sa["repeats"] == 4 and sa["agree"] == 2 + (rows[0]["label"] == "T3") + (rows[2]["label"] == "T3")
+    key = be.claude_key(rows)
+    assert len(key) == 40
+    rs = be.make_review_set(key, seed=9)
+    crit = {i for i, v in key.items() if v["label"] in ("T1", "T2")}
+    assert set(rs["critical_notable"]) == crit and len(rs["random"]) == 20
+    assert set(rs["ids"]) == crit | set(rs["random"]) and not crit & set(rs["random"])
+    assert rs == be.make_review_set(key, seed=9)
+
+
+def _review_dir(tmp_path):
+    stories = _make_dir(tmp_path)
+    (tmp_path / "labels.jsonl").unlink()
+    (tmp_path / "tiers.json").write_text(json.dumps({"T1": "a", "T2": "b", "T3": "c", "NOISE": "d"}))
+    rows = _claude_rows()
+    be.write_jsonl(tmp_path / "claude_labels.jsonl", rows)
+    rs = be.make_review_set(be.claude_key(rows), seed=2)
+    (tmp_path / "review_set.json").write_text(json.dumps(rs))
+    return stories, rows, rs
+
+
+def test_review_session_blind_then_disagreements(tmp_path):
+    from harvester.blind_label import ReviewSession
+
+    _, rows, rs = _review_dir(tmp_path)
+    claude = be.claude_key(rows)
+    s = ReviewSession(tmp_path)
+    n = len(rs["ids"])
+    first = s.story(None)
+    assert first["total"] == n and "claude" not in first and "mine" not in first
+    # agree on all but two
+    wrong = set(rs["ids"][:2])
+    for pos, sid in enumerate(rs["ids"]):
+        s.label(pos, "NOISE" if sid in wrong and claude[sid]["label"] != "NOISE" else claude[sid]["label"])
+    items = s.items()
+    disagreements = [i for i, ph in items if ph == "final"]
+    assert 0 < len(disagreements) <= 2
+    nxt = s.story(None)
+    assert nxt["pos"] == n and nxt["claude"]["reason"].startswith("why") and nxt["mine"]
+    for k, sid in enumerate(disagreements):
+        s.label(n + k, "T3")
+    assert s.story(None)["finished"]
+    key = be.key_labels(tmp_path)
+    assert all(key[i] == {"label": "T3", "source": "owner"} for i in disagreements)
+    unreviewed = [i for i in claude if i not in rs["ids"]]
+    assert unreviewed and all(key[i]["source"] == "claude" and key[i]["label"] == claude[i]["label"] for i in unreviewed)
+    ag = be.agreement(claude, be.read_review(tmp_path / "review_labels.jsonl"), rs["random"])
+    assert ag["reviewed"] == 20 and 0 <= ag["agree"] <= 20
+    with pytest.raises(ValueError):
+        s.label(n + len(disagreements), "T1")  # beyond the list
+
+
+def test_split_records_label_source(tmp_path):
+    _, rows, rs = _review_dir(tmp_path)
+    be.write_jsonl(tmp_path / "review_labels.jsonl", [
+        {"ts": "t", "pos": 0, "story_id": rs["ids"][0], "phase": "blind", "label": "T3"},
+        {"ts": "t", "pos": 1, "story_id": rs["ids"][0], "phase": "final", "label": "NOISE"}])
+    m = be.write_split(tmp_path, seed=4)
+    assert m["counts"]["label_source"]["owner"] == 1 and m["counts"]["label_source"]["claude"] == 39
+    rows_out = be.load_tuning(tmp_path)
+    assert {r["label_source"] for r in rows_out} <= {"owner", "claude"}
+    assert "claude_labels.jsonl" in m["sha256"]
+
+
+def test_merge_claude_labels(tmp_path):
+    (tmp_path / "claude_batches").mkdir()
+    (tmp_path / "claude_items.json").write_text(json.dumps([
+        {"item": 0, "story_id": "a", "repeat": False}, {"item": 1, "story_id": "a", "repeat": True}]))
+    (tmp_path / "claude_batches" / "out_01.jsonl").write_text(
+        '{"item": 0, "label": "T2", "reason": "r"}\n{"item": 1, "label": "T3", "reason": "r"}\n')
+    rows = be.merge_claude_labels(tmp_path)
+    assert [r["repeat"] for r in rows] == [False, True]
+    (tmp_path / "claude_batches" / "out_01.jsonl").write_text('{"item": 0, "label": "XX"}\n')
+    with pytest.raises(ValueError):
+        be.merge_claude_labels(tmp_path)

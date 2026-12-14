@@ -16,7 +16,7 @@ from http.server import BaseHTTPRequestHandler, HTTPServer, ThreadingHTTPServer
 from pathlib import Path
 from typing import Any
 
-from harvester.blind_eval import LABELS, opening, read_labels
+from harvester.blind_eval import LABELS, claude_key, opening, read_labels, read_review
 
 N_REPEATS = 10
 MIN_GAP = 25  # a repeat shows at least this many stories after its first showing
@@ -112,7 +112,7 @@ button{font:inherit;padding:10px 14px;border:1px solid #888;border-radius:6px;ba
 button kbd{font-size:12px;color:#666;margin-right:6px}
 button.sel{background:#1d1d1b;color:#fff}button.sel kbd{color:#ccc}
 .defs{font-size:13px;max-height:88vh;overflow:auto}.defs h3{margin:.8em 0 .2em;font-size:14px}
-.defs p{margin:0;white-space:pre-wrap}.prog{margin-top:14px;color:#666;font-size:14px}
+.defs p{margin:0;white-space:pre-wrap}.hint{background:#fff6d6;border:1px solid #e0c96a;border-radius:6px;padding:10px;margin-bottom:12px;font-size:15px}.prog{margin-top:14px;color:#666;font-size:14px}
 </style>
 <div class="wrap"><div class="card" id="main"><p>Loading…</p></div>
 <div class="card defs" id="defs"></div></div>
@@ -130,7 +130,8 @@ async function show(pos){
   cur=await api("/api/story"+(pos==null?"":"?pos="+pos));
   const m=document.getElementById("main");
   if(cur.finished){m.innerHTML="<h1>All done</h1><p>"+cur.done+" labels saved. Press Save and quit, then tell Claude.</p><div class='btns'><button onclick='quit()'>Save and quit</button> <button onclick='back()'><kbd>B</kbd>Back</button></div>";return;}
-  m.innerHTML="<div class='meta'>"+esc(cur.source)+" &middot; "+esc(cur.date)+"</div><h1>"+esc(cur.title)+"</h1><div class='body'>"+esc(cur.opening)+"</div><div class='btns'>"+
+  const hint=cur.claude?"<div class='hint'>Second look. You said <b>"+esc(cur.mine)+"</b>; Claude said <b>"+esc(cur.claude.label)+"</b>: "+esc(cur.claude.reason)+"<br>Pick the final tier.</div>":"";
+  m.innerHTML=hint+"<div class='meta'>"+esc(cur.source)+" &middot; "+esc(cur.date)+"</div><h1>"+esc(cur.title)+"</h1><div class='body'>"+esc(cur.opening)+"</div><div class='btns'>"+
    NAMES.map(([k,n],i)=>"<button data-k='"+k+"' class='"+(cur.label===k?"sel":"")+"' onclick=\\"pick('"+k+"')\\"><kbd>"+(i+1)+"</kbd>"+n+"</button>").join("")+
    "<button onclick='back()'><kbd>B</kbd>Back</button><button onclick='quit()'><kbd>Q</kbd>Save and quit</button></div><div class='prog'>Story "+(cur.pos+1)+" of "+cur.total+" &middot; "+cur.done+" saved. Saved after every click.</div>";
 }
@@ -199,6 +200,88 @@ def serve(blind_dir: str | Path, host: str = "127.0.0.1", port: int = 8765) -> N
     srv = ThreadingHTTPServer((host, port), make_handler(session, ref))
     ref.append(srv)
     print(f"Labelling page: http://{host}:{port}/  ({session.first_open()} of {len(session.order)} done). "
+          "Press Q on the page, or Ctrl+C here, to stop.")
+    try:
+        srv.serve_forever()
+    except KeyboardInterrupt:
+        pass
+    finally:
+        srv.server_close()
+
+
+NAMES = {"T1": "Critical", "T2": "Notable", "T3": "T3", "NOISE": "Noise", "NOT_ARTICLE": "Not a real article"}
+
+
+class ReviewSession:
+    """Owner reviews Claude's labels. Pass 1: label each review story blind (Claude's label is
+    never sent). Pass 2: only where the owner differs, show Claude's label and reason; the owner
+    picks the final tier. Saved to review_labels.jsonl on every click."""
+
+    def __init__(self, blind_dir: str | Path):
+        self.dir = Path(blind_dir)
+        self.lock = threading.Lock()
+        self.stories = {s["id"]: s for s in
+                        (json.loads(x) for x in (self.dir / "pool.jsonl").read_text(encoding="utf-8").splitlines() if x.strip())}
+        self.tiers = json.loads((self.dir / "tiers.json").read_text(encoding="utf-8"))
+        rows = [json.loads(x) for x in (self.dir / "claude_labels.jsonl").read_text(encoding="utf-8").splitlines() if x.strip()]
+        self.claude = claude_key(rows)
+        self.base = json.loads((self.dir / "review_set.json").read_text(encoding="utf-8"))["ids"]
+        self.labels_path = self.dir / "review_labels.jsonl"
+
+    def items(self) -> list[tuple[str, str]]:
+        """[(story_id, phase)]: all blind items, then (once those are done) the disagreements."""
+        rev = read_review(self.labels_path)
+        out = [(i, "blind") for i in self.base]
+        if all("blind" in rev.get(i, {}) for i in self.base):
+            out += [(i, "final") for i in self.base if rev[i]["blind"] != self.claude[i]["label"]]
+        return out
+
+    @property
+    def order(self) -> list[tuple[str, str]]:
+        return self.items()
+
+    def first_open(self) -> int:
+        rev = read_review(self.labels_path)
+        return next((n for n, (i, ph) in enumerate(self.items()) if ph not in rev.get(i, {})), len(self.items()))
+
+    def story(self, pos: int | None) -> dict[str, Any]:
+        with self.lock:
+            items, rev = self.items(), read_review(self.labels_path)
+            if pos is None:
+                pos = next((n for n, (i, ph) in enumerate(items) if ph not in rev.get(i, {})), len(items))
+            base = {"pos": pos, "total": len(items), "done": sum(ph in rev.get(i, {}) for i, ph in items)}
+            if pos >= len(items):
+                return {**base, "finished": True}
+            sid, phase = items[pos]
+            s = self.stories[sid]
+            out = {**base, "finished": False, "source": s["feed_name"], "date": s["published_at"][:10],
+                   "title": s["title"], "opening": opening(s["text"]), "label": rev.get(sid, {}).get(phase)}
+            if phase == "final":
+                c = self.claude[sid]
+                out["claude"] = {"label": NAMES[c["label"]], "reason": c["reason"]}
+                out["mine"] = NAMES[rev[sid]["blind"]]
+            return out
+
+    def label(self, pos: int, label: str) -> int:
+        items = self.items()
+        if label not in LABELS or not 0 <= pos < len(items):
+            raise ValueError("bad label or position")
+        sid, phase = items[pos]
+        rec = {"ts": datetime.now(UTC).isoformat(timespec="seconds"), "pos": pos, "story_id": sid,
+               "phase": phase, "label": label}
+        with self.lock:
+            with self.labels_path.open("a", encoding="utf-8") as f:
+                f.write(json.dumps(rec) + "\n")
+                f.flush()
+        return pos + 1
+
+
+def serve_review(blind_dir: str | Path, host: str = "127.0.0.1", port: int = 8766) -> None:
+    session = ReviewSession(blind_dir)
+    ref: list[HTTPServer] = []
+    srv = ThreadingHTTPServer((host, port), make_handler(session, ref))  # type: ignore[arg-type]
+    ref.append(srv)
+    print(f"Review page: http://{host}:{port}/  ({len(session.base)} stories first, then only the ones we differ on). "
           "Press Q on the page, or Ctrl+C here, to stop.")
     try:
         srv.serve_forever()

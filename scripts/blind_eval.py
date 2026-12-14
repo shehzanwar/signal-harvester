@@ -127,6 +127,41 @@ def cmd_split(a: argparse.Namespace) -> None:
     print(json.dumps(m["counts"], indent=1))
 
 
+def cmd_claude_batches(a: argparse.Namespace) -> None:
+    print(be.make_claude_batches(a.dir, a.seed), "batch files written to", Path(a.dir) / "claude_batches")
+
+
+def cmd_claude_merge(a: argparse.Namespace) -> None:
+    rows = be.merge_claude_labels(a.dir)
+    key = be.claude_key(rows)
+    print("claude labels:", dict(Counter(v["label"] for v in key.values())))
+    sa = be.claude_self_agreement(rows)
+    print(f"self-agreement on repeats: {sa['agree']}/{sa['repeats']}")
+    for x in sa["disagreements"]:
+        print("  ", x)
+    rs = be.make_review_set(key, a.seed)
+    (Path(a.dir) / "review_set.json").write_text(json.dumps(rs, indent=1), encoding="utf-8")
+    print(f"review set: {len(rs['ids'])} stories ({len(rs['critical_notable'])} Critical/Notable by Claude + {len(rs['random'])} random), seed {a.seed}")
+
+
+def cmd_review(a: argparse.Namespace) -> None:
+    from harvester.blind_label import serve_review
+
+    serve_review(a.dir, a.host, a.port)
+
+
+def cmd_review_report(a: argparse.Namespace) -> None:
+    d = Path(a.dir)
+    rows = [json.loads(x) for x in (d / "claude_labels.jsonl").read_text(encoding="utf-8").splitlines() if x.strip()]
+    claude = be.claude_key(rows)
+    rs = json.loads((d / "review_set.json").read_text(encoding="utf-8"))
+    rev = be.read_review(d / "review_labels.jsonl")
+    print("random 20:", be.agreement(claude, rev, rs["random"]))
+    print("Critical/Notable:", be.agreement(claude, rev, rs["critical_notable"]))
+    print("final key sources:", dict(Counter(v["source"] for v in be.key_labels(d).values())))
+    print("key labels:", dict(Counter(v["label"] for v in be.key_labels(d).values())))
+
+
 def main() -> None:
     p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     p.add_argument("--dir", default=None, help="default: output/eval/blind-v1 here or in the main checkout")
@@ -144,6 +179,17 @@ def main() -> None:
     sl.add_argument("--port", type=int, default=8765)
     sl.set_defaults(fn=cmd_label)
     sub.add_parser("report").set_defaults(fn=cmd_report)
+    sb = sub.add_parser("claude-batches", help="batch files for the blind Claude labeller")
+    sb.add_argument("--seed", type=int, required=True)
+    sb.set_defaults(fn=cmd_claude_batches)
+    sm = sub.add_parser("claude-merge", help="merge Claude's batch outputs, build the review set")
+    sm.add_argument("--seed", type=int, required=True)
+    sm.set_defaults(fn=cmd_claude_merge)
+    sr = sub.add_parser("review", help="the owner reviews Claude's labels (blind pass, then disagreements)")
+    sr.add_argument("--host", default="127.0.0.1")
+    sr.add_argument("--port", type=int, default=8766)
+    sr.set_defaults(fn=cmd_review)
+    sub.add_parser("review-report", help="owner vs Claude agreement").set_defaults(fn=cmd_review_report)
     ss = sub.add_parser("split")
     ss.add_argument("--seed", type=int, required=True)
     ss.set_defaults(fn=cmd_split)
