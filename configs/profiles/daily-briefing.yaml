@@ -568,9 +568,9 @@ tiers:
       rule: kind_min
       params: {numeric_kind: transfer, free_kinds: [season_ending_injury, championship_result], threshold: 50, rates: {GBP: 1.0, EUR: 0.85, USD: 0.75}}
     - id: product_launch
-      text: "Major product launch from Apple, Google, Microsoft, Meta or Amazon with a confirmed ship date"
+      text: "Confirmed release or change that materially alters capability, competition, price or access in a major sector (a major product or AI model launch, a platform opening or closing, a large price change)"
     - id: cve_exploited
-      text: "CVE with active exploitation in the wild and a vendor patch available"
+      text: "CVE with active exploitation in the wild (a vendor patch being available is noted but does not decide)"
     - id: record_protests
       text: "Nationwide protests confirmed at record scale ('largest in a decade' or more), or a declared national state of emergency"
     - id: national_figure_charged
@@ -606,6 +606,10 @@ tiers:
         event_kind: "attack_on_leader (a confirmed attack or assassination attempt against a sitting head of state or government) or other"
       rule: kind_min
       params: {free_kinds: [attack_on_leader]}
+    # v17 exception: LAST on purpose (list order matters to the 8B model). Kept only when the first
+    # pass's rationale names one of the items above (see EnrichmentClient._exception_names_item).
+    - id: comparable_exception
+      text: "None of the items above fits, but the article establishes a concrete new fact that materially changes a situation or breaks an established expectation and is comparable to one of the items above (not just a prominent, controversial or viral subject)"
 
 llm:
   backend: llamacpp
