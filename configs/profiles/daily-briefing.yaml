@@ -566,6 +566,11 @@ tiers:
       rule: kind_min
       params: {free_kinds: [attack_on_leader]}
 
+# CPU embedding model for matching stories by meaning (E1). Off until the owner turns it on.
+embeddings:
+  enabled: false
+  recipe: title+summary
+
 llm:
   backend: llamacpp
   model: harvester-enrich

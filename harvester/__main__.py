@@ -66,6 +66,11 @@ def main() -> None:
         help="Re-enrich only articles enriched with this exact prompt version (e.g. v1)",
     )
 
+    # embed-backfill
+    eb = sub.add_parser("embed-backfill", help="Store vectors for recent enriched articles that have none")
+    eb.add_argument("--days", type=int, default=30, metavar="N", help="How far back to look (default: 30)")
+    eb.add_argument("--limit", type=int, default=None, metavar="N", help="Stop after N articles")
+
     # weekly-digest
     wd = sub.add_parser("weekly-digest", help="Generate a week-in-review Markdown digest")
     wd.add_argument(
@@ -379,6 +384,14 @@ def main() -> None:
             stale=getattr(args, "stale", False),
             prompt_version=getattr(args, "prompt_version", None),
         )
+        return
+
+    # ── embed-backfill ────────────────────────────────────────────────────────
+    if args.command == "embed-backfill":
+        from harvester.config import load_profile
+        from harvester.pipeline import embed_backfill
+
+        embed_backfill(load_profile(args.profile), days=args.days, limit=args.limit)
         return
 
     # ── eval ──────────────────────────────────────────────────────────────────

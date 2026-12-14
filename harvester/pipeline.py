@@ -11,6 +11,7 @@ from harvester.enrich.prompts import PROMPT_VERSION
 from harvester.stages.briefing import build_briefing_summary
 from harvester.stages.cluster import cluster_recent
 from harvester.stages.context import RunContext
+from harvester.stages.embed import embed_new
 from harvester.stages.enrich import enrich_articles
 from harvester.stages.export import write_outputs
 from harvester.stages.extract import extract_texts
@@ -26,7 +27,7 @@ log = logging.getLogger(__name__)
 
 def run_pipeline(cfg: ProfileConfig) -> dict[str, int]:
     """
-    Execute a full pipeline run: fetch -> extract -> enrich -> cluster -> social -> write.
+    Execute a full pipeline run: fetch -> extract -> enrich -> embed -> cluster -> social -> write.
     Returns counts dict. Individual article failures are isolated.
 
     Each stage lives in harvester/stages/; this function only wires them together.
@@ -41,6 +42,7 @@ def run_pipeline(cfg: ProfileConfig) -> dict[str, int]:
 
     extract_texts(ctx, new_articles)
     client = enrich_articles(ctx)
+    embed_new(ctx)
     cluster_recent(ctx)
     enriched_today = fetch_social(ctx, new_articles)
     write_outputs(ctx)
@@ -134,3 +136,27 @@ def backfill(
                 fail += 1
 
     print(f"Backfill complete: {success} enriched, {fail} failed (of {len(articles)} total)")
+
+
+def embed_backfill(cfg: ProfileConfig, days: int = 30, limit: int | None = None) -> None:
+    """Embed enriched articles of the last `days` days that have no vector yet. Safe to
+    stop and rerun: finished batches are stored, existing rows are skipped."""
+    from datetime import UTC, datetime, timedelta
+
+    from harvester.embed import EmbeddingServer, embed_articles, recipe_model
+
+    emb = cfg.embeddings
+    db = Database.from_config(cfg)
+    db.init_schema()
+    since = (datetime.now(UTC) - timedelta(days=days)).isoformat()
+    todo = db.get_articles_to_embed(recipe_model(emb.recipe), since=since, limit=limit)
+    print(f"{len(todo):,} article(s) from the last {days} days need a vector ({recipe_model(emb.recipe)}).")
+    if not todo:
+        return
+    with EmbeddingServer(emb) as server:
+        if not server.ok:
+            print("The embedding server did not start (see logs/embed-server.log). Nothing stored.")
+            return
+        r = embed_articles(db, todo, emb, server.client)
+    print(f"Embedded {r['embedded']:,}, failed {r['failed']:,}, in {r['secs']:.0f}s "
+          f"({r['per_article_ms']:.0f} ms each).")

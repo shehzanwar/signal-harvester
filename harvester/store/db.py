@@ -7,6 +7,7 @@ from pathlib import Path
 from harvester.config import ProfileConfig
 from harvester.store.articles import ArticlesMixin
 from harvester.store.base import StoreBase, _article_id
+from harvester.store.embeddings import EmbeddingsMixin
 from harvester.store.feeds import FeedsMixin
 from harvester.store.queries import QueriesMixin
 from harvester.store.retention import RetentionMixin
@@ -20,7 +21,7 @@ __all__ = ["Database", "_article_id"]
 
 class Database(
     SchemaMixin, ArticlesMixin, QueriesMixin, StatsMixin,
-    SignalsMixin, FeedsMixin, RunsMixin, RetentionMixin, StoreBase,
+    SignalsMixin, FeedsMixin, RunsMixin, RetentionMixin, EmbeddingsMixin, StoreBase,
 ):
     @classmethod
     def from_config(cls, cfg: ProfileConfig) -> Database:

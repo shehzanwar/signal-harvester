@@ -84,6 +84,26 @@ class LLMConfig(BaseModel):
     pause_secs: float = Field(default=1.0, ge=0)
 
 
+class EmbeddingsConfig(BaseModel):
+    """CPU embedding model for matching stories by meaning (harvester/embed.py)."""
+
+    enabled: bool = False
+    model_path: str = "~/models/nomic-embed-text-v2-moe.Q8_0.gguf"
+    server_path: str = "~/llama.cpp-b13032/llama-server.exe"
+    # 127.0.0.2, not 127.0.0.1: this PC resets a share of new connections to 127.0.0.1.
+    host: str = "127.0.0.2"
+    port: int = 11436
+    threads: int = 4
+    recipe: Literal["title+text", "title+summary"] = "title+summary"
+    batch_size: int = Field(default=16, ge=1)
+    startup_timeout: int = 90
+    # The daily stage gives up after this long; the backfill finishes the rest.
+    budget_secs: int = 100
+    # Raw cosine mapped onto 0-1 (harvester/embed.py calibrate); measured by match_test.
+    sim_lo: float = 0.30
+    sim_hi: float = 0.80
+
+
 class PromptsConfig(BaseModel):
     enrichment: str = "prompts/enrichment.md"
 
@@ -188,6 +208,7 @@ class ProfileConfig(BaseModel):
     tiers: TierCriteria
     llm: LLMConfig = Field(default_factory=LLMConfig)
     prompts: PromptsConfig = Field(default_factory=PromptsConfig)
+    embeddings: EmbeddingsConfig = Field(default_factory=EmbeddingsConfig)
     output: OutputConfig = Field(default_factory=OutputConfig)
     schedule: ScheduleConfig = Field(default_factory=ScheduleConfig)
     retention: RetentionConfig = Field(default_factory=RetentionConfig)
