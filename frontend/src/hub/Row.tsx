@@ -4,7 +4,7 @@ import type { Story } from "../lib/home";
 import { IS_PRIVATE } from "../lib/session";
 import type { Article } from "../types";
 import { useHub } from "./context";
-import { filmMark, when } from "./format";
+import { ago, filmMark, when } from "./format";
 import { Icon } from "./Icon";
 import { href } from "./route";
 
@@ -90,6 +90,7 @@ export function Row({ article, story: given, variant = "slim", label, tier, obse
   // Lesser muted stories are left out of the lists; a Critical one is folded.
   // Judged on the report shown, which is a muted one only when there is no other.
   const muted = (story?.tier ?? article.tier) === "T1" ? hub.muted(article) : null;
+  const level = story?.tier ?? article.tier;
 
   if (muted && !revealed) {
     return (
@@ -120,12 +121,14 @@ export function Row({ article, story: given, variant = "slim", label, tier, obse
         {variant !== "slim" && article.enrich_summary && <p>{article.enrich_summary}</p>}
         <span className="meta">
           {story && hub.isNew(story) && <span className="new">New</span>}
-          {tier && <span><span className="tag">{article.tier}</span></span>}
+          {!tier && level === "T1" && <span className="crit">Critical</span>}
+          {!tier && level === "T2" && <span className="notable">Notable</span>}
+          {tier && <span><span className={`tag ${article.tier.toLowerCase()}`}>{article.tier}</span></span>}
           {read && <span>Read</span>}
           {saved && <span>Saved</span>}
           {label && <span>{label}</span>}
           <span>{outlets > 1 ? `${outlets} outlets` : article.feed_name}</span>
-          <span>{when(article.published_at)}</span>
+          <span title={when(article.published_at)}>{ago(article.published_at)}</span>
           {film && <span className="film">{film}</span>}
         </span>
       </a>

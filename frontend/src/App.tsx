@@ -3,6 +3,7 @@ import { PullIndicator } from "./components/PullIndicator";
 import { EditionBanner } from "./components/EditionBanner";
 import { SignInAgain } from "./components/SignInAgain";
 import { Toast } from "./components/Toast";
+import { BriefingScreen, ListScreen } from "./hub/Briefing";
 import { CardMenu } from "./hub/CardMenu";
 import { BottomBar } from "./hub/chrome";
 import { HubContext, type Hub } from "./hub/context";
@@ -40,6 +41,8 @@ function Screen({ page }: { page: Route }) {
     case "search": return <SearchScreen />;
     case "more": return <MoreScreen />;
     case "all": return <AllScreen />;
+    case "briefing": return <BriefingScreen />;
+    case "list": return <ListScreen kind={page.arg} />;
   }
   const Panel = PANELS[page.screen as keyof typeof PANELS];
   return Panel ? <Panel /> : <Home />;

@@ -1,6 +1,7 @@
-import { useEffect, useRef, useState, type ReactNode } from "react";
+import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
 import { useEdition } from "../lib/edition";
 import { SECTIONS, sectionOf } from "../lib/home";
+import { tabOrder } from "../lib/prefsData";
 import { useHub } from "./context";
 import { longDate, when } from "./format";
 import { Icon, type IconName } from "./Icon";
@@ -45,7 +46,7 @@ function useOnline(): boolean {
 }
 
 /** The date or section name, when the data was built, and the section tabs. */
-export function Masthead({ section }: { section?: string }) {
+export function Masthead({ section, line }: { section?: string; line?: ReactNode }) {
   const hub = useHub();
   const online = useOnline();
   const { status } = useEdition();
@@ -58,13 +59,26 @@ export function Masthead({ section }: { section?: string }) {
     if (hub.isNew(story)) counts.set(sectionOf(story), (counts.get(sectionOf(story)) ?? 0) + 1);
   }
 
+  // The fade on the right edge shows while there is more to scroll to.
+  const [more, setMore] = useState(false);
+  const measure = useCallback(() => {
+    const el = tabs.current;
+    if (el) setMore(el.scrollLeft + el.clientWidth < el.scrollWidth - 4);
+  }, []);
   useEffect(() => {
-    tabs.current?.querySelector("[aria-current]")?.scrollIntoView({ inline: "center", block: "nearest" });
-  }, [section]);
+    // The selected section is brought into view along the bar only: the page itself doesn't move.
+    const el = tabs.current;
+    const current = el?.querySelector<HTMLElement>("[aria-current]");
+    if (el && current) el.scrollLeft = current.offsetLeft - (el.clientWidth - current.offsetWidth) / 2;
+    measure();
+    window.addEventListener("resize", measure);
+    return () => window.removeEventListener("resize", measure);
+  }, [section, hub.prefs.categoryOrder, hub.prefs.pinnedSections, measure]);
 
-  const order = [...SECTIONS].sort(
-    (a, b) => hub.prefs.categoryOrder.indexOf(a.key) - hub.prefs.categoryOrder.indexOf(b.key),
-  );
+  const order = tabOrder(
+    SECTIONS.map((s) => s.key).sort((a, b) => hub.prefs.categoryOrder.indexOf(a) - hub.prefs.categoryOrder.indexOf(b)),
+    hub.prefs.pinnedSections,
+  ).map((key) => SECTIONS.find((s) => s.key === key)!);
   const title = section ? SECTIONS.find((s) => s.key === section)?.label : longDate.format(new Date());
 
   return (
@@ -74,8 +88,10 @@ export function Masthead({ section }: { section?: string }) {
         <p className="status">
           {updated && <span>{saved ? "Saved at" : "Updated"} {when(updated)}</span>}
         </p>
+        {line}
       </header>
-      <div className="tabs" ref={tabs}>
+      <div className={more ? "tabs-wrap fades" : "tabs-wrap"}>
+      <div className="tabs" ref={tabs} onScroll={measure}>
         <a href={href("home")} aria-current={section ? undefined : "page"}>Today</a>
         {order.map((s) => (
           <a key={s.key} href={href("s", s.key)} aria-current={section === s.key ? "page" : undefined}>
@@ -83,6 +99,7 @@ export function Masthead({ section }: { section?: string }) {
             {!!counts.get(s.key) && <sup aria-label={`${counts.get(s.key)} new`}>{counts.get(s.key)}</sup>}
           </a>
         ))}
+      </div>
       </div>
     </>
   );
