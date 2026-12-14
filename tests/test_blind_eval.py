@@ -272,3 +272,65 @@ def test_merge_claude_labels(tmp_path):
     (tmp_path / "claude_batches" / "out_01.jsonl").write_text('{"item": 0, "label": "XX"}\n')
     with pytest.raises(ValueError):
         be.merge_claude_labels(tmp_path)
+
+
+def _topup_dir(tmp_path, n=30):
+    ids = [f"t{i:03d}" for i in range(n)]
+    be.write_jsonl(tmp_path / "pool.jsonl", [
+        {"id": i, "feed_name": "F", "url": f"u{i}", "published_at": "2026-12-01T00:00:00+00:00",
+         "title": f"head {i}", "text": "body " * 20, "pool_source": "topup"} for i in ids]
+        + [{"id": "old", "feed_name": "F", "url": "uo", "published_at": "2026-12-01T00:00:00+00:00",
+            "title": "old", "text": "body " * 20}])
+    (tmp_path / "tiers.json").write_text(json.dumps({"T1": "a", "T2": "b", "T3": "c", "NOISE": "d"}))
+    return ids
+
+
+def test_topup_batches_two_orders_and_merge(tmp_path):
+    ids = _topup_dir(tmp_path)
+    assert be.make_topup_batches(tmp_path, "a", 1) == 2 and be.make_topup_batches(tmp_path, "b", 2) == 2
+    ia = [m["story_id"] for m in json.loads((tmp_path / "claude_items_a.json").read_text())]
+    ib = [m["story_id"] for m in json.loads((tmp_path / "claude_items_b.json").read_text())]
+    assert sorted(ia) == sorted(ib) == sorted(ids) and ia != ib  # old story left out, orders differ
+    batch = (tmp_path / "claude_batches_a" / "batch_01.jsonl").read_text()
+    assert "story_id" not in batch and "pool_source" not in batch
+    for tag in "ab":  # label everything T3, except a few
+        items = json.loads((tmp_path / f"claude_items_{tag}.json").read_text())
+        out = tmp_path / f"out_{tag}"
+        out.mkdir()
+        be.write_jsonl(out / "out_01.jsonl", [
+            {"item": m["item"], "label": "T2" if m["story_id"] == "t000" or (tag == "a" and m["story_id"] == "t001") else "T3",
+             "reason": "r"} for m in items])
+        be.merge_labeller(tmp_path, tag, out)
+    ab = be.ab_key(tmp_path)
+    assert ab["t000"]["label"] == "T2" and ab["t001"]["label"] is None and ab["t005"]["label"] == "T3"
+    st = be.ab_stats(ab)
+    assert st["n"] == 30 and st["agree"] == 29
+    rs = be.make_topup_review_set(ab, seed=3)
+    assert set(rs["ids"]) == {"t000", "t001"} and rs["ab_disagree"] == ["t001"]
+
+
+def test_topup_review_and_key(tmp_path):
+    from harvester.blind_label import ReviewSession
+
+    ids = _topup_dir(tmp_path, 10)
+    for tag in "ab":
+        be.write_jsonl(tmp_path / f"claude_labels_{tag}.jsonl", [
+            {"item": n, "id": i, "label": ("T2" if i == "t000" else "T1" if i == "t001" and tag == "b" else "T3"),
+             "reason": f"{tag} reason", "ts": "t"} for n, i in enumerate(ids)])
+    be.write_jsonl(tmp_path / "claude_labels.jsonl", [
+        {"item": 0, "id": "old", "repeat": False, "label": "T3", "reason": "r", "ts": "t"}])
+    rs = be.make_topup_review_set(be.ab_key(tmp_path), seed=1)
+    (tmp_path / "review_set_topup.json").write_text(json.dumps(rs))
+    s = ReviewSession(tmp_path, "topup")
+    assert s.story(None)["total"] == 2 and "claude" not in s.story(None)
+    # unresolved A/B split blocks the key until the owner decides
+    assert "t001" not in be.key_labels(tmp_path)
+    for pos, sid in enumerate(rs["ids"]):
+        s.label(pos, "T2" if sid == "t000" else "T3")  # agrees with A=B on t000, differs from B on t001? A=T3,B=T1
+    nxt = s.story(None)
+    assert nxt["pos"] == 2 and "A: " in nxt["claude"]["label"] and "B: " in nxt["claude"]["label"]
+    s.label(2, "T1")
+    key = be.key_labels(tmp_path)
+    assert key["t001"] == {"label": "T1", "source": "owner"}
+    assert key["t000"]["source"] == "owner" and key["t005"] == {"label": "T3", "source": "claude_ab"}
+    assert key["old"] == {"label": "T3", "source": "claude"}

@@ -16,7 +16,7 @@ from http.server import BaseHTTPRequestHandler, HTTPServer, ThreadingHTTPServer
 from pathlib import Path
 from typing import Any
 
-from harvester.blind_eval import LABELS, claude_key, opening, read_labels, read_review
+from harvester.blind_eval import LABELS, ab_key, claude_key, opening, read_labels, read_review
 
 N_REPEATS = 10
 MIN_GAP = 25  # a repeat shows at least this many stories after its first showing
@@ -217,23 +217,40 @@ class ReviewSession:
     never sent). Pass 2: only where the owner differs, show Claude's label and reason; the owner
     picks the final tier. Saved to review_labels.jsonl on every click."""
 
-    def __init__(self, blind_dir: str | Path):
+    def __init__(self, blind_dir: str | Path, round_: str = ""):
+        """round_ "" = the first 150 (one Claude label); "topup" = labellers A and B."""
         self.dir = Path(blind_dir)
         self.lock = threading.Lock()
         self.stories = {s["id"]: s for s in
                         (json.loads(x) for x in (self.dir / "pool.jsonl").read_text(encoding="utf-8").splitlines() if x.strip())}
         self.tiers = json.loads((self.dir / "tiers.json").read_text(encoding="utf-8"))
-        rows = [json.loads(x) for x in (self.dir / "claude_labels.jsonl").read_text(encoding="utf-8").splitlines() if x.strip()]
-        self.claude = claude_key(rows)
-        self.base = json.loads((self.dir / "review_set.json").read_text(encoding="utf-8"))["ids"]
-        self.labels_path = self.dir / "review_labels.jsonl"
+        self.round = round_
+        sfx = f"_{round_}" if round_ else ""
+        if round_:
+            self.claude = ab_key(self.dir)
+        else:
+            rows = [json.loads(x) for x in (self.dir / "claude_labels.jsonl").read_text(encoding="utf-8").splitlines() if x.strip()]
+            self.claude = claude_key(rows)
+        self.base = json.loads((self.dir / f"review_set{sfx}.json").read_text(encoding="utf-8"))["ids"]
+        self.labels_path = self.dir / f"review_labels{sfx}.jsonl"
+
+    def agrees(self, sid: str, blind: str) -> bool:
+        c = self.claude[sid]
+        return blind == c["a"] == c["b"] if self.round else blind == c["label"]
+
+    def hint(self, sid: str) -> dict[str, str]:
+        c = self.claude[sid]
+        if self.round:
+            return {"label": f"A: {NAMES[c['a']]} / B: {NAMES[c['b']]}",
+                    "reason": f"A: {c['reason_a']} B: {c['reason_b']}"}
+        return {"label": NAMES[c["label"]], "reason": c["reason"]}
 
     def items(self) -> list[tuple[str, str]]:
         """[(story_id, phase)]: all blind items, then (once those are done) the disagreements."""
         rev = read_review(self.labels_path)
         out = [(i, "blind") for i in self.base]
         if all("blind" in rev.get(i, {}) for i in self.base):
-            out += [(i, "final") for i in self.base if rev[i]["blind"] != self.claude[i]["label"]]
+            out += [(i, "final") for i in self.base if not self.agrees(i, rev[i]["blind"])]
         return out
 
     @property
@@ -257,8 +274,7 @@ class ReviewSession:
             out = {**base, "finished": False, "source": s["feed_name"], "date": s["published_at"][:10],
                    "title": s["title"], "opening": opening(s["text"]), "label": rev.get(sid, {}).get(phase)}
             if phase == "final":
-                c = self.claude[sid]
-                out["claude"] = {"label": NAMES[c["label"]], "reason": c["reason"]}
+                out["claude"] = self.hint(sid)
                 out["mine"] = NAMES[rev[sid]["blind"]]
             return out
 
@@ -276,8 +292,8 @@ class ReviewSession:
         return pos + 1
 
 
-def serve_review(blind_dir: str | Path, host: str = "127.0.0.1", port: int = 8766) -> None:
-    session = ReviewSession(blind_dir)
+def serve_review(blind_dir: str | Path, host: str = "127.0.0.1", port: int = 8766, round_: str = "") -> None:
+    session = ReviewSession(blind_dir, round_)
     ref: list[HTTPServer] = []
     srv = ThreadingHTTPServer((host, port), make_handler(session, ref))  # type: ignore[arg-type]
     ref.append(srv)

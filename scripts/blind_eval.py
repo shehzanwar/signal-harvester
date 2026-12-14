@@ -106,13 +106,29 @@ def cmd_merge_topup(a: argparse.Namespace) -> None:
     d = Path(a.dir)
     new = [json.loads(x) for x in (d / "topup.jsonl").read_text(encoding="utf-8").splitlines() if x.strip()]
     have = {json.loads(x)["id"] for x in (d / "pool.jsonl").read_text(encoding="utf-8").splitlines() if x.strip()}
-    new = [s for s in new if s["id"] not in have]
+    new = [{**s, "pool_source": "topup"} for s in new if s["id"] not in have]
     with (d / "pool.jsonl").open("a", encoding="utf-8") as f:
         f.write("".join(json.dumps(s, ensure_ascii=False, sort_keys=True) + "\n" for s in new))
     priv = json.loads((d / "pool_private.json").read_text(encoding="utf-8"))
     priv += json.loads((d / "topup_private.json").read_text(encoding="utf-8"))
     (d / "pool_private.json").write_text(json.dumps(priv, indent=1), encoding="utf-8")
     print(f"added {len(new)} stories; pool now {len(have) + len(new)}")
+
+
+def cmd_ab_batches(a: argparse.Namespace) -> None:
+    na = be.make_topup_batches(a.dir, "a", a.seed_a)
+    nb = be.make_topup_batches(a.dir, "b", a.seed_b)
+    print(f"batches written: A {na}, B {nb}")
+
+
+def cmd_ab_merge(a: argparse.Namespace) -> None:
+    for tag in ("a", "b"):
+        be.merge_labeller(a.dir, tag, getattr(a, "out_" + tag))
+    ab = be.ab_key(a.dir)
+    print(json.dumps(be.ab_stats(ab), indent=1))
+    rs = be.make_topup_review_set(ab, a.seed)
+    (Path(a.dir) / "review_set_topup.json").write_text(json.dumps(rs, indent=1), encoding="utf-8")
+    print(f"review set: {len(rs['ids'])} stories ({len(rs['critical_notable_either'])} Critical/Notable by A or B, {len(rs['ab_disagree'])} A/B disagree)")
 
 
 def cmd_label(a: argparse.Namespace) -> None:
@@ -162,7 +178,7 @@ def cmd_claude_merge(a: argparse.Namespace) -> None:
 def cmd_review(a: argparse.Namespace) -> None:
     from harvester.blind_label import serve_review
 
-    serve_review(a.dir, a.host, a.port)
+    serve_review(a.dir, a.host, a.port, a.round)
 
 
 def cmd_review_report(a: argparse.Namespace) -> None:
@@ -173,6 +189,15 @@ def cmd_review_report(a: argparse.Namespace) -> None:
     rev = be.read_review(d / "review_labels.jsonl")
     print("random 20:", be.agreement(claude, rev, rs["random"]))
     print("Critical/Notable:", be.agreement(claude, rev, rs["critical_notable"]))
+    if (d / "review_set_topup.json").exists():
+        ab = be.ab_key(d)
+        rt = json.loads((d / "review_set_topup.json").read_text(encoding="utf-8"))
+        rv = be.read_review(d / "review_labels_topup.jsonl") if (d / "review_labels_topup.jsonl").exists() else {}
+        done = [i for i in rt["ids"] if "blind" in rv.get(i, {})]
+        fin = [i for i in done if rv[i].get("final", rv[i]["blind"]) == (ab[i]["a"] if ab[i]["a"] == ab[i]["b"] else None)]
+        print(f"topup: reviewed {len(done)}/{len(rt['ids'])}; A/B stats {json.dumps(be.ab_stats(ab))}")
+        print(f"topup owner final agrees with A=B on {len(fin)}; owner blind counts:",
+              dict(Counter(rv[i]["blind"] for i in done)))
     print("final key sources:", dict(Counter(v["source"] for v in be.key_labels(d).values())))
     print("key labels:", dict(Counter(v["label"] for v in be.key_labels(d).values())))
 
@@ -190,6 +215,15 @@ def main() -> None:
     sp.add_argument("--t1-quota", type=int, default=35, help="production-T1 stories taken first (scale it with --flagged)")
     sp.add_argument("--topup", action="store_true", help="more stories (use a new seed), skipping pool.jsonl")
     sp.set_defaults(fn=cmd_pool)
+    sa = sub.add_parser("ab-batches")
+    sa.add_argument("--seed-a", type=int, required=True)
+    sa.add_argument("--seed-b", type=int, required=True)
+    sa.set_defaults(fn=cmd_ab_batches)
+    sg = sub.add_parser("ab-merge")
+    sg.add_argument("--seed", type=int, required=True)
+    sg.add_argument("--out-a", default=None, help="folder with A's out_NN.jsonl (default claude_batches_a)")
+    sg.add_argument("--out-b", default=None)
+    sg.set_defaults(fn=cmd_ab_merge)
     sub.add_parser("merge-topup").set_defaults(fn=cmd_merge_topup)
     sl = sub.add_parser("label")
     sl.add_argument("--host", default="127.0.0.1", help="only change for phone labelling, after the owner says yes")
@@ -205,6 +239,7 @@ def main() -> None:
     sr = sub.add_parser("review", help="the owner reviews Claude's labels (blind pass, then disagreements)")
     sr.add_argument("--host", default="127.0.0.1")
     sr.add_argument("--port", type=int, default=8766)
+    sr.add_argument("--round", default="", choices=["", "topup"], help="topup = the labeller A/B round")
     sr.set_defaults(fn=cmd_review)
     sub.add_parser("review-report", help="owner vs Claude agreement").set_defaults(fn=cmd_review_report)
     ss = sub.add_parser("split")

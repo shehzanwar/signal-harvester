@@ -393,6 +393,7 @@ def write_split(blind_dir: str | Path, seed: int, extra_manifest: dict[str, Any]
     tuning, final = split_stories(list(stories.values()), labels, seed)
     for row in tuning + final:
         row["label_source"] = key[row["id"]]["source"]
+        row.setdefault("pool_source", "initial")
     write_jsonl(d / "tuning.jsonl", tuning)
     write_jsonl(d / "final.jsonl", final)
     dates = sorted(s["published_at"][:10] for s in stories.values())
@@ -407,7 +408,7 @@ def write_split(blind_dir: str | Path, seed: int, extra_manifest: dict[str, Any]
             "final": dict(Counter(s["label"] for s in final)),
             "label_source": dict(Counter(v["source"] for v in key.values())),
         },
-        "sha256": {f: sha256_file(d / f) for f in ("tuning.jsonl", "final.jsonl", "pool.jsonl", "claude_labels.jsonl", "review_labels.jsonl", "labels.jsonl") if (d / f).exists()},
+        "sha256": {f: sha256_file(d / f) for f in ("tuning.jsonl", "final.jsonl", "pool.jsonl", "claude_labels.jsonl", "claude_labels_a.jsonl", "claude_labels_b.jsonl", "review_labels.jsonl", "review_labels_topup.jsonl", "labels.jsonl") if (d / f).exists()},
         "git_commit": git_commit(),
         **(extra_manifest or {}),
     }
@@ -532,22 +533,111 @@ def agreement(claude: dict[str, dict[str, str]], review: dict[str, dict[str, str
             "pct": round(100 * len(same) / len(done), 1) if done else None}
 
 
+def _jl(path: Path) -> list[dict[str, Any]]:
+    return [json.loads(x) for x in path.read_text(encoding="utf-8").splitlines() if x.strip()]
+
+
 def key_labels(blind_dir: str | Path) -> dict[str, dict[str, str]]:
-    """The answer key: the owner's final answer wherever reviewed, otherwise Claude's. With
-    no claude_labels.jsonl this falls back to the owner's labels.jsonl (labelled everything)."""
+    """The answer key: the owner's final answer wherever reviewed, otherwise Claude's label
+    (for top-up stories: the label A and B agree on, which is all that goes unreviewed).
+    Each entry records its source. With no claude_labels.jsonl this falls back to the owner's
+    labels.jsonl (the owner labelled everything)."""
     d = Path(blind_dir)
     if not (d / "claude_labels.jsonl").exists():
         order = json.loads((d / "order.json").read_text(encoding="utf-8"))
         return {i: {"label": lab, "source": "owner"} for i, lab in final_labels(order, read_labels(d / "labels.jsonl")).items()}
-    rows = [json.loads(x) for x in (d / "claude_labels.jsonl").read_text(encoding="utf-8").splitlines() if x.strip()]
-    claude = claude_key(rows)
-    review = read_review(d / "review_labels.jsonl") if (d / "review_labels.jsonl").exists() else {}
-    wanted = set(json.loads((d / "review_set.json").read_text(encoding="utf-8"))["ids"]) if (d / "review_set.json").exists() else set()
-    key = {}
-    for i, c in claude.items():
-        r = review.get(i, {})
-        if i in wanted and "blind" in r:
-            key[i] = {"label": r.get("final", r["blind"]), "source": "owner"}
-        else:
-            key[i] = {"label": c["label"], "source": "claude"}
+    key: dict[str, dict[str, str]] = {}
+    for round_, claude, review_file, set_file in _rounds(d):
+        review = read_review(review_file) if review_file.exists() else {}
+        wanted = set(json.loads(set_file.read_text(encoding="utf-8"))["ids"]) if set_file.exists() else set()
+        for i, c in claude.items():
+            r = review.get(i, {})
+            if i in wanted and "blind" in r:
+                key[i] = {"label": r.get("final", r["blind"]), "source": "owner"}
+            elif c["label"] is None:
+                continue  # A and B disagree and the owner has not decided yet: left out, so the split refuses
+            else:
+                key[i] = {"label": c["label"], "source": "claude" if round_ == "" else "claude_ab"}
     return key
+
+
+def _rounds(d: Path) -> list[tuple[str, dict[str, dict[str, Any]], Path, Path]]:
+    out = []
+    rows = _jl(d / "claude_labels.jsonl")
+    out.append(("", claude_key(rows), d / "review_labels.jsonl", d / "review_set.json"))
+    if (d / "claude_labels_a.jsonl").exists() and (d / "claude_labels_b.jsonl").exists():
+        out.append(("topup", ab_key(d), d / "review_labels_topup.jsonl", d / "review_set_topup.json"))
+    return out
+
+
+# ---------------------------------------------------- top-up: two independent labellers
+
+TOPUP_BATCH = 25
+
+
+def topup_ids(blind_dir: str | Path) -> list[str]:
+    d = Path(blind_dir)
+    return [s["id"] for s in _jl(d / "pool.jsonl") if s.get("pool_source") == "topup"]
+
+
+def make_topup_batches(blind_dir: str | Path, tag: str, seed: int, per_agent: int = 7) -> int:
+    """claude_batches_<tag>/batch_NN.jsonl in a seeded order of its own (no repeats). Items map in
+    claude_items_<tag>.json (kept out of the folder the labeller reads)."""
+    d = Path(blind_dir)
+    stories = {s["id"]: s for s in _jl(d / "pool.jsonl")}
+    ids = topup_ids(d)
+    random.Random(seed).shuffle(ids)
+    out = d / f"claude_batches_{tag}"
+    out.mkdir(exist_ok=True)
+    (d / f"claude_items_{tag}.json").write_text(json.dumps([{"item": n, "story_id": i} for n, i in enumerate(ids)]), encoding="utf-8")
+    for b in range(0, len(ids), TOPUP_BATCH):
+        write_jsonl(out / f"batch_{b // TOPUP_BATCH + 1:02d}.jsonl", [
+            {"item": n, "source": stories[i]["feed_name"], "date": stories[i]["published_at"][:10],
+             "title": stories[i]["title"], "opening": opening(stories[i]["text"])}
+            for n, i in enumerate(ids[b:b + TOPUP_BATCH], start=b)])
+    return -(-len(ids) // TOPUP_BATCH)
+
+
+def merge_labeller(blind_dir: str | Path, tag: str, out_dir: str | Path | None = None) -> list[dict[str, Any]]:
+    d = Path(blind_dir)
+    meta = {m["item"]: m["story_id"] for m in json.loads((d / f"claude_items_{tag}.json").read_text(encoding="utf-8"))}
+    got: dict[int, dict] = {}
+    for f in sorted(Path(out_dir or d / f"claude_batches_{tag}").glob("out_*.jsonl")):
+        for r in _jl(f):
+            got[int(r["item"])] = r
+    missing = sorted(set(meta) - set(got))
+    if missing:
+        raise ValueError(f"labeller {tag}: no label for items {missing[:10]} ({len(missing)} missing)")
+    ts = datetime.now(UTC).isoformat(timespec="seconds")
+    rows = []
+    for n in sorted(meta):
+        if got[n]["label"] not in LABELS:
+            raise ValueError(f"bad label {got[n]['label']!r} at item {n}")
+        rows.append({"item": n, "id": meta[n], "label": got[n]["label"], "reason": str(got[n].get("reason", "")), "ts": ts})
+    write_jsonl(d / f"claude_labels_{tag}.jsonl", rows)
+    return rows
+
+
+def ab_key(blind_dir: str | Path) -> dict[str, dict[str, Any]]:
+    """id -> {label (None while A and B differ), a, b, reason_a, reason_b}."""
+    d = Path(blind_dir)
+    a = {r["id"]: r for r in _jl(d / "claude_labels_a.jsonl")}
+    b = {r["id"]: r for r in _jl(d / "claude_labels_b.jsonl")}
+    return {i: {"label": a[i]["label"] if a[i]["label"] == b[i]["label"] else None,
+                "a": a[i]["label"], "b": b[i]["label"], "reason_a": a[i]["reason"], "reason_b": b[i]["reason"]}
+            for i in a if i in b}
+
+
+def make_topup_review_set(ab: dict[str, dict[str, Any]], seed: int) -> dict[str, Any]:
+    cn = sorted(i for i, v in ab.items() if v["a"] in ("T1", "T2") or v["b"] in ("T1", "T2"))
+    dis = sorted(i for i, v in ab.items() if v["a"] != v["b"])
+    ids = sorted(set(cn) | set(dis))
+    random.Random(seed).shuffle(ids)
+    return {"seed": seed, "ids": ids, "critical_notable_either": cn, "ab_disagree": dis}
+
+
+def ab_stats(ab: dict[str, dict[str, Any]]) -> dict[str, Any]:
+    n = len(ab)
+    agree = sum(v["a"] == v["b"] for v in ab.values())
+    return {"n": n, "agree": agree, "pct": round(100 * agree / n, 1) if n else None,
+            "a_counts": dict(Counter(v["a"] for v in ab.values())), "b_counts": dict(Counter(v["b"] for v in ab.values()))}
