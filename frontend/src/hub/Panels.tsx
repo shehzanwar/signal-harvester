@@ -1,10 +1,10 @@
-// Blindspots, On This Day, weekend catch-up, Trends, Reading stats and Settings.
+// Only one outlet (blindspots), On This Day, weekend catch-up, Trends, Reading stats and Settings.
 import { useEffect, useState } from "react";
 import { useWikipediaOnThisDay } from "../hooks/useWikipediaOnThisDay";
 import { getWeights, importWeights, resetWeights, topWeights } from "../lib/affinity";
 import { SECTIONS } from "../lib/home";
 import { blindspots, catchUp, onThisDay } from "../lib/lookback";
-import { parsePrefs } from "../lib/prefsData";
+import { parsePrefs, tabOrder } from "../lib/prefsData";
 import { WEEKLY_GOAL } from "../lib/streak";
 import { Back, Empty, Title } from "./chrome";
 import { useHub } from "./context";
@@ -20,11 +20,11 @@ export function BlindspotsScreen() {
   return (
     <>
       {more}
-      <Title note="Rated important, but only one outlet reported them in the last two days.">Blindspots</Title>
+      <Title note="Rated important, but only one outlet reported them in the last two days.">Only one outlet</Title>
       {list.length ? (
         <section className="sec">{list.map((a) => <Row key={a.id} article={a} tier />)}</section>
       ) : (
-        <Empty title="No blindspots right now"><p>Every important story has more than one outlet.</p></Empty>
+        <Empty title="No single-outlet stories right now"><p>Every important story has more than one outlet.</p></Empty>
       )}
     </>
   );
@@ -248,11 +248,19 @@ export function SettingsScreen() {
       ? hub.actions.unmuteTag(tag)
       : updatePrefs((p) => ({ ...p, mutedTags: p.mutedTags.filter((x) => x !== tag) }));
   const order = prefs.categoryOrder.filter((k) => SECTIONS.some((s) => s.key === k));
+  const pinned = prefs.pinnedSections.filter((k) => order.includes(k));
+  const shown = tabOrder(order, pinned);
+  const pin = (key: string) =>
+    updatePrefs((p) => ({
+      ...p,
+      pinnedSections: p.pinnedSections.includes(key) ? p.pinnedSections.filter((k) => k !== key) : [...p.pinnedSections, key],
+    }));
   const move = (key: string, by: -1 | 1) => {
-    const next = [...order];
+    // Pinned sections stay above the others, so a move stays within its group.
+    const next = [...shown];
     const i = next.indexOf(key);
     const j = i + by;
-    if (j < 0 || j >= next.length) return;
+    if (j < 0 || j >= next.length || pinned.includes(next[j]) !== pinned.includes(key)) return;
     [next[i], next[j]] = [next[j], next[i]];
     updatePrefs((p) => ({ ...p, categoryOrder: next }));
   };
@@ -295,15 +303,19 @@ export function SettingsScreen() {
           remove={(v) => updatePrefs((p) => ({ ...p, mutedKeywords: p.mutedKeywords.filter((x) => x !== v) }))} />
       </section>
       <section className="group">
-        <h2>Section order</h2>
-        {order.map((key, i) => {
+        <h2>Section bar</h2>
+        <p className="small">Pin your favourite sections to put them first in the bar, then move them up or down. Kept on this device.</p>
+        {shown.map((key, i) => {
           const name = SECTIONS.find((s) => s.key === key)?.label ?? key;
+          const on = pinned.includes(key);
+          const edge = (by: -1 | 1) => { const j = i + by; return j < 0 || j >= shown.length || pinned.includes(shown[j]) !== on; };
           return (
             <div key={key} className="link">
               <span><b>{name}</b></span>
               <span className="end-n">
-                <button type="button" className="outline" disabled={i === 0} aria-label={`Move ${name} up`} onClick={() => move(key, -1)}><Icon name="up" size={18} /></button>
-                <button type="button" className="outline" disabled={i === order.length - 1} aria-label={`Move ${name} down`} onClick={() => move(key, 1)}><Icon name="down" size={18} /></button>
+                <button type="button" className="outline pin" aria-pressed={on} aria-label={`${on ? "Unpin" : "Pin"} ${name}`} onClick={() => pin(key)}><Icon name="star" size={18} /></button>
+                <button type="button" className="outline" disabled={edge(-1)} aria-label={`Move ${name} up`} onClick={() => move(key, -1)}><Icon name="up" size={18} /></button>
+                <button type="button" className="outline" disabled={edge(1)} aria-label={`Move ${name} down`} onClick={() => move(key, 1)}><Icon name="down" size={18} /></button>
               </span>
             </div>
           );

@@ -12,7 +12,7 @@ import { IS_PRIVATE } from "../lib/session";
 import type { Article } from "../types";
 import { Back, Empty, Title } from "./chrome";
 import { useHub } from "./context";
-import { when } from "./format";
+import { ago } from "./format";
 import { Icon } from "./Icon";
 import { More, Row, useSwipe } from "./Row";
 import { href } from "./route";
@@ -233,7 +233,7 @@ function AddFollow() {
               {matches.slice(0, 3).map((a) => (
                 <a key={a.id} className="alt" href={href("story", a.id)}>
                   <span className="what">{a.title}</span>
-                  <span className="small">{a.feed_name} · {when(a.published_at)}</span>
+                  <span className="small">{a.feed_name} · {ago(a.published_at)}</span>
                 </a>
               ))}
               {fuller.length > 0 && (
