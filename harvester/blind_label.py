@@ -338,3 +338,41 @@ def serve_review(blind_dir: str | Path, host: str = "127.0.0.1", port: int = 876
         pass
     finally:
         srv.server_close()
+
+
+def review_cli(blind_dir: str | Path, round_: str = "", tiers_file: str = "tiers.json",
+               input_fn: Any = input, print_fn: Any = print) -> None:
+    """The same review flow in the terminal, with no web server (for when the page won't load).
+    1-5 label, b back, q save and quit. Every answer is appended to the same review file."""
+    import textwrap
+
+    session = ReviewSession(blind_dir, round_, tiers_file)
+    names = [("T1", "Critical"), ("T2", "Notable"), ("T3", "T3"), ("NOISE", "Noise"), ("NOT_ARTICLE", "Not a real article")]
+    if input_fn is input:
+        print_fn("Tier rules are in the file " + str(Path(blind_dir) / tiers_file) + " (open it beside this window).")
+    pos = session.first_open()
+    while True:
+        st = session.story(pos)
+        if st["finished"]:
+            print_fn(f"\nAll done: {st['done']} answers saved. You can close this window.")
+            return
+        print_fn("\n" + "=" * 78)
+        if st.get("claude"):
+            print_fn(f"SECOND LOOK. You said: {st['mine']}. Claude's side: {st['claude']['label']}: {st['claude']['reason']}")
+        print_fn(f"[{st['pos'] + 1}/{st['total']}] {st['source']}  {st['date']}")
+        print_fn(textwrap.fill(st["title"].upper(), 78))
+        print_fn(textwrap.fill(st["opening"], 78))
+        if st.get("label"):
+            print_fn(f"(your saved answer: {NAMES[st['label']]})")
+        print_fn("1 Critical  2 Notable  3 T3  4 Noise  5 Not a real article  |  b back  q save and quit")
+        while True:
+            ans = input_fn("> ").strip().lower()
+            if ans in "12345" and ans:
+                pos = session.label(pos, names[int(ans) - 1][0])
+                break
+            if ans == "b" and pos > 0:
+                pos -= 1
+                break
+            if ans == "q":
+                print_fn("Saved. Run the same command to resume.")
+                return

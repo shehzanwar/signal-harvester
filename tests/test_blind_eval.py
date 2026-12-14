@@ -481,3 +481,24 @@ def test_second_server_on_same_port_is_refused():
             _bind("127.0.0.1", port, lambda *a: None)
     finally:
         srv.server_close()
+
+
+def test_review_cli_flow(tmp_path):
+    from harvester.blind_label import review_cli
+
+    ids = _topup_dir(tmp_path, 4)
+    for tag in "ab":
+        be.write_jsonl(tmp_path / f"claude_labels_{tag}.jsonl", [
+            {"item": n, "id": i, "label": "T2", "reason": "why", "ts": "t"} for n, i in enumerate(ids + ["old"])])
+    be.write_jsonl(tmp_path / "claude_labels.jsonl", [{"item": 0, "id": "old", "repeat": False, "label": "T3", "reason": "r", "ts": "t"}])
+    (tmp_path / "review_set_spotcheck.json").write_text(json.dumps({"ids": ids[:3]}))
+    answers = iter(["x", "2", "3", "b", "1", "q"])  # junk ignored; back and redo; quit
+    out = []
+    review_cli(tmp_path, "spotcheck", input_fn=lambda _p: next(answers), print_fn=out.append)
+    rv = be.read_review(tmp_path / "review_labels_spotcheck.jsonl")
+    assert rv[ids[0]]["blind"] == "T2" and rv[ids[1]]["blind"] == "T1"  # redone after Back
+    text = "\n".join(map(str, out))
+    assert "Saved. Run the same command" in text and "claude" not in text.lower().split("second look")[0]
+    answers = iter(["2", "3"])  # resume: only story 3 left, then the second-look round for differing answers
+    review_cli(tmp_path, "spotcheck", input_fn=lambda _p: next(answers), print_fn=out.append)
+    assert "SECOND LOOK" in "\n".join(map(str, out))

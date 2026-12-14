@@ -215,6 +215,12 @@ def cmd_review(a: argparse.Namespace) -> None:
     serve_review(a.dir, a.host, a.port, a.round, a.tiers)
 
 
+def cmd_review_cli(a: argparse.Namespace) -> None:
+    from harvester.blind_label import review_cli
+
+    review_cli(a.dir, a.round, a.tiers)
+
+
 def cmd_review_report(a: argparse.Namespace) -> None:
     d = Path(a.dir)
     rows = [json.loads(x) for x in (d / "claude_labels.jsonl").read_text(encoding="utf-8").splitlines() if x.strip()]
@@ -306,6 +312,10 @@ def main() -> None:
     sr.add_argument("--port", type=int, default=8766)
     sr.add_argument("--round", default="", choices=["", "topup", "spotcheck"], help="topup = labellers A/B; spotcheck = the 15-story check of the top-up key")
     sr.set_defaults(fn=cmd_review)
+    sq = sub.add_parser("review-cli", help="the same review in the terminal, no web page")
+    sq.add_argument("--round", default="", choices=["", "topup", "spotcheck"])
+    sq.add_argument("--tiers", default="tiers.json")
+    sq.set_defaults(fn=cmd_review_cli)
     sub.add_parser("review-report", help="owner vs Claude agreement").set_defaults(fn=cmd_review_report)
     ss = sub.add_parser("split")
     ss.add_argument("--seed", type=int, required=True)
