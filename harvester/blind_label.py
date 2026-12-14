@@ -176,7 +176,7 @@ def _bind(host: str, port: int, handler: Any) -> HTTPServer:
                          f"or pick another port with --port.") from None
 
 
-def make_handler(session: Session, server_ref: list[HTTPServer]):
+def make_handler(session: Session | ReviewSession, server_ref: list[HTTPServer]):
     class H(BaseHTTPRequestHandler):
         def log_message(self, *a: Any) -> None:  # quiet
             pass

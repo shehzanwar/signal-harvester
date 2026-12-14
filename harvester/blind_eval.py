@@ -577,10 +577,6 @@ def key_labels(blind_dir: str | Path) -> dict[str, dict[str, str]]:
     return key
 
 
-def _jl(path: Path) -> list[dict[str, Any]]:
-    return [json.loads(x) for x in path.read_text(encoding="utf-8").splitlines() if x.strip()]
-
-
 # ---------------------------------------------------- top-up: two independent labellers
 
 TOPUP_BATCH = 25
@@ -755,8 +751,11 @@ def tiers_from_texts(profile_yaml: str, template: str, with_rules: bool = False)
     if with_rules:
         sect = template.split("\nRules:\n", 1)[1]
         parts = re.split(r"^(?=\d{1,2}\. )", sect, flags=re.M)
-        keep = [re.sub(r"[ \t]*\n[ \t]*", " ", p).strip() for p in parts
-                if p.strip() and int(re.match(r"(\d+)\.", p).group(1)) in TIER_RULE_NUMBERS]
+        keep = []
+        for part in parts:
+            num = re.match(r"(\d+)\.", part.strip()) if part.strip() else None
+            if num and int(num.group(1)) in TIER_RULE_NUMBERS:
+                keep.append(re.sub(r"[ \t]*\n[ \t]*", " ", part).strip())
         if len(keep) != len(TIER_RULE_NUMBERS):
             raise ValueError(f"expected prompt rules {TIER_RULE_NUMBERS}, found {len(keep)}")
         out["RULES"] = "\n".join(keep)
