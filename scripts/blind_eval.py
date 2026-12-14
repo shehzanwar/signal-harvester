@@ -1,0 +1,152 @@
+"""Blind answer key for the model retest (step A). Standard library plus the project's own code.
+
+  python scripts/blind_eval.py copy              # read-only copy of the live DB (not 05:30-07:00)
+  python scripts/blind_eval.py pool --seed N     # pick ~150 stories -> pool.jsonl (+ private file)
+  python scripts/blind_eval.py label             # the labelling page on http://127.0.0.1:8765/
+  python scripts/blind_eval.py report            # counts per label + drift on the repeats
+  python scripts/blind_eval.py split --seed N    # tuning.jsonl / final.jsonl / manifest.json
+
+Everything lives in output/eval/blind-v1/ (git-ignored). No GPU, no LLM calls.
+"""
+
+import argparse
+import json
+import re
+import sqlite3
+import sys
+from collections import Counter
+from datetime import datetime, timedelta
+from pathlib import Path
+
+sys.path.insert(0, ".")
+from harvester import blind_eval as be  # noqa: E402
+
+LIVE_DB = Path("output/daily-briefing/daily-briefing.db")
+PROFILE = "configs/profiles/daily-briefing.yaml"
+
+
+def tier_text() -> dict:
+    """The tier rules exactly as the enrichment prompt gives them to the model."""
+    from harvester.config import load_profile
+
+    cfg = load_profile(PROFILE)
+    tmpl = Path(cfg.prompts.enrichment).read_text(encoding="utf-8-sig")
+    m = re.search(r"^- NOISE: (.*?)\n\nRules:", tmpl, re.S | re.M)
+    noise = re.sub(r"\s*\n\s*", " ", m.group(1)).strip() if m else "promotional content, listicles, ..."
+    return {"T1": cfg.tiers.T1.strip(), "T2": cfg.tiers.T2.strip(), "T3": cfg.tiers.T3.strip(), "NOISE": noise}
+
+
+def cmd_copy(a: argparse.Namespace) -> None:
+    now = datetime.now()
+    if (now.hour, now.minute) >= (5, 30) and now.hour < 7:
+        sys.exit("The daily run is between 05:30 and 07:00. Try later.")
+    out = Path(a.dir)
+    out.mkdir(parents=True, exist_ok=True)
+    src = sqlite3.connect("file:" + str(LIVE_DB.resolve()).replace("\\", "/") + "?mode=ro", uri=True)
+    dst = sqlite3.connect(out / "source-copy.db")
+    src.backup(dst)
+    dst.close()
+    src.close()
+    print("copied to", out / "source-copy.db")
+
+
+def cmd_pool(a: argparse.Namespace) -> None:
+    d = Path(a.dir)
+    if not a.topup:
+        for f in ("order.json", "labels.jsonl"):
+            if (d / f).exists():
+                sys.exit(f"{f} already exists: rebuilding the pool would break the labels. Move it first.")
+    con = sqlite3.connect(d / "source-copy.db")
+    latest = con.execute("SELECT MAX(published_at) FROM articles").fetchone()[0]
+    con.close()
+    end_day = datetime.fromisoformat(latest).date() + timedelta(days=1)
+    start = (end_day - timedelta(days=a.days)).isoformat()
+    cands = be.read_candidates(d / "source-copy.db", start, end_day.isoformat())
+    bench = be.load_bench_flags(d.parent.parent)
+    g_ids, g_urls = be.golden_exclusions("tests/golden")
+    already: set[str] = set()
+    prev = d / "pool.jsonl"
+    if a.topup and prev.exists():
+        already = {json.loads(x)["id"] for x in prev.read_text(encoding="utf-8").splitlines() if x.strip()}
+    stories, private = be.build_pool(
+        cands, seed=a.seed, n_flagged=a.flagged, n_random=a.random, bench_flags=bench,
+        excluded_ids=g_ids, excluded_urls=g_urls, already=already)
+    if a.topup:
+        be.write_jsonl(d / "topup.jsonl", stories)
+        (d / "topup_private.json").write_text(json.dumps(private, indent=1), encoding="utf-8")
+        print(f"top-up written to {d/'topup.jsonl'} ({len(stories)} stories); merge step is manual")
+        return
+    be.write_jsonl(d / "pool.jsonl", stories)
+    (d / "pool_private.json").write_text(json.dumps(private, indent=1), encoding="utf-8")
+    (d / "tiers.json").write_text(json.dumps(tier_text(), indent=1, ensure_ascii=False), encoding="utf-8")
+    mix = Counter(p["prod_tier"] for p in private)
+    manifest = {
+        "seed": a.seed, "window": [start, end_day.isoformat()], "n": len(stories),
+        "n_flagged": sum(p["pool"] == "flagged" for p in private),
+        "n_random": sum(p["pool"] == "random" for p in private),
+        "n_topup": sum(p["pool"] == "topup" for p in private),
+        "feed_cap_frac": 0.10, "excluded_golden": len(g_ids),
+        "bench_files_used": len(bench) > 0,
+        "rules": {"flagged": "production T1/T2 OR keyword rule (" + ",".join(be.KEYWORD_GROUPS) + ") OR other model T1/T2 in bench_*.json",
+                  "random": "everything else", "dedupe": "one per cluster_id, then title-token Jaccard >= 0.6"},
+        "candidates": len(cands),
+    }
+    (d / "pool_manifest.json").write_text(json.dumps(manifest, indent=1), encoding="utf-8")
+    print(json.dumps(manifest, indent=1))
+    print("PRIVATE expected mix from production tiers (do not show the owner):", dict(mix))
+    print("feeds:", Counter(p["feed_name"] for p in private).most_common(5))
+
+
+def cmd_label(a: argparse.Namespace) -> None:
+    from harvester.blind_label import serve
+
+    serve(a.dir, a.host, a.port)
+
+
+def _stats(d: Path) -> tuple[dict, dict]:
+    order = json.loads((d / "order.json").read_text(encoding="utf-8"))
+    recs = be.read_labels(d / "labels.jsonl")
+    labels = be.final_labels(order, recs)
+    return labels, be.drift(order, recs)
+
+
+def cmd_report(a: argparse.Namespace) -> None:
+    d = Path(a.dir)
+    labels, dr = _stats(d)
+    print("labelled:", len(labels), dict(Counter(labels.values())))
+    print(f"drift: {dr['agree']}/{dr['repeats']} repeats agree")
+    for x in dr["disagreements"]:
+        print("  disagreement", x)
+
+
+def cmd_split(a: argparse.Namespace) -> None:
+    m = be.write_split(a.dir, a.seed)
+    print(json.dumps(m["counts"], indent=1))
+
+
+def main() -> None:
+    p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    p.add_argument("--dir", default=str(be.DEFAULT_DIR))
+    sub = p.add_subparsers(dest="cmd", required=True)
+    sub.add_parser("copy").set_defaults(fn=cmd_copy)
+    sp = sub.add_parser("pool")
+    sp.add_argument("--seed", type=int, required=True)
+    sp.add_argument("--days", type=int, default=21)
+    sp.add_argument("--flagged", type=int, default=90)
+    sp.add_argument("--random", type=int, default=60)
+    sp.add_argument("--topup", action="store_true", help="more stories (use a new seed), skipping pool.jsonl")
+    sp.set_defaults(fn=cmd_pool)
+    sl = sub.add_parser("label")
+    sl.add_argument("--host", default="127.0.0.1", help="only change for phone labelling, after the owner says yes")
+    sl.add_argument("--port", type=int, default=8765)
+    sl.set_defaults(fn=cmd_label)
+    sub.add_parser("report").set_defaults(fn=cmd_report)
+    ss = sub.add_parser("split")
+    ss.add_argument("--seed", type=int, required=True)
+    ss.set_defaults(fn=cmd_split)
+    a = p.parse_args()
+    a.fn(a)
+
+
+if __name__ == "__main__":
+    main()

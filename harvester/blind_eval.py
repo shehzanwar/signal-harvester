@@ -1,0 +1,415 @@
+"""Blind answer key for the model retest (step A).
+
+A hand-labelled set of stories that no model picked or checked. Three parts:
+
+* pool builder   - picks ~150 stories from a COPY of the live database, mixing
+                   a "flagged" pool (production T1/T2, a keyword rule, other models'
+                   saved bench results) with a random pool. Writes pool.jsonl (what the
+                   labelling page may show) and pool_private.json (production tiers
+                   and why each story was picked; the owner never sees this).
+* split          - once labelled, a seeded split into tuning.jsonl and final.jsonl,
+                   stratified by the owner's label, plus manifest.json with SHA-256s.
+* loader         - load_tuning() / load_final(); the final half needs BLIND_FINAL=1.
+
+(Named blind_eval, not eval/blind, because harvester/eval.py is the golden-set runner.)
+Standard library only. No LLM calls.
+"""
+
+from __future__ import annotations
+
+import glob
+import hashlib
+import html
+import json
+import os
+import random
+import re
+import sqlite3
+import subprocess
+from collections import Counter
+from datetime import UTC, datetime
+from html.parser import HTMLParser
+from pathlib import Path
+from typing import Any
+
+DEFAULT_DIR = Path("output/eval/blind-v1")
+LABELS = ("T1", "T2", "T3", "NOISE", "NOT_ARTICLE")  # Critical, Notable, T3, Noise, not an article
+FINAL_ENV = "BLIND_FINAL"
+STORY_KEYS = ("id", "feed_name", "url", "published_at", "title", "text")
+
+# ---------------------------------------------------------------- text helpers
+
+
+class _Strip(HTMLParser):
+    def __init__(self) -> None:
+        super().__init__(convert_charrefs=True)
+        self.parts: list[str] = []
+
+    def handle_data(self, data: str) -> None:
+        self.parts.append(data)
+
+
+def strip_html(raw: str | None) -> str:
+    if not raw:
+        return ""
+    p = _Strip()
+    p.feed(raw)
+    p.close()
+    return re.sub(r"\s+", " ", html.unescape(" ".join(p.parts))).strip()
+
+
+def story_text(extracted_text: str | None, summary: str | None) -> str:
+    """The article's own text, or the feed's description. Never an LLM field:
+    articles.summary is the feed description (enrichments.summary is the model's)."""
+    body = strip_html(extracted_text) if extracted_text and len(extracted_text.strip()) >= 200 else ""
+    return body or strip_html(summary) or strip_html(extracted_text)
+
+
+def opening(text: str, words: int = 150) -> str:
+    parts = text.split()
+    return " ".join(parts[:words]) + (" …" if len(parts) > words else "")
+
+
+_TOK = re.compile(r"[a-z0-9]{3,}")
+_STOP = frozenset("the and for with that this from after over into about says said will new its are was has have".split())
+
+
+def title_tokens(title: str) -> frozenset[str]:
+    return frozenset(t for t in _TOK.findall(title.lower()) if t not in _STOP)
+
+
+def similar(a: frozenset[str], b: frozenset[str], threshold: float = 0.6) -> bool:
+    if not a or not b:
+        return False
+    return len(a & b) / len(a | b) >= threshold
+
+
+# ------------------------------------------------------------- keyword rule
+
+KEYWORD_GROUPS: dict[str, re.Pattern[str]] = {
+    "war_attack": re.compile(
+        r"\b(war|airstrikes?|air strikes?|missiles?|drone strikes?|shelling|invasion|invades?|"
+        r"ceasefire|cease-fire|troops|killed in|attack(?:s|ed)?|bombing|bombs?|hostages?|"
+        r"massacre|terror(?:ist|ism)?|shooting)\b", re.I),
+    "disaster": re.compile(
+        r"\b(earthquake|tsunami|hurricane|typhoon|cyclone|wildfires?|flood(?:s|ing)?|"
+        r"volcano|eruption|death toll|plane crash|train crash|explosion|landslide)\b", re.I),
+    "election_gov": re.compile(
+        r"\b(election|elections|vote count|wins presidency|prime minister|president resigns?|"
+        r"resigns?|coup|impeach\w*|government collapses?|parliament|no-confidence|"
+        r"state of emergency|sanctions)\b", re.I),
+    "markets_cb": re.compile(
+        r"\b(federal reserve|the fed|fed holds|rate cut|rate hike|interest rates?|"
+        r"central bank|ecb|bank of england|bank of japan|inflation|cpi|jobs report|"
+        r"stocks? (?:plunge|tumble|surge|soar|sink)|s&p 500|nikkei|ftse|market rout|"
+        r"bankruptcy|files for bankruptcy|acquires?|to acquire|takeover|billion deal)\b", re.I),
+    "deaths": re.compile(
+        r"\b(dies|dead at|died at|death of|obituary|has died|passes away|killed)\b", re.I),
+    "court": re.compile(
+        r"\b(supreme court|court rules?|ruling|ruled|verdict|convicted|sentenced|"
+        r"landmark|indicted|charged with|appeals court)\b", re.I),
+}
+
+
+def keyword_groups(title: str, feed_text: str) -> list[str]:
+    blob = f"{title}\n{feed_text}"
+    return [name for name, pat in KEYWORD_GROUPS.items() if pat.search(blob)]
+
+
+# ------------------------------------------------------------ candidate load
+
+
+def load_bench_flags(output_dir: str | Path) -> dict[str, list[str]]:
+    """article id -> labels of other models that rated it T1/T2 in saved bench_model.py output."""
+    flags: dict[str, list[str]] = {}
+    for f in glob.glob(str(Path(output_dir) / "**" / "bench_*.json"), recursive=True):
+        try:
+            d = json.loads(Path(f).read_text(encoding="utf-8"))
+            label = str(d.get("label", Path(f).stem))
+            for r in (d.get("batch") or {}).get("results", []):
+                if (r.get("pred") or {}).get("tier") in ("T1", "T2") and r.get("item"):
+                    flags.setdefault(r["item"], []).append(label)
+        except (OSError, ValueError, AttributeError):
+            continue
+    return flags
+
+
+def golden_exclusions(golden_dir: str | Path) -> tuple[set[str], set[str]]:
+    ids: set[str] = set()
+    urls: set[str] = set()
+    for f in Path(golden_dir).glob("*.json"):
+        try:
+            d = json.loads(f.read_text(encoding="utf-8"))
+        except (OSError, ValueError):
+            continue
+        ids.add(str(d.get("id", f.stem)))
+        if d.get("url"):
+            urls.add(d["url"])
+    return ids, urls
+
+
+def read_candidates(db_path: str | Path, start: str, end: str, min_chars: int = 60) -> list[dict[str, Any]]:
+    """Enriched stories published in [start, end). Opens the copy read-only."""
+    uri = "file:" + str(Path(db_path).resolve()).replace("\\", "/") + "?mode=ro"
+    con = sqlite3.connect(uri, uri=True)
+    con.row_factory = sqlite3.Row
+    try:
+        rows = con.execute(
+            """SELECT a.id, a.feed_name, a.url, a.published_at, a.title, a.extracted_text,
+                      a.summary, a.cluster_id, e.tier AS prod_tier
+               FROM articles a JOIN enrichments e ON e.article_id = a.id
+               WHERE a.published_at >= ? AND a.published_at < ?""",
+            (start, end),
+        ).fetchall()
+    finally:
+        con.close()
+    out = []
+    for r in rows:
+        text = story_text(r["extracted_text"], r["summary"])
+        if len(text) < min_chars or not (r["title"] or "").strip():
+            continue
+        out.append({
+            "id": r["id"], "feed_name": r["feed_name"], "url": r["url"],
+            "published_at": r["published_at"], "title": r["title"].strip(), "text": text,
+            "cluster_id": r["cluster_id"], "prod_tier": r["prod_tier"],
+            "feed_text": strip_html(r["summary"]),
+        })
+    return out
+
+
+# ------------------------------------------------------------- pool builder
+
+
+def _weighted_order(items: list[tuple[dict, float]], rng: random.Random) -> list[dict]:
+    """Seeded weighted shuffle (Efraimidis-Spirakis): heavier items tend to come first."""
+    keyed = [(rng.random() ** (1.0 / w), it) for it, w in items]
+    keyed.sort(key=lambda k: k[0], reverse=True)
+    return [it for _, it in keyed]
+
+
+def build_pool(
+    candidates: list[dict[str, Any]],
+    *,
+    seed: int,
+    n_flagged: int = 90,
+    n_random: int = 60,
+    t1_quota: int = 35,
+    feed_cap_frac: float = 0.10,
+    bench_flags: dict[str, list[str]] | None = None,
+    excluded_ids: set[str] = frozenset(),  # type: ignore[assignment]
+    excluded_urls: set[str] = frozenset(),  # type: ignore[assignment]
+    already: set[str] = frozenset(),  # type: ignore[assignment]
+) -> tuple[list[dict[str, Any]], list[dict[str, Any]]]:
+    """Returns (stories, private). `stories` carry no tier of any kind."""
+    rng = random.Random(seed)
+    bench_flags = bench_flags or {}
+    total = n_flagged + n_random
+    feed_cap = max(1, round(total * feed_cap_frac))
+    days = sorted({c["published_at"][:10] for c in candidates})
+    day_cap = max(2, -(-total // max(1, len(days))) * 2)
+
+    pool = [c for c in candidates
+            if c["id"] not in excluded_ids and c["url"] not in excluded_urls and c["id"] not in already]
+    for c in pool:
+        sig = []
+        if c["prod_tier"] in ("T1", "T2"):
+            sig.append("prod_" + c["prod_tier"])
+        kw = keyword_groups(c["title"], c["feed_text"])
+        if kw:
+            sig.append("kw:" + "+".join(kw))
+        if c["id"] in bench_flags:
+            sig.append("bench:" + ",".join(sorted(set(bench_flags[c["id"]]))))
+        c["signals"] = sig
+
+    chosen: list[dict[str, Any]] = []
+    feeds: Counter[str] = Counter()
+    day_n: Counter[str] = Counter()
+    clusters: set[str] = set()
+    toks: list[frozenset[str]] = []
+
+    def take(order: list[dict], limit: int, pool_name: str) -> None:
+        got = 0
+        for c in order:
+            if got >= limit:
+                break
+            day = c["published_at"][:10]
+            if feeds[c["feed_name"]] >= feed_cap or day_n[day] >= day_cap:
+                continue
+            if c["cluster_id"] and c["cluster_id"] in clusters:
+                continue
+            t = title_tokens(c["title"])
+            if any(similar(t, o) for o in toks):
+                continue
+            c["pool"] = pool_name
+            chosen.append(c)
+            feeds[c["feed_name"]] += 1
+            day_n[day] += 1
+            if c["cluster_id"]:
+                clusters.add(c["cluster_id"])
+            toks.append(t)
+            got += 1
+
+    def weight(c: dict) -> float:
+        w = 0.5
+        for s in c["signals"]:
+            w += 3.0 if s == "prod_T1" else 1.5 if s == "prod_T2" else 1.5 if s.startswith("kw:") else 1.0
+        return w
+
+    # Production T1 is only ~4% of stories, but the owner's Critical class needs ~30 examples,
+    # so reserve a quota for it first, then fill the flagged pool by weight.
+    flagged = [c for c in pool if c["signals"]]
+    t1 = [c for c in flagged if "prod_T1" in c["signals"]]
+    take(_weighted_order([(c, weight(c)) for c in t1], rng), min(t1_quota, n_flagged), "flagged")
+    done = {x["id"] for x in chosen}
+    rest_f = [c for c in flagged if c["id"] not in done]
+    take(_weighted_order([(c, weight(c)) for c in rest_f], rng), n_flagged - len(chosen), "flagged")
+    rest = [c for c in pool if not c["signals"] and c["id"] not in {x["id"] for x in chosen}]
+    rng.shuffle(rest)
+    take(rest, n_random, "random")
+    # If the caps starved a pool, top up from whatever is left (same caps).
+    if len(chosen) < total:
+        left = [c for c in pool if c["id"] not in {x["id"] for x in chosen}]
+        rng.shuffle(left)
+        take(left, total - len(chosen), "topup")
+
+    rng.shuffle(chosen)
+    stories = [{k: c[k] for k in STORY_KEYS} for c in chosen]
+    private = [{"id": c["id"], "prod_tier": c["prod_tier"], "pool": c["pool"],
+                "signals": c["signals"], "feed_name": c["feed_name"]} for c in chosen]
+    return stories, private
+
+
+# ------------------------------------------------------------------ labels
+
+
+def read_labels(path: str | Path) -> list[dict[str, Any]]:
+    p = Path(path)
+    if not p.exists():
+        return []
+    out = []
+    for line in p.read_text(encoding="utf-8").splitlines():
+        if line.strip():
+            try:
+                out.append(json.loads(line))
+            except ValueError:
+                continue  # a half-written last line
+    return out
+
+
+def final_labels(order: list[dict[str, Any]], records: list[dict[str, Any]]) -> dict[str, str]:
+    """story id -> label from its first (non-repeat) position; the latest click at that
+    position wins, so Back-and-fix works. Repeat positions are for drift only."""
+    latest: dict[int, str] = {}
+    for r in records:
+        latest[int(r["pos"])] = r["label"]
+    return {o["id"]: latest[i] for i, o in enumerate(order) if not o.get("repeat") and i in latest}
+
+
+def drift(order: list[dict[str, Any]], records: list[dict[str, Any]]) -> dict[str, Any]:
+    latest: dict[int, str] = {}
+    for r in records:
+        latest[int(r["pos"])] = r["label"]
+    first = {o["id"]: latest.get(i) for i, o in enumerate(order) if not o.get("repeat")}
+    pairs = [(o["id"], first.get(o["id"]), latest.get(i))
+             for i, o in enumerate(order) if o.get("repeat") and latest.get(i) is not None]
+    dis = [{"id": i, "first": a, "second": b} for i, a, b in pairs if a != b]
+    return {"repeats": len(pairs), "agree": len(pairs) - len(dis), "disagreements": dis}
+
+
+# ------------------------------------------------------------------- split
+
+
+def split_stories(
+    stories: list[dict[str, Any]], labels: dict[str, str], seed: int
+) -> tuple[list[dict[str, Any]], list[dict[str, Any]]]:
+    """Seeded split, stratified by label. NOT_ARTICLE is its own stratum in both halves.
+    An odd stratum's extra story goes to the smaller half (seeded coin flip on a tie)."""
+    rng = random.Random(seed)
+    tuning: list[dict] = []
+    final: list[dict] = []
+    for label in LABELS:
+        grp = sorted((s for s in stories if labels.get(s["id"]) == label), key=lambda s: s["id"])
+        rng.shuffle(grp)
+        extra_to_tuning = len(tuning) < len(final) if len(tuning) != len(final) else rng.random() < 0.5
+        n_t = len(grp) // 2 + (len(grp) % 2 and extra_to_tuning)
+        tuning += [{**s, "label": label} for s in grp[:n_t]]
+        final += [{**s, "label": label} for s in grp[n_t:]]
+    tuning.sort(key=lambda s: s["id"])
+    final.sort(key=lambda s: s["id"])
+    return tuning, final
+
+
+def sha256_file(path: str | Path) -> str:
+    return hashlib.sha256(Path(path).read_bytes()).hexdigest()
+
+
+def write_jsonl(path: str | Path, rows: list[dict[str, Any]]) -> None:
+    Path(path).write_text(
+        "".join(json.dumps(r, ensure_ascii=False, sort_keys=True) + "\n" for r in rows), encoding="utf-8")
+
+
+def git_commit() -> str | None:
+    try:
+        return subprocess.run(["git", "rev-parse", "HEAD"], capture_output=True, text=True,
+                              check=True).stdout.strip()
+    except (OSError, subprocess.CalledProcessError):
+        return None
+
+
+def write_split(blind_dir: str | Path, seed: int, extra_manifest: dict[str, Any] | None = None) -> dict[str, Any]:
+    d = Path(blind_dir)
+    stories = {s["id"]: s for s in map(json.loads, (d / "pool.jsonl").read_text(encoding="utf-8").splitlines() if (d / "pool.jsonl").exists() else [])}
+    order = json.loads((d / "order.json").read_text(encoding="utf-8"))
+    labels = final_labels(order, read_labels(d / "labels.jsonl"))
+    unlabelled = [i for i in stories if i not in labels]
+    if unlabelled:
+        raise ValueError(f"{len(unlabelled)} stories are not labelled yet")
+    tuning, final = split_stories(list(stories.values()), labels, seed)
+    write_jsonl(d / "tuning.jsonl", tuning)
+    write_jsonl(d / "final.jsonl", final)
+    dates = sorted(s["published_at"][:10] for s in stories.values())
+    manifest = {
+        "created": datetime.now(UTC).isoformat(timespec="seconds"),
+        "split_seed": seed,
+        "date_range": [dates[0], dates[-1]] if dates else None,
+        "counts": {
+            "total": len(stories),
+            "by_label": dict(Counter(labels.values())),
+            "tuning": dict(Counter(s["label"] for s in tuning)),
+            "final": dict(Counter(s["label"] for s in final)),
+        },
+        "sha256": {f: sha256_file(d / f) for f in ("tuning.jsonl", "final.jsonl", "pool.jsonl", "labels.jsonl")},
+        "git_commit": git_commit(),
+        **(extra_manifest or {}),
+    }
+    pm = d / "pool_manifest.json"
+    if pm.exists():
+        manifest["pool"] = json.loads(pm.read_text(encoding="utf-8"))
+    (d / "manifest.json").write_text(json.dumps(manifest, indent=2, ensure_ascii=False), encoding="utf-8")
+    return manifest
+
+
+# ------------------------------------------------------------------ loader
+
+
+def _load(name: str, blind_dir: str | Path | None) -> list[dict[str, Any]]:
+    d = Path(blind_dir or os.environ.get("BLIND_DIR") or DEFAULT_DIR)
+    path = d / name
+    manifest = d / "manifest.json"
+    if manifest.exists():
+        want = json.loads(manifest.read_text(encoding="utf-8")).get("sha256", {}).get(name)
+        if want and want != sha256_file(path):
+            raise ValueError(f"{path} does not match its SHA-256 in manifest.json (edited after the split?)")
+    return [json.loads(x) for x in path.read_text(encoding="utf-8").splitlines() if x.strip()]
+
+
+def load_tuning(blind_dir: str | Path | None = None) -> list[dict[str, Any]]:
+    """The tuning half: id, feed_name, url, published_at, title, text, label (T1/T2/T3/NOISE/NOT_ARTICLE)."""
+    return _load("tuning.jsonl", blind_dir)
+
+
+def load_final(blind_dir: str | Path | None = None) -> list[dict[str, Any]]:
+    """The final half. Score on it once, after tuning is done; needs BLIND_FINAL=1."""
+    if os.environ.get(FINAL_ENV) != "1":
+        raise PermissionError(f"The final half is for one scoring run only. Set {FINAL_ENV}=1 to load it.")
+    return _load("final.jsonl", blind_dir)
