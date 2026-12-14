@@ -154,6 +154,28 @@ document.addEventListener("keydown",e=>{if(e.ctrlKey||e.metaKey||e.altKey)return
 </script></html>"""
 
 
+class OneServer(ThreadingHTTPServer):
+    """Refuses to share a port. On Windows the default SO_REUSEADDR lets a second copy bind the same
+    port, and the browser then talks to whichever copy answers (stale pages, dropped connections)."""
+
+    allow_reuse_address = False
+
+    def server_bind(self) -> None:
+        import socket
+
+        if hasattr(socket, "SO_EXCLUSIVEADDRUSE"):
+            self.socket.setsockopt(socket.SOL_SOCKET, socket.SO_EXCLUSIVEADDRUSE, 1)
+        super().server_bind()
+
+
+def _bind(host: str, port: int, handler: Any) -> HTTPServer:
+    try:
+        return OneServer((host, port), handler)
+    except OSError as e:
+        raise SystemExit(f"Port {port} is already in use ({e.strerror}). Close the other page (press Q on it) "
+                         f"or pick another port with --port.") from None
+
+
 def make_handler(session: Session, server_ref: list[HTTPServer]):
     class H(BaseHTTPRequestHandler):
         def log_message(self, *a: Any) -> None:  # quiet
@@ -205,7 +227,7 @@ def make_handler(session: Session, server_ref: list[HTTPServer]):
 def serve(blind_dir: str | Path, host: str = "127.0.0.1", port: int = 8765, tiers_file: str = "tiers.json") -> None:
     session = Session(blind_dir, tiers_file)
     ref: list[HTTPServer] = []
-    srv = ThreadingHTTPServer((host, port), make_handler(session, ref))
+    srv = _bind(host, port, make_handler(session, ref))
     ref.append(srv)
     print(f"Labelling page: http://{host}:{port}/  ({session.first_open()} of {len(session.order)} done). "
           "Press Q on the page, or Ctrl+C here, to stop.")
@@ -306,7 +328,7 @@ def serve_review(blind_dir: str | Path, host: str = "127.0.0.1", port: int = 876
                  tiers_file: str = "tiers.json") -> None:
     session = ReviewSession(blind_dir, round_, tiers_file)
     ref: list[HTTPServer] = []
-    srv = ThreadingHTTPServer((host, port), make_handler(session, ref))  # type: ignore[arg-type]
+    srv = _bind(host, port, make_handler(session, ref))
     ref.append(srv)
     print(f"Review page: http://{host}:{port}/  ({len(session.base)} stories first, then only the ones we differ on). "
           "Press Q on the page, or Ctrl+C here, to stop.")

@@ -469,3 +469,15 @@ def test_manifest_records_tier_text_commit(tmp_path):
     m = be.write_split(tmp_path, seed=1)
     assert m["tier_text"]["tiers_v17.json"]["commit"] == "abc123"
     assert m["tier_text"]["tiers_v17.json"]["sha256"] == be.sha256_file(tmp_path / "tiers_v17.json")
+
+
+def test_second_server_on_same_port_is_refused():
+    from harvester.blind_label import OneServer, _bind
+
+    srv = OneServer(("127.0.0.1", 0), lambda *a: None)
+    try:
+        port = srv.server_address[1]
+        with pytest.raises(SystemExit, match="already in use"):
+            _bind("127.0.0.1", port, lambda *a: None)
+    finally:
+        srv.server_close()
