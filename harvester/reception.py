@@ -13,6 +13,7 @@ Run:  python -m harvester.reception collect | status | prune
 from __future__ import annotations
 
 import argparse
+import calendar
 import logging
 import re
 import sqlite3
@@ -195,10 +196,10 @@ def parse_feed(body: bytes, now: datetime) -> tuple[list[dict[str, str | None]],
         published = None
         if ts:
             try:
-                dt = datetime(*ts[:6], tzinfo=UTC)
+                dt = datetime.fromtimestamp(calendar.timegm(ts), UTC)
                 if dt <= now + timedelta(hours=1):  # a date in the future is a feed bug
                     published = _iso(dt)
-            except (TypeError, ValueError):
+            except (TypeError, ValueError, OverflowError, OSError):
                 pass
         out.append({"title": title, "url": url, "published_at": published})
     return out, not out and not parsed.get("version")  # no entries and not even a feed shell

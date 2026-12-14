@@ -170,3 +170,13 @@ def test_outlet_file_is_valid_and_balanced():
 def test_separate_from_briefing_db():
     assert r.DEFAULT_DB.name == "reception.db"
     assert "daily-briefing" not in str(r.DEFAULT_DB)
+
+
+def test_publish_time_from_updated_and_bad_dates():
+    feed = (b'<?xml version="1.0"?><feed xmlns="http://www.w3.org/2005/Atom"><title>x</title>'
+            b'<entry><title>A</title><link href="https://ex.com/a"/><updated>2026-12-11T09:30:00Z</updated></entry>'
+            b'<entry><title>B</title><link href="https://ex.com/b"/><updated>0001-01-01T00:00:00Z</updated></entry>'
+            b'</feed>')
+    items, _ = r.parse_feed(feed, NOW)
+    assert items[0]["published_at"] == "2026-12-11T09:30:00Z"
+    assert items[1]["title"] == "B"  # an unusable date never drops the headline
