@@ -465,9 +465,9 @@ tiers:
   # (harvester/enrich/t2_figures.py). Benchmark: golden 50/50 x3 (T1 18/18, T2 9/9); 60 held-out
   # articles: T2 precision 29% -> 86%, recall 75% unchanged. Costs ~0.9 s per first-pass T2.
   T2_gate_enabled: true
-  # FROZEN 2026-12-10: no more items, no wording or order changes. Further changes wait for
-  # feedback-button data (real keep/demote verdicts), because the 8B model is sensitive to the
-  # list's wording and order and every change needs a golden + held-out re-probe.
+  # Was frozen 2026-12-10. Updated 2026-12-14 (second-pass coverage): new items appended last, data_surprise
+  # takes non-percent figures. The 8B model is sensitive to the list's wording and order, so every change
+  # needs a golden + held-out re-probe.
   T2_gate:
     # List order matters to the 8B model. Probed 2026-12-10: new items go last, and
     # national_figure_charged sits 11th: higher up it grabs the Virgin Islands housing story
@@ -483,13 +483,14 @@ tiers:
       rule: decision_surprise
       params: {any_change_banks: [fed, federal reserve, fomc, ecb, european central bank, bank of england, boe, bank of japan, boj]}
     - id: data_surprise
-      text: "Major economic data release (CPI, NFP, GDP) whose confirmed number differs meaningfully from forecast (more than 0.3pp or a 2+ sigma surprise); in-line prints do not count"
+      text: "Major economic data release (CPI, NFP, GDP) whose confirmed number differs meaningfully from forecast or consensus (more than 0.3pp for percentages, 10% or more for counts such as payrolls); in-line prints do not count"
       figures:
-        actual: "the released number, as a percentage figure (3.1 for 3.1%)"
-        expected: "the forecast or consensus for the same number, as a percentage figure; null if the article does not give it"
-        unit: "percent if the numbers are percentages, otherwise other"
-      rule: abs_gap
-      params: {threshold: 0.3, require_unit: percent}
+        actual: "the released number as the article states it (3.1 for 3.1%, 29000 for 29,000 jobs)"
+        expected: "the forecast or consensus for the same number, or the prior reading if no forecast is given; null if the article gives neither"
+        expected_source: "forecast (a forecast or consensus) or prior (the previous reading)"
+        unit: "percent if the numbers are percentages, otherwise count_or_amount"
+      rule: data_gap
+      params: {threshold: 0.3, other_rel_threshold: 0.10}
     - id: law_enacted
       text: "Legislation enacted into law, or an executive order taking immediate effect (not debate, committee vote or amendment stage)"
       figures:
@@ -565,6 +566,82 @@ tiers:
         event_kind: "attack_on_leader (a confirmed attack or assassination attempt against a sitting head of state or government) or other"
       rule: kind_min
       params: {free_kinds: [attack_on_leader]}
+    # Added 2026-12-14 (second-pass coverage): every T2 criterion in the first-pass text, and the v17
+    # criteria, needs a path through this list. New items go last (list order matters to the 8B model).
+    - id: guidance_change
+      text: "A company changes its own profit or revenue guidance by 10% or more, or withdraws it"
+      figures:
+        event_kind: "guidance_change (the company raised or cut its own guidance), guidance_withdrawn or other"
+        amount: "percent change in the guidance as the article states it (-60 for a 60% cut); null if not stated"
+      rule: kind_min
+      params: {numeric_kind: guidance_change, free_kinds: [guidance_withdrawn], threshold: 10, abs_amount: true}
+      quote_cues: ['\b(guidance|outlook|forecast|expects?)\b']
+    - id: ceo_departure
+      text: "The chief executive or chair of a major company resigns, is fired, steps down with immediate effect or is reinstated, without a planned succession"
+      figures:
+        event_kind: "unplanned_departure (resigned, fired, stepped down at once or reinstated), planned_succession (retirement or handover announced in advance) or other"
+      rule: kind_min
+      params: {free_kinds: [unplanned_departure]}
+      quote_cues: ['\b(resign\w*|fired|ousted|steps? down|stepped down|replaced|reinstat\w*|reverse\w*|brings? back|returns?)\b']
+    - id: fraud_restatement
+      text: "A company's fraud, an accounting restatement or misreporting is confirmed by the company, an auditor or a regulator"
+      figures:
+        event_kind: "fraud_confirmed, restatement, allegation (not yet confirmed) or other"
+      rule: kind_min
+      params: {free_kinds: [fraud_confirmed, restatement]}
+      quote_cues: ['\b(fraud\w*|restat\w*|misreport\w*|falsif\w*|accounting)\b']
+    - id: layoffs_closures
+      text: "A company cuts 1,000 or more jobs, or closes a plant, a store chain or a service"
+      figures:
+        event_kind: "layoffs (a number of jobs cut), closure (a plant, store chain or service shut down) or other"
+        amount: "number of jobs cut, as a plain number (1200 for 1,200); null if not stated"
+      rule: kind_min
+      params: {numeric_kind: layoffs, free_kinds: [closure], threshold: 1000}
+      quote_cues: ['\b(layoffs?|lay off|laid off|job cuts?|cut\w* \d|jobs|clos\w+|shut\w*)\b']
+    - id: election_result
+      text: "An official national election result is declared, or a national president or government is chosen by vote or by parliament"
+      figures:
+        event_kind: "result_declared (official result of a national election or referendum), leader_chosen (a president or prime minister voted in), campaign_or_poll (a race, a poll or a forecast) or other"
+      rule: kind_min
+      params: {free_kinds: [result_declared, leader_chosen]}
+      quote_cues: ['\b(elect\w*|won|wins|win|vote[sd]?|sworn in|result\w*|referendum)\b']
+    - id: market_move
+      text: "An exceptional confirmed market move: a major stock index moves 2% or more in a day, or the article calls a move in a major currency, oil, gold or bond yield the largest in a year or more"
+      figures:
+        event_kind: "index_move (a major stock index in one day), record_move (the article calls the move the largest in a year or more) or other"
+        amount: "percent move of the index, as a positive number (2.4 for 2.4%); null if not stated"
+      rule: kind_min
+      params: {numeric_kind: index_move, free_kinds: [record_move], threshold: 2, abs_amount: true}
+      quote_cues: ['\b(index|stocks?|shares|markets?|currency|oil|gold|yield|dollar|largest|biggest|record)\b']
+    - id: tariffs_sanctions_in_force
+      text: "Tariffs, sanctions or an export ban take effect (the article says they are in force, took effect or are now imposed)"
+      figures:
+        status: "in_force (took effect, came into effect or are now imposed), announced (will take effect later), proposed or other"
+      rule: kind_min
+      params: {kind_field: status, free_kinds: [in_force]}
+      quote_cues: ['\b(take[s]? effect|took effect|came into (effect|force)|in force|into force|imposed|now in place|come into effect)\b']
+    - id: court_ruling
+      text: "A court of any level decides a case or grants or lifts an injunction, and the ruling blocks, upholds or changes a law or a government action"
+      figures:
+        event_kind: "decided (the court ruled), injunction_changed (an order was granted, blocked or lifted), argument_or_filing (a hearing or a filing, no decision) or other"
+      rule: kind_min
+      params: {free_kinds: [decided, injunction_changed]}
+      quote_cues: ['\b(rul\w+|court|judge|justice|injunction|block\w*|upheld|struck down|overturn\w*|lifted)\b']
+    - id: disaster_casualties
+      text: "A natural disaster, accident or attack with 100 or more confirmed deaths"
+      figures:
+        event_kind: "casualties (a single disaster, accident or attack with a stated death toll) or other"
+        amount: "number of people confirmed dead, as a plain number (140 for 140); null if not stated"
+      rule: kind_min
+      params: {numeric_kind: casualties, free_kinds: [], threshold: 100}
+      quote_cues: ['\b(dead|death|deaths|killed|died|toll|fatalities)\b']
+    - id: cross_border_strike
+      text: "Missiles, drones or forces of one state strike the territory or shipping of another state, confirmed by the article or an official"
+      figures:
+        event_kind: "cross_border_strike (a confirmed strike on another state's territory, ships or bases) or other"
+      rule: kind_min
+      params: {free_kinds: [cross_border_strike]}
+      quote_cues: ['\b(strike[sd]?|struck|missiles?|drones?|hit|attack\w*|sank|sunk)\b']
 
 llm:
   backend: llamacpp

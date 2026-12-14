@@ -15,6 +15,7 @@ from harvester.access import strip_notices
 from harvester.config import ProfileConfig, T2GateItem
 from harvester.enrich.prompts import PROMPT_VERSION, build_system_prompt, build_user_message
 from harvester.enrich.schemas import EnrichmentResult
+from harvester.enrich.t1_floor import t1_floor
 from harvester.enrich.t2_figures import check_figures
 from harvester.taste import resolve_taste_match
 
@@ -193,6 +194,34 @@ def _word_matches(quote_word: str, article_word: str) -> bool:
                        for part in re.findall(rf"{_FFFD}+|[^{_FFFD}]+", word))
 
     return bool(re.fullmatch(pattern(article_word), quote_word) or re.fullmatch(pattern(quote_word), article_word))
+
+
+def _gate_verdict(data: dict[str, Any], by_id: dict[str, T2GateItem], source_text: str) -> tuple[str, str, str, str | None]:
+    """(result, criterion, quote, figures detail) for one parsed second-pass reply."""
+    criterion = str(data.get("criterion", "none")).strip()
+    quote = str(data.get("evidence_quote", "")).strip()
+    if criterion not in by_id:
+        return "demoted_no_item", criterion, quote, None
+    if len(quote) < 15 or not _quote_in_article(quote, source_text):
+        return "demoted_bad_quote", criterion, quote, None
+    passes, detail = check_figures(by_id[criterion], data.get("figures"), quote)
+    return ("kept" if passes else "demoted_figures"), criterion, quote, detail
+
+
+def _wrong_kind(item: T2GateItem, detail: str | None) -> bool:
+    """True when a kind_min item failed because the model picked the wrong event kind (or gave the
+    kind but no amount), which a second look can fix. A missing or low amount for the right kind
+    is a real failure."""
+    if item.rule != "kind_min" or not detail:
+        return False
+    return detail.startswith("event kind") or detail == "amount missing"
+
+
+def _item_kinds(item: T2GateItem) -> list[str]:
+    kinds = list(item.params.get("free_kinds", []))
+    if item.params.get("numeric_kind"):
+        kinds.append(item.params["numeric_kind"])
+    return kinds
 
 
 def _quote_in_article(quote: str, article_text: str) -> bool:
@@ -374,23 +403,36 @@ class EnrichmentClient:
         by_id = {item.id: item for item in gate}
         system = _T2_GATE_SYSTEM.format(items=_gate_items_text(gate))
         info: dict[str, Any] = {"first_pass": "T2", "criterion": None, "quote": None, "result": "error"}
+        source = f"{title}\n{text}"
+        criterion = "none"
         try:
-            data = self._gate_reply(f"Title: {title}\n\n{text}", system, article.get("id", "?"))
-            criterion = str(data.get("criterion", "none")).strip()
-            quote = str(data.get("evidence_quote", "")).strip()
-            info["criterion"], info["quote"] = criterion, quote
-            if criterion not in by_id:
-                info["result"] = "demoted_no_item"
-            elif len(quote) < 15 or not _quote_in_article(quote, f"{title}\n{text}"):
-                info["result"] = "demoted_bad_quote"
-            else:
+            user_msg = f"Title: {title}\n\n{text}"
+            data = self._gate_reply(user_msg, system, article.get("id", "?"))
+            result, criterion, quote, detail = _gate_verdict(data, by_id, source)
+            if result == "demoted_figures" and _wrong_kind(by_id[criterion], detail):
+                # The model often picks the right item but the wrong event kind (a plant shutdown
+                # answered as "breach"): let it look again once, then judge the second answer.
+                info["repicked"] = {"criterion": criterion, "detail": detail}
+                try:
+                    again = self._gate_followup(user_msg, system, data, criterion, detail, by_id[criterion])
+                    result, criterion, quote, detail = _gate_verdict(again, by_id, source)
+                    data = again
+                except (RuntimeError, ValueError, TypeError, AttributeError) as exc:
+                    log.warning("t2_gate_repick_failed id=%s error=%s - keeping the first verdict", article.get("id", "?"), exc)
+            info["criterion"], info["quote"], info["result"] = criterion, quote, result
+            if result in ("kept", "demoted_figures"):
                 info["figures"] = data.get("figures")
-                passes, detail = check_figures(by_id[criterion], data.get("figures"), quote)
                 info["figures_detail"] = detail
-                info["result"] = "kept" if passes else "demoted_figures"
         except (RuntimeError, ValueError, TypeError, AttributeError) as exc:
             log.warning("t2_gate_error id=%s error=%s - keeping T2", article.get("id", "?"), exc)
             info["result"] = "error"
+        if info["result"].startswith("demoted"):
+            floor = t1_floor(storage.get("tier_rationale", ""), source)
+            if floor:
+                # The first pass argued a T1-level fact: never demote below T2.
+                info["t1_floor"] = floor
+                info["demoted_result"] = info["result"]
+                info["result"] = "kept_t1_floor"
         if info["result"].startswith("demoted"):
             why = {
                 "demoted_no_item": "no T2 criterion applies",
@@ -400,6 +442,32 @@ class EnrichmentClient:
             storage["tier"] = "T3"
             storage["tier_rationale"] = f"T2 not confirmed ({why}). {storage.get('tier_rationale', '')}"[:500]
         storage["_t2_gate"] = info
+
+    def _gate_followup(
+        self,
+        user_msg: str,
+        system: str,
+        data: dict[str, Any],
+        criterion: str,
+        detail: str | None,
+        item: T2GateItem,
+    ) -> dict[str, Any]:
+        """One more look after a wrong-kind answer. Shows the model its own answer and what failed,
+        names the item's allowed kinds, and asks for the same JSON again (or "none")."""
+        feedback = (
+            f"Your answer for item {criterion} does not fit: {detail}. Look at the article again. "
+            f"The kinds this item accepts are: {', '.join(_item_kinds(item))}. If one of them describes "
+            "what the article reports, answer again with that kind and the figures the article states. "
+            'If none does, answer with criterion "none". Reply with JSON only.'
+        )
+        history = [
+            {"role": "assistant", "content": json.dumps(data)},
+            {"role": "user", "content": feedback},
+        ]
+        reply = self._call_llamacpp(
+            user_msg, override_system=system, history=history, temperature=self._cfg.llm.t2_gate_temperature
+        )
+        return _parse_gate_reply(reply)
 
     def _gate_reply(self, user_msg: str, system: str, article_id: str) -> dict[str, Any]:
         """One second-pass call, parsed. A malformed reply gets one retry with the parse error
