@@ -348,8 +348,13 @@ def review_cli(blind_dir: str | Path, round_: str = "", tiers_file: str = "tiers
 
     session = ReviewSession(blind_dir, round_, tiers_file)
     names = [("T1", "Critical"), ("T2", "Notable"), ("T3", "T3"), ("NOISE", "Noise"), ("NOT_ARTICLE", "Not a real article")]
+    def show_rules() -> None:
+        for k, label in (("T1", "T1 (critical)"), ("T2", "T2 (notable)"), ("T3", "T3 (background)"), ("NOISE", "NOISE"), ("RULES", "Rules")):
+            if session.tiers.get(k):
+                print_fn(f"\n## {label}\n" + textwrap.fill(session.tiers[k], 100))
+
     if input_fn is input:
-        print_fn("Tier rules are in the file " + str(Path(blind_dir) / tiers_file) + " (open it beside this window).")
+        print_fn("Type r at any prompt to show the written tier rules.")
     pos = session.first_open()
     while True:
         st = session.story(pos)
@@ -364,7 +369,7 @@ def review_cli(blind_dir: str | Path, round_: str = "", tiers_file: str = "tiers
         print_fn(textwrap.fill(st["opening"], 78))
         if st.get("label"):
             print_fn(f"(your saved answer: {NAMES[st['label']]})")
-        print_fn("1 Critical  2 Notable  3 T3  4 Noise  5 Not a real article  |  b back  q save and quit")
+        print_fn("1 Critical  2 Notable  3 T3  4 Noise  5 Not a real article  |  r rules  b back  q save and quit")
         while True:
             ans = input_fn("> ").strip().lower()
             if ans in "12345" and ans:
@@ -373,6 +378,8 @@ def review_cli(blind_dir: str | Path, round_: str = "", tiers_file: str = "tiers
             if ans == "b" and pos > 0:
                 pos -= 1
                 break
+            if ans == "r":
+                show_rules()
             if ans == "q":
                 print_fn("Saved. Run the same command to resume.")
                 return
