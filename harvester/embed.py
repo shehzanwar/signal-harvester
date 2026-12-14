@@ -202,7 +202,7 @@ class EmbeddingServer:
         c = self.cfg
         return [
             _expand(c.server_path), "-m", _expand(c.model_path), "--embeddings", "--pooling", "mean",
-            "-ngl", "0", "--host", c.host, "--port", str(c.port),
+            "-ngl", "0", "--device", "none", "--host", c.host, "--port", str(c.port),
             "-t", str(c.threads), "-c", "1024", "-b", "1024", "-ub", "1024", "-np", "1",
         ]
 
@@ -220,7 +220,8 @@ class EmbeddingServer:
             flags = getattr(subprocess, "CREATE_NO_WINDOW", 0)
             self._t_start = time.monotonic()
             self.proc = subprocess.Popen(
-                self.command(), stdout=self._log_fh, stderr=subprocess.STDOUT, creationflags=flags
+                self.command(), stdout=self._log_fh, stderr=subprocess.STDOUT, creationflags=flags,
+                env={**os.environ, "CUDA_VISIBLE_DEVICES": "-1"},  # CPU only: hide the GPU entirely
             )
             log.info("embed_server_start pid=%d port=%d", self.proc.pid, self.cfg.port)
             deadline = time.monotonic() + self.cfg.startup_timeout

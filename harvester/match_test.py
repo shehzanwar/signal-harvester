@@ -429,6 +429,78 @@ def build_pool(
     return stats
 
 
+_HISTORY = re.compile(r"\b(anniversary|years ago|decades? ago|on this day|remembered|a look back|history|"
+                      r"retrospective|\d0 years)\b", re.I)
+
+
+def topup_pool(db: str | Path, out_dir: str | Path, seed: int = 20261215, per_kind: int = 40) -> int:
+    """More candidates for the hard cases the first pool lacked (wire copies, monthly
+    figures, another country, history). Appends to pool.jsonl / pool_private.json with new
+    pair ids and also writes topup.jsonl (only the new, blind rows) for the labeller."""
+    rng = random.Random(seed)
+    d = Path(out_dir)
+    arts = load_articles(db, 30)
+    by_id = {a["id"]: a for a in arts}
+    feats = {a["id"]: _article_features(a) for a in arts}
+    idf = _compute_idf(list(feats.values()))
+    ts = {a["id"]: _day(a["published_at"] or a["fetched_at"] or "") for a in arts}
+    cl = {a["id"]: (a["cluster_id"] or a["id"]) for a in arts}
+    order = sorted(by_id, key=lambda i: ts[i])
+    kinds: dict[str, list[tuple[str, str]]] = {"wire": [], "monthly": [], "country": [], "history": []}
+    for ix, i in enumerate(order):
+        for j in order[ix + 1 :]:
+            gap = ts[j] - ts[i]
+            sim = None
+            if gap <= 3 and by_id[i]["feed_name"] != by_id[j]["feed_name"] and len(by_id[i]["opening"]) > 200:
+                if is_wire_copy(by_id[i]["opening"], by_id[j]["opening"]):
+                    kinds["wire"].append((i, j))
+            if gap <= 3:
+                if feats[i] & feats[j]:
+                    sim = _idf_cosine(feats[i], feats[j], idf)
+                if sim is not None and 0.25 <= sim < 0.7:
+                    ni, nj = names_and_numbers(by_id[i]["title"]), names_and_numbers(by_id[j]["title"])
+                    if len(feats[i] & feats[j]) >= 3 and ni and nj and not (ni & nj):
+                        kinds["country"].append((i, j))
+            elif 18 <= gap <= 40:
+                if len(feats[i] & feats[j]) >= 3 and _idf_cosine(feats[i], feats[j], idf) >= 0.3:
+                    kinds["monthly"].append((i, j))
+            if gap <= 30 and (_HISTORY.search(by_id[i]["title"] + by_id[i]["opening"][:300])
+                              or _HISTORY.search(by_id[j]["title"] + by_id[j]["opening"][:300])):
+                if len(feats[i] & feats[j]) >= 2 and gap <= 10:
+                    kinds["history"].append((i, j))
+    private = json.loads((d / "pool_private.json").read_text(encoding="utf-8"))
+    have = {pair_key(p["a_id"], p["b_id"]) for p in private.values()}
+    rows = [json.loads(line) for line in (d / "pool.jsonl").read_text(encoding="utf-8").splitlines() if line.strip()]
+    n_new = 0
+    topup: list[dict[str, Any]] = []
+    for kind, lst in kinds.items():
+        lst = list(dict.fromkeys(lst))
+        rng.shuffle(lst)
+        print(f"{kind}: {len(lst)} candidates")
+        got = 0
+        for i, j in lst:
+            if pair_key(i, j) in have:
+                continue
+            have.add(pair_key(i, j))
+            pid = f"p{len(private) + 1:03d}"
+            a, b = by_id[i], by_id[j]
+            row = {"pair_id": pid, "a": {"title": a["title"], "opening": a["opening"]},
+                   "b": {"title": b["title"], "opening": b["opening"]}}
+            private[pid] = {"a_id": i, "b_id": j, "feed_a": a["feed_name"], "feed_b": b["feed_name"],
+                            "a_merged": cl[i] == cl[j], "why": f"topup_{kind}", "word_sim": 0.0}
+            rows.append(row)
+            topup.append(row)
+            got += 1
+            if got >= per_kind:
+                break
+    (d / "pool.jsonl").write_text("\n".join(json.dumps(r, ensure_ascii=False) for r in rows) + "\n", encoding="utf-8")
+    (d / "pool_private.json").write_text(json.dumps(private, indent=1), encoding="utf-8")
+    (d / "topup.jsonl").write_text("\n".join(json.dumps(r, ensure_ascii=False) for r in topup) + "\n", encoding="utf-8")
+    ids = {x for r in topup for x in (private[r["pair_id"]]["a_id"], private[r["pair_id"]]["b_id"])}
+    (d / "topup_ids.json").write_text(json.dumps(sorted(ids)), encoding="utf-8")
+    return len(topup)
+
+
 def _day(iso: str) -> float:
     from datetime import datetime
 
@@ -619,15 +691,19 @@ def _write_report(report: str | Path, results: dict[str, Any], best: str, chosen
             f"Calibration: sim_lo (95th pct of {r['random_pairs']} random pairs) = {r['sim_lo']:.3f}; "
             f"sim_hi (median of {r['confirmed_pairs']} confirmed merged pairs) = "
             f"{r['sim_hi'] if r['sim_hi'] is None else round(r['sim_hi'], 3)}", ""]
-        errs: list[str] = []
+        per_method: list[list[str]] = []
         for name, pred in r["preds"].items():
+            lst = []
             for k in chosen:
                 if pred[k] != truth[k]:
                     kind = "false merge" if pred[k] else "missed merge"
-                    errs.append(f"- {name.split(':')[0]} {kind} `{k}` (cos {r['cos'][k]:.2f}; Claude: "
-                                f"{labels[k]['label']}; {labels[k].get('reason', '')}) — "
-                                f"A: {text[k]['a'][:90]} / B: {text[k]['b'][:90]}")
-        errs.sort(key=lambda s: ("false merge" not in s, s))
+                    lst.append(f"- {name.split(':')[0]} {kind} `{k}` (cos {r['cos'][k]:.2f}; Claude: "
+                               f"{labels[k]['label']}; {labels[k].get('reason', '')}) — "
+                               f"A: {text[k]['a'][:90]} / B: {text[k]['b'][:90]}")
+            per_method.append(lst)
+        errs = [e for group in zip(*[iter(x) for x in per_method], strict=False) for e in group]
+        for lst in per_method:  # then whatever is left, so 20 are always shown when they exist
+            errs += [e for e in lst if e not in errs]
         L += ["20 example errors:", "", *errs[:20], ""]
     Path(report).write_text("\n".join(L) + "\n", encoding="utf-8")
 
@@ -637,7 +713,7 @@ def _write_report(report: str | Path, results: dict[str, Any], best: str, chosen
 
 def main(argv: Iterable[str] | None = None) -> None:
     ap = argparse.ArgumentParser(prog="python -m harvester.match_test")
-    ap.add_argument("step", choices=["build-pool", "embed-pool", "select", "review", "score"])
+    ap.add_argument("step", choices=["build-pool", "topup-pool", "embed-pool", "select", "review", "score"])
     ap.add_argument("--db", help="a COPY of the database (opened read-only)")
     ap.add_argument("--out", default="output/e1-match-test")
     ap.add_argument("--profile", default="configs/profiles/daily-briefing.yaml")
@@ -647,6 +723,8 @@ def main(argv: Iterable[str] | None = None) -> None:
     out = Path(args.out)
     if args.step == "build-pool":
         build_pool(args.db, out, size=args.size)
+    elif args.step == "topup-pool":
+        print(topup_pool(args.db, out), "new pairs")
     elif args.step == "embed-pool":
         embed_pool(args.db, out, args.profile)
     elif args.step == "select":

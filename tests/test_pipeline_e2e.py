@@ -258,3 +258,28 @@ def test_run_pipeline_matches_recorded_snapshot(tmp_path, monkeypatch, concurren
 
     expected = json.loads(SNAPSHOT.read_text(encoding="utf-8"))
     assert json.loads(json.dumps(snap, sort_keys=True, ensure_ascii=False)) == expected
+
+
+def test_run_completes_when_the_embedding_server_is_down(tmp_path, monkeypatch):
+    """Embeddings on, but no server answers and the binary is missing: the daily run
+    still finishes with the same counts, and no vectors are stored."""
+    fakes = _Fakes()
+    monkeypatch.setattr(httpx, "get", fakes.get)
+    monkeypatch.setattr(httpx, "post", fakes.post)
+    monkeypatch.setattr("trafilatura.fetch_url", lambda url, *a, **k: None)
+    monkeypatch.setattr("harvester.social._lemmy_throttle.wait", lambda: None)
+    monkeypatch.setattr("harvester.enrich.client.time.sleep", lambda *_: None)
+    monkeypatch.setenv("DISCORD_BRIEFING_WEBHOOK_URL", "https://discord.test/hook")
+    monkeypatch.delenv("NTFY_TOPIC", raising=False)
+
+    cfg = _cfg(tmp_path, 1)
+    cfg.embeddings.enabled = True
+    cfg.embeddings.port = 1
+    cfg.embeddings.server_path = str(tmp_path / "no-such-server.exe")
+    db = Database.from_config(cfg)
+    db.init_schema()
+    db.save_feed_starts(["Tech", "Finance"], "2026-12-05T00:00:00+00:00")
+    counts = run_pipeline(cfg)
+    baseline = json.loads(SNAPSHOT.read_text(encoding="utf-8"))["counts"]
+    assert counts == baseline
+    assert db.count_embeddings() == 0
