@@ -149,7 +149,7 @@ async function quit(){await api("/api/quit",{});document.getElementById("main").
 document.addEventListener("keydown",e=>{if(e.ctrlKey||e.metaKey||e.altKey)return;
   if(KEYS[e.key])pick(KEYS[e.key]);else if(e.key==="b"||e.key==="B"||e.key==="ArrowLeft")back();else if(e.key==="q"||e.key==="Q")quit();});
 (async()=>{const t=await api("/api/tiers");
- document.getElementById("defs").innerHTML="<b>Tier definitions</b>"+[["T1 (critical)",t.T1],["T2 (notable)",t.T2],["T3 (background)",t.T3],["NOISE",t.NOISE]].map(([h,x])=>"<h3>"+h+"</h3><p>"+esc(x)+"</p>").join("")+"<h3>Not a real article</h3><p>Not a news story at all (an ad, a stub, a page with no article).</p>";
+ document.getElementById("defs").innerHTML="<b>Tier definitions</b>"+[["T1 (critical)",t.T1],["T2 (notable)",t.T2],["T3 (background)",t.T3],["NOISE",t.NOISE]].map(([h,x])=>"<h3>"+h+"</h3><p>"+esc(x)+"</p>").join("")+"(t.RULES?"<h3>Tier rules from the prompt</h3><p>"+esc(t.RULES)+"</p>":"")+"<h3>Not a real article</h3><p>Not a news story at all (an ad, a stub, a page with no article).</p>";
  show();})();
 </script></html>"""
 

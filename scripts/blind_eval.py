@@ -109,8 +109,8 @@ def cmd_merge_topup(a: argparse.Namespace) -> None:
 
 
 def cmd_ab_batches(a: argparse.Namespace) -> None:
-    na = be.make_topup_batches(a.dir, "a", a.seed_a)
-    nb = be.make_topup_batches(a.dir, "b", a.seed_b)
+    na = be.make_topup_batches(a.dir, "a", a.seed_a, a.all)
+    nb = be.make_topup_batches(a.dir, "b", a.seed_b, a.all)
     print(f"batches written: A {na}, B {nb}")
 
 
@@ -120,6 +120,9 @@ def cmd_ab_merge(a: argparse.Namespace) -> None:
     ab = be.ab_key(a.dir)
     print(json.dumps(be.ab_stats(ab), indent=1))
     rs = be.make_topup_review_set(ab, a.seed)
+    if a.no_review_set:
+        print(f"A/B disagreements: {len(rs['ab_disagree'])} (no review set written)")
+        return
     (Path(a.dir) / "review_set_topup.json").write_text(json.dumps(rs, indent=1), encoding="utf-8")
     print(f"review set: {len(rs['ids'])} stories ({len(rs['critical_notable_either'])} Critical/Notable by A or B, {len(rs['ab_disagree'])} A/B disagree)")
 
@@ -140,12 +143,26 @@ def cmd_adj_merge(a: argparse.Namespace) -> None:
 
 def cmd_tiers(a: argparse.Namespace) -> None:
     """Write the tier rules to a file in the data folder (never touches tiers.json unless named so)."""
-    t = be.load_tiers(ref=a.ref, profile=a.profile, template=a.template, json_file=a.json)
+    t = be.load_tiers(ref=a.ref, profile=a.profile, template=a.template, json_file=a.json, with_rules=a.with_rules)
     out = Path(a.dir) / a.out
     if out.exists() and not a.force:
         sys.exit(f"{out} exists; pass --force to overwrite")
     out.write_text(json.dumps(t, indent=1, ensure_ascii=False), encoding="utf-8")
+    if a.ref:  # record exactly which commit the text came from
+        meta = {"ref": a.ref, "commit": be.git_rev(a.ref), "with_rules": a.with_rules}
+        out.with_suffix(".meta.json").write_text(json.dumps(meta, indent=1), encoding="utf-8")
     print("wrote", out, {k: len(v) for k, v in t.items()})
+
+
+def cmd_compare_keys(a: argparse.Namespace) -> None:
+    old = be.key_labels(a.old)
+    new = be.key_labels(a.dir)
+    m = be.key_matrix(old, new)
+    labs = list(be.LABELS)
+    print("rows = old key, columns = new key;", sum(sum(r.values()) for r in m.values()), "stories in both")
+    print("old\\new".ljust(12) + "".join(x.rjust(12) for x in labs))
+    for o in labs:
+        print(o.ljust(12) + "".join(str(m.get(o, {}).get(n, 0)).rjust(12) for n in labs))
 
 
 def cmd_label(a: argparse.Namespace) -> None:
@@ -243,12 +260,17 @@ def main() -> None:
     sa = sub.add_parser("ab-batches")
     sa.add_argument("--seed-a", type=int, required=True)
     sa.add_argument("--seed-b", type=int, required=True)
+    sa.add_argument("--all", action="store_true", help="label every story in the pool, not just the top-up")
     sa.set_defaults(fn=cmd_ab_batches)
     sg = sub.add_parser("ab-merge")
     sg.add_argument("--seed", type=int, required=True)
+    sg.add_argument("--no-review-set", action="store_true")
     sg.add_argument("--out-a", default=None, help="folder with A's out_NN.jsonl (default claude_batches_a)")
     sg.add_argument("--out-b", default=None)
     sg.set_defaults(fn=cmd_ab_merge)
+    sc = sub.add_parser("compare-keys", help="count matrix of an older key folder vs this one")
+    sc.add_argument("--old", required=True)
+    sc.set_defaults(fn=cmd_compare_keys)
     sj = sub.add_parser("adj-batches")
     sj.add_argument("--seed", type=int, required=True)
     sj.set_defaults(fn=cmd_adj_batches)
@@ -263,6 +285,7 @@ def main() -> None:
     st.add_argument("--profile", help="profile YAML file")
     st.add_argument("--template", help="enrichment prompt file")
     st.add_argument("--json", help="a ready tiers JSON file (keys T1, T2, T3, NOISE)")
+    st.add_argument("--with-rules", action="store_true", help="also include the prompt's tier-governing numbered rules (1, 2, 13, 14)")
     st.add_argument("--force", action="store_true")
     st.set_defaults(fn=cmd_tiers)
     sl = sub.add_parser("label")

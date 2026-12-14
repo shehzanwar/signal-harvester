@@ -412,6 +412,14 @@ def write_split(blind_dir: str | Path, seed: int, extra_manifest: dict[str, Any]
         "git_commit": git_commit(),
         **(extra_manifest or {}),
     }
+    tiers = {}
+    for tf in sorted(d.glob("tiers_*.json")):
+        if tf.name.endswith(".meta.json"):
+            continue
+        meta = tf.with_suffix(".meta.json")
+        tiers[tf.name] = {"sha256": sha256_file(tf), **(json.loads(meta.read_text(encoding="utf-8")) if meta.exists() else {})}
+    if tiers:
+        manifest["tier_text"] = tiers
     pm = d / "pool_manifest.json"
     if pm.exists():
         manifest["pool"] = json.loads(pm.read_text(encoding="utf-8"))
@@ -545,13 +553,15 @@ def key_labels(blind_dir: str | Path) -> dict[str, dict[str, str]]:
     claude_adj - top-up: A and B differ, the adjudicator decided.
     With no claude_labels.jsonl this falls back to the owner's labels.jsonl (the owner labelled everything)."""
     d = Path(blind_dir)
-    if not (d / "claude_labels.jsonl").exists():
+    has_ab = (d / "claude_labels_a.jsonl").exists() and (d / "claude_labels_b.jsonl").exists()
+    if not has_ab and not (d / "claude_labels.jsonl").exists():
         order = json.loads((d / "order.json").read_text(encoding="utf-8"))
         return {i: {"label": lab, "source": "owner"} for i, lab in final_labels(order, read_labels(d / "labels.jsonl")).items()}
     key: dict[str, dict[str, str]] = {}
-    for i, c in claude_key(_jl(d / "claude_labels.jsonl")).items():
-        key[i] = {"label": c["label"], "source": "claude"}
-    if (d / "claude_labels_a.jsonl").exists() and (d / "claude_labels_b.jsonl").exists():
+    if (d / "claude_labels.jsonl").exists():
+        for i, c in claude_key(_jl(d / "claude_labels.jsonl")).items():
+            key[i] = {"label": c["label"], "source": "claude"}
+    if has_ab:
         for i, c in topup_key(d).items():
             if c["label"] is not None:  # A/B split with no adjudication yet: left out, so the split refuses
                 key[i] = {"label": c["label"], "source": c["source"]}
@@ -581,12 +591,12 @@ def topup_ids(blind_dir: str | Path) -> list[str]:
     return [s["id"] for s in _jl(d / "pool.jsonl") if s.get("pool_source") == "topup"]
 
 
-def make_topup_batches(blind_dir: str | Path, tag: str, seed: int, per_agent: int = 7) -> int:
+def make_topup_batches(blind_dir: str | Path, tag: str, seed: int, all_stories: bool = False) -> int:
     """claude_batches_<tag>/batch_NN.jsonl in a seeded order of its own (no repeats). Items map in
     claude_items_<tag>.json (kept out of the folder the labeller reads)."""
     d = Path(blind_dir)
     stories = {s["id"]: s for s in _jl(d / "pool.jsonl")}
-    ids = topup_ids(d)
+    ids = list(stories) if all_stories else topup_ids(d)
     random.Random(seed).shuffle(ids)
     out = d / f"claude_batches_{tag}"
     out.mkdir(exist_ok=True)
@@ -727,17 +737,34 @@ def merge_adj(blind_dir: str | Path, out_dir: str | Path | None = None) -> list[
 # ------------------------------------------------------- tier text from a file or git ref
 
 
-def tiers_from_texts(profile_yaml: str, template: str) -> dict[str, str]:
+TIER_RULE_NUMBERS = (1, 2, 13, 14)  # the numbered prompt rules that govern tiers (not format, tags, sentiment)
+
+
+def tiers_from_texts(profile_yaml: str, template: str, with_rules: bool = False) -> dict[str, str]:
     """The tier rules as the enrichment prompt gives them to the model: T1/T2/T3 from the profile's
-    `tiers`, NOISE from the prompt template's "- NOISE:" paragraph."""
+    `tiers`, NOISE from the template's "- NOISE...:" paragraph, and with_rules=True also the numbered
+    prompt rules that govern tiers (1, 2, 13, 14), verbatim, under "RULES"."""
     import yaml
 
     t = (yaml.safe_load(profile_yaml) or {})["tiers"]
-    m = re.search(r"^- NOISE: (.*?)\n\nRules:", template, re.S | re.M)
+    m = re.search(r"^- NOISE[^:\n]*: (.*?)\n\nRules:", template, re.S | re.M)
     if not m:
-        raise ValueError("no '- NOISE:' paragraph followed by 'Rules:' in the prompt template")
-    return {"T1": str(t["T1"]).strip(), "T2": str(t["T2"]).strip(), "T3": str(t["T3"]).strip(),
-            "NOISE": re.sub(r"\s*\n\s*", " ", m.group(1)).strip()}
+        raise ValueError("no '- NOISE...:' paragraph followed by 'Rules:' in the prompt template")
+    out = {"T1": str(t["T1"]).strip(), "T2": str(t["T2"]).strip(), "T3": str(t["T3"]).strip(),
+           "NOISE": re.sub(r"\s*\n\s*", " ", m.group(1)).strip()}
+    if with_rules:
+        sect = template.split("\nRules:\n", 1)[1]
+        parts = re.split(r"^(?=\d{1,2}\. )", sect, flags=re.M)
+        keep = [re.sub(r"[ \t]*\n[ \t]*", " ", p).strip() for p in parts
+                if p.strip() and int(re.match(r"(\d+)\.", p).group(1)) in TIER_RULE_NUMBERS]
+        if len(keep) != len(TIER_RULE_NUMBERS):
+            raise ValueError(f"expected prompt rules {TIER_RULE_NUMBERS}, found {len(keep)}")
+        out["RULES"] = "\n".join(keep)
+    return out
+
+
+def git_rev(ref: str, cwd: str | Path | None = None) -> str:
+    return subprocess.run(["git", "rev-parse", ref], capture_output=True, text=True, check=True, cwd=cwd).stdout.strip()
 
 
 def git_show(ref: str, path: str, cwd: str | Path | None = None) -> str:
@@ -745,7 +772,7 @@ def git_show(ref: str, path: str, cwd: str | Path | None = None) -> str:
                           encoding="utf-8", cwd=cwd).stdout
 
 
-def load_tiers(*, ref: str | None = None, profile: str | Path | None = None,
+def load_tiers(*, ref: str | None = None, with_rules: bool = False, profile: str | Path | None = None,
                template: str | Path | None = None, json_file: str | Path | None = None,
                profile_path: str = "configs/profiles/daily-briefing.yaml",
                template_path: str = "prompts/enrichment.md") -> dict[str, str]:
@@ -753,11 +780,20 @@ def load_tiers(*, ref: str | None = None, profile: str | Path | None = None,
     `git show`), explicit profile/template files, or the working tree's own copies."""
     if json_file:
         d = json.loads(Path(json_file).read_text(encoding="utf-8"))
-        if set(d) != {"T1", "T2", "T3", "NOISE"}:
-            raise ValueError("tiers JSON needs exactly the keys T1, T2, T3, NOISE")
+        if not {"T1", "T2", "T3", "NOISE"} <= set(d) <= {"T1", "T2", "T3", "NOISE", "RULES"}:
+            raise ValueError("tiers JSON needs the keys T1, T2, T3, NOISE (and may have RULES)")
         return d
     if ref:
-        return tiers_from_texts(git_show(ref, profile_path), git_show(ref, template_path))
+        return tiers_from_texts(git_show(ref, profile_path), git_show(ref, template_path), with_rules)
     prof = Path(profile or profile_path)
     tmpl = Path(template or template_path)
-    return tiers_from_texts(prof.read_text(encoding="utf-8-sig"), tmpl.read_text(encoding="utf-8-sig"))
+    return tiers_from_texts(prof.read_text(encoding="utf-8-sig"), tmpl.read_text(encoding="utf-8-sig"), with_rules)
+
+
+def key_matrix(old: dict[str, dict[str, str]], new: dict[str, dict[str, str]]) -> dict[str, dict[str, int]]:
+    """{old label: {new label: count}} over stories present in both keys."""
+    m: dict[str, dict[str, int]] = {}
+    for i in old.keys() & new.keys():
+        row = m.setdefault(old[i]["label"], {})
+        row[new[i]["label"]] = row.get(new[i]["label"], 0) + 1
+    return m

@@ -432,3 +432,40 @@ def test_session_uses_named_tiers_file(tmp_path):
     (tmp_path / "tiers_v17.json").write_text(json.dumps({"T1": "new", "T2": "", "T3": "", "NOISE": ""}))
     assert Session(tmp_path).tiers["T1"] == "old"
     assert Session(tmp_path, "tiers_v17.json").tiers["T1"] == "new"
+
+
+_TEMPLATE_V17 = ("- NOISE (losing it costs nothing): promo,\n  listicles.\n\nRules:\n"
+                 "1. judge alone.\n   second line.\n2. meanings.\n3. summary.\n13. check numbers.\n14. no default T3.\n")
+
+
+def test_tiers_with_rules_and_noise_heading(tmp_path):
+    t = be.tiers_from_texts(_PROFILE, _TEMPLATE_V17, with_rules=True)
+    assert t["NOISE"] == "promo, listicles."
+    assert t["RULES"].splitlines() == ["1. judge alone. second line.", "2. meanings.", "13. check numbers.", "14. no default T3."]
+    assert "RULES" not in be.tiers_from_texts(_PROFILE, _TEMPLATE_V17)
+    with pytest.raises(ValueError):
+        be.tiers_from_texts(_PROFILE, "- NOISE: x\n\nRules:\n1. a\n", with_rules=True)  # rules missing
+
+
+def test_all_stories_batches_key_and_matrix(tmp_path):
+    ids = _topup_dir(tmp_path, 6)  # 6 top-up + 1 old
+    assert be.make_topup_batches(tmp_path, "a", 1, all_stories=True) == 1
+    items = json.loads((tmp_path / "claude_items_a.json").read_text())
+    assert len(items) == 7 and "old" in {m["story_id"] for m in items}
+    for tag in "ab":
+        be.write_jsonl(tmp_path / f"claude_labels_{tag}.jsonl", [
+            {"item": n, "id": i, "label": "T2" if i == "old" else "T3", "reason": "r", "ts": "t"}
+            for n, i in enumerate(ids + ["old"])])
+    key = be.key_labels(tmp_path)  # no claude_labels.jsonl needed once A/B cover everything
+    assert key["old"] == {"label": "T2", "source": "claude_ab"} and len(key) == 7
+    m = be.key_matrix({"old": {"label": "T3"}, "x": {"label": "T1"}}, key)
+    assert m == {"T3": {"T2": 1}}
+
+
+def test_manifest_records_tier_text_commit(tmp_path):
+    _make_dir(tmp_path)
+    (tmp_path / "tiers_v17.json").write_text(json.dumps({"T1": "a", "T2": "b", "T3": "c", "NOISE": "d"}))
+    (tmp_path / "tiers_v17.meta.json").write_text(json.dumps({"commit": "abc123"}))
+    m = be.write_split(tmp_path, seed=1)
+    assert m["tier_text"]["tiers_v17.json"]["commit"] == "abc123"
+    assert m["tier_text"]["tiers_v17.json"]["sha256"] == be.sha256_file(tmp_path / "tiers_v17.json")
