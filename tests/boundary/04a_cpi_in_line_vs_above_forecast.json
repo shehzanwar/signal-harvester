@@ -1,0 +1,16 @@
+{
+  "id": "synthetic-04a",
+  "url": "https://synthetic.invalid/boundary/04a",
+  "title": "UK CPI rises to 3.4% in October, in line with forecasts",
+  "feed_name": "Synthetic Wire",
+  "published_at": "2026-12-13T08:00:00+00:00",
+  "extracted_text": "UK consumer price inflation rose to 3.4% in the year to October, the Office for National Statistics said, matching the 3.4% median forecast of economists polled by Reuters. Food and energy prices were the main contributors. The Bank of England has said it expects inflation to ease next year.",
+  "synthetic": true,
+  "pair": "04_cpi_in_line_vs_above_forecast",
+  "rule": "data surprise",
+  "flips": "CPI in line with forecast vs well above forecast",
+  "notice": "SYNTHETIC test article written for prompt v17 boundary tests. Not real news; the companies, people and events are invented.",
+  "expected": {
+    "tier": "T3"
+  }
+}

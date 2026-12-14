@@ -1,0 +1,16 @@
+{
+  "id": "synthetic-10b",
+  "url": "https://synthetic.invalid/boundary/10b",
+  "title": "Minimum wage rises 12% after president signs bill into law",
+  "feed_name": "Synthetic Wire",
+  "published_at": "2026-12-13T08:00:00+00:00",
+  "extracted_text": "The president signed into law a bill raising the national minimum wage by 12%, after the Senate approved it on Wednesday. The new rate applies to about 4 million workers from 1 April. Business groups said they will challenge the law in court.",
+  "synthetic": true,
+  "pair": "10_law_one_chamber_vs_enacted_material",
+  "rule": "legislation",
+  "flips": "passed one chamber vs enacted with material effect",
+  "notice": "SYNTHETIC test article written for prompt v17 boundary tests. Not real news; the companies, people and events are invented.",
+  "expected": {
+    "tier": "T2"
+  }
+}

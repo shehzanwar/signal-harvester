@@ -1,0 +1,16 @@
+{
+  "id": "synthetic-20a",
+  "url": "https://synthetic.invalid/boundary/20a",
+  "title": "Small earthquake felt in region, no damage reported",
+  "feed_name": "Synthetic Wire",
+  "published_at": "2026-12-13T08:00:00+00:00",
+  "extracted_text": "Magnitude 3.1 quake. No damage reported.",
+  "synthetic": true,
+  "pair": "20_thin_small_quake_vs_deadly_quake",
+  "rule": "thin articles",
+  "flips": "very short articles judged on the title and excerpt only",
+  "notice": "SYNTHETIC test article written for prompt v17 boundary tests. Not real news; the companies, people and events are invented.",
+  "expected": {
+    "tier": "T3"
+  }
+}

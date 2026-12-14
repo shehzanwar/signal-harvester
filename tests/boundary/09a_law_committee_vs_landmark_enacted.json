@@ -1,0 +1,16 @@
+{
+  "id": "synthetic-09a",
+  "url": "https://synthetic.invalid/boundary/09a",
+  "title": "Senate committee advances tax reform bill in party-line vote",
+  "feed_name": "Synthetic Wire",
+  "published_at": "2026-12-13T08:00:00+00:00",
+  "extracted_text": "A Senate committee voted 12 to 10 along party lines on Thursday to advance a tax reform bill to the full chamber. The bill would still need to pass the Senate, be reconciled with the House version and be signed by the president. Committee leaders said a floor vote could come next month.",
+  "synthetic": true,
+  "pair": "09_law_committee_vs_landmark_enacted",
+  "rule": "legislation",
+  "flips": "a committee step vs a landmark law enacted",
+  "notice": "SYNTHETIC test article written for prompt v17 boundary tests. Not real news; the companies, people and events are invented.",
+  "expected": {
+    "tier": "T3"
+  }
+}

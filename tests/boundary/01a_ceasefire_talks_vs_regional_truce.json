@@ -1,0 +1,16 @@
+{
+  "id": "synthetic-01a",
+  "url": "https://synthetic.invalid/boundary/01a",
+  "title": "Mediators say ceasefire talks between the government and rebels will resume next week",
+  "feed_name": "Synthetic Wire",
+  "published_at": "2026-12-13T08:00:00+00:00",
+  "extracted_text": "Mediators from three neighbouring countries said on Tuesday that talks on a ceasefire in the northern province will resume next week. No agreement has been drafted, and both sides said they remain far apart on the withdrawal of heavy weapons. Fighting in the province has continued at a low level since March.",
+  "synthetic": true,
+  "pair": "01_ceasefire_talks_vs_regional_truce",
+  "rule": "ceasefire by scope",
+  "flips": "talks about a ceasefire vs a signed regional truce",
+  "notice": "SYNTHETIC test article written for prompt v17 boundary tests. Not real news; the companies, people and events are invented.",
+  "expected": {
+    "tier": "T3"
+  }
+}

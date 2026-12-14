@@ -14,17 +14,29 @@ from harvester.store.db import Database
 log = logging.getLogger(__name__)
 
 
+def t1_rank_key(a: dict[str, Any]) -> tuple[float, int, str]:
+    """Sort key for the T1 cutback (ascending sort puts the best story first)."""
+    outlets = max(a.get("cluster_size") or 1, 1)
+    social = max(a.get("social_score") or 0, 0)
+    score = 2 * math.log1p(outlets) + 0.5 * math.log1p(social)
+    # Published times are stored as UTC ISO strings, so they sort as text; missing goes last.
+    return (-score, -outlets, a.get("published_at") or "9999")
+
+
 def _apply_t1_budget(db: Database, enriched_today: list[dict[str, Any]], cap: int) -> int:
     """Deterministic backstop for T1 inflation (Part 3, Move 1 of the
     niches/T2-T3 proposal): the enrichment prompt's own "T1 is rare"
     framing (see prompts/enrichment.md rule 2) is a soft target the model
     can still miss on a genuinely busy news day — a policy-level cap here
-    is auditable and tunable independent of prompt behavior. Ranks today's
-    T1s by corroboration (cluster_size) x log(social_score), keeps the top
-    `cap`, and demotes the rest to T2 in both the DB and the in-memory
-    `enriched_today` list (so downstream same-run consumers — the
-    briefing selector, the Discord fallback count — see the post-cap
-    state, not what the LLM originally assigned).
+    is auditable and tunable independent of prompt behavior.
+
+    Ranks today's T1s by 2*log1p(outlets) + 0.5*log1p(social), where outlets is
+    the cluster size; ties go to more outlets, then the earliest published. A
+    story with no social score still ranks by its outlets. Keeps the top
+    `cap` and demotes the rest to T2 in both the DB (the model's own tier stays in
+    model_tier, the reason is daily_cap) and the in-memory `enriched_today`
+    list (so downstream same-run consumers — the briefing selector, the Discord
+    fallback count — see the post-cap state, not what the LLM originally assigned).
 
     Returns the number of articles demoted.
     """
@@ -34,18 +46,14 @@ def _apply_t1_budget(db: Database, enriched_today: list[dict[str, Any]], cap: in
 
     attach_cluster_metadata(t1_today)
 
-    def _rank_score(a: dict[str, Any]) -> float:
-        corroboration = a.get("cluster_size") or 1
-        social = a.get("social_score") or 0
-        return corroboration * math.log1p(max(social, 0))
-
-    t1_today.sort(key=_rank_score, reverse=True)
+    t1_today.sort(key=t1_rank_key)
     demoted = t1_today[cap:]
     demoted_ids = [a["id"] for a in demoted]
 
     db.demote_from_t1(demoted_ids, new_tier="T2")
     for a in demoted:
         a["tier"] = "T2"
+        a["tier_change_reason"] = "daily_cap"
 
     log.info("t1_budget_applied cap=%d total=%d demoted=%d", cap, len(t1_today), len(demoted))
     if len(demoted) > len(t1_today) * 0.5:

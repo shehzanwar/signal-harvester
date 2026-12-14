@@ -1,0 +1,16 @@
+{
+  "id": "synthetic-09b",
+  "url": "https://synthetic.invalid/boundary/09b",
+  "title": "President signs tax reform law overhauling income tax and cutting the corporate rate to 15%",
+  "feed_name": "Synthetic Wire",
+  "published_at": "2026-12-13T08:00:00+00:00",
+  "extracted_text": "The president signed into law on Friday a tax reform that replaces the income tax brackets with a flat structure, cuts the corporate rate from 28% to 15% and abolishes four deductions. It is the largest rewrite of the tax code in 40 years and takes effect on 1 January. The law passed both chambers earlier this week.",
+  "synthetic": true,
+  "pair": "09_law_committee_vs_landmark_enacted",
+  "rule": "legislation",
+  "flips": "a committee step vs a landmark law enacted",
+  "notice": "SYNTHETIC test article written for prompt v17 boundary tests. Not real news; the companies, people and events are invented.",
+  "expected": {
+    "tier": "T1"
+  }
+}

@@ -1,0 +1,16 @@
+{
+  "id": "synthetic-04b",
+  "url": "https://synthetic.invalid/boundary/04b",
+  "title": "UK CPI jumps to 4.6% in October, far above forecast of 3.4%",
+  "feed_name": "Synthetic Wire",
+  "published_at": "2026-12-13T08:00:00+00:00",
+  "extracted_text": "UK consumer price inflation jumped to 4.6% in the year to October, the Office for National Statistics said, well above the 3.4% median forecast of economists polled by Reuters. It is the largest monthly rise in two years, driven by energy and food prices. Markets moved to price fewer rate cuts after the release.",
+  "synthetic": true,
+  "pair": "04_cpi_in_line_vs_above_forecast",
+  "rule": "data surprise",
+  "flips": "CPI in line with forecast vs well above forecast",
+  "notice": "SYNTHETIC test article written for prompt v17 boundary tests. Not real news; the companies, people and events are invented.",
+  "expected": {
+    "tier": "T2"
+  }
+}

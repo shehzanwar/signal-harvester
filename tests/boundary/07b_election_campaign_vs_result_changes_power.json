@@ -1,0 +1,16 @@
+{
+  "id": "synthetic-07b",
+  "url": "https://synthetic.invalid/boundary/07b",
+  "title": "Opposition wins national election, ending 14 years of rule by governing party",
+  "feed_name": "Synthetic Wire",
+  "published_at": "2026-12-13T08:00:00+00:00",
+  "extracted_text": "The electoral commission officially declared the opposition alliance the winner of Saturday's national election, with 54% of the vote and a majority of seats in parliament. The governing party, in power for 14 years, conceded defeat. The opposition leader is due to be sworn in as prime minister next week.",
+  "synthetic": true,
+  "pair": "07_election_campaign_vs_result_changes_power",
+  "rule": "elections",
+  "flips": "campaign and polls vs an official result that changes who governs",
+  "notice": "SYNTHETIC test article written for prompt v17 boundary tests. Not real news; the companies, people and events are invented.",
+  "expected": {
+    "tier": "T1"
+  }
+}

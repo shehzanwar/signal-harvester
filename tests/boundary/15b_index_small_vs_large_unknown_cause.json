@@ -1,0 +1,16 @@
+{
+  "id": "synthetic-15b",
+  "url": "https://synthetic.invalid/boundary/15b",
+  "title": "S&P 500 plunges 4.5% in biggest one-day fall in two years; no clear trigger, analysts say",
+  "feed_name": "Synthetic Wire",
+  "published_at": "2026-12-13T08:00:00+00:00",
+  "extracted_text": "The S&P 500 plunged 4.5% on Tuesday, its biggest one-day fall in two years, with all eleven sectors lower. There was no single announcement behind the sell-off, and analysts said the cause is unclear. Trading volumes were the heaviest this year and the volatility index doubled.",
+  "synthetic": true,
+  "pair": "15_index_small_vs_large_unknown_cause",
+  "rule": "markets",
+  "flips": "a small index move vs an exceptional confirmed move with unknown cause",
+  "notice": "SYNTHETIC test article written for prompt v17 boundary tests. Not real news; the companies, people and events are invented.",
+  "expected": {
+    "tier": "T1"
+  }
+}

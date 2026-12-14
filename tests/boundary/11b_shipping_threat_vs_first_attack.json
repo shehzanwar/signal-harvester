@@ -1,0 +1,16 @@
+{
+  "id": "synthetic-11b",
+  "url": "https://synthetic.invalid/boundary/11b",
+  "title": "Missiles hit merchant ship in Red Sea shipping lane, killing four crew; first attack on commercial shipping in the conflict",
+  "feed_name": "Synthetic Wire",
+  "published_at": "2026-12-13T08:00:00+00:00",
+  "extracted_text": "Missiles struck a Greek-owned cargo ship in the Red Sea shipping lane on Tuesday, killing four crew, the ship's operator confirmed. It is the first attack on commercial shipping since the conflict began in the spring; earlier strikes targeted only military vessels. Several shipping lines said they are suspending transits.",
+  "synthetic": true,
+  "pair": "11_shipping_threat_vs_first_attack",
+  "rule": "conflict escalation pattern",
+  "flips": "a statement about the threat level vs a new kind of target in the conflict",
+  "notice": "SYNTHETIC test article written for prompt v17 boundary tests. Not real news; the companies, people and events are invented.",
+  "expected": {
+    "tier": "T1"
+  }
+}

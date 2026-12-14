@@ -1,0 +1,16 @@
+{
+  "id": "synthetic-06a",
+  "url": "https://synthetic.invalid/boundary/06a",
+  "title": "Nimbus AI releases minor update to its chatbot app with new colour themes",
+  "feed_name": "Synthetic Wire",
+  "published_at": "2026-12-13T08:00:00+00:00",
+  "extracted_text": "Nimbus AI has released version 4.2 of its chatbot app, adding new colour themes, a redesigned settings page and small speed improvements. The company said the underlying model is unchanged. The update is rolling out to all users this week.",
+  "synthetic": true,
+  "pair": "06_software_refresh_vs_major_release",
+  "rule": "technology criterion",
+  "flips": "a routine refresh vs a release that changes capability and price in a major sector",
+  "notice": "SYNTHETIC test article written for prompt v17 boundary tests. Not real news; the companies, people and events are invented.",
+  "expected": {
+    "tier": "T3"
+  }
+}

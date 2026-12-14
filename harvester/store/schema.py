@@ -46,6 +46,8 @@ CREATE TABLE IF NOT EXISTS enrichments (
     entities                     TEXT NOT NULL DEFAULT '[]',
     niches                       TEXT NOT NULL DEFAULT '[]',
     demoted_from_t1              INTEGER NOT NULL DEFAULT 0,
+    model_tier                   TEXT,
+    tier_change_reason           TEXT,
     taste_match                  TEXT,
     model                        TEXT NOT NULL,
     prompt_version               TEXT NOT NULL,
@@ -214,6 +216,8 @@ class SchemaMixin(StoreBase):
             "ALTER TABLE enrichments ADD COLUMN niches TEXT NOT NULL DEFAULT '[]'",
             "ALTER TABLE enrichments ADD COLUMN demoted_from_t1 INTEGER NOT NULL DEFAULT 0",
             "ALTER TABLE enrichments ADD COLUMN taste_match TEXT",
+            "ALTER TABLE enrichments ADD COLUMN model_tier TEXT",
+            "ALTER TABLE enrichments ADD COLUMN tier_change_reason TEXT",
         ]:
             try:
                 with self._conn() as con:
@@ -221,9 +225,16 @@ class SchemaMixin(StoreBase):
             except sqlite3.OperationalError:
                 pass  # column already exists
 
+        self._backfill_model_tier()
         self._migrate_social_source_check()
         self._migrate_fts()
         self._migrate_publish_times()
+
+    def _backfill_model_tier(self) -> None:
+        """Rows from before prompt v17 have no record of the model's own tier: use the
+        stored one. Rows that were already cut back stay as they are (reason unknown)."""
+        with self._conn() as con:
+            con.execute("UPDATE enrichments SET model_tier = tier WHERE model_tier IS NULL")
 
     def _migrate_publish_times(self) -> None:
         """Convert publish times stored as the feed sent them (ISO 8601 with another

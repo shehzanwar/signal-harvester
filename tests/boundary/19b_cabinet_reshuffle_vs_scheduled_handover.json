@@ -1,0 +1,16 @@
+{
+  "id": "synthetic-19b",
+  "url": "https://synthetic.invalid/boundary/19b",
+  "title": "New government sworn in as prime minister hands power to election winner, as scheduled",
+  "feed_name": "Synthetic Wire",
+  "published_at": "2026-12-13T08:00:00+00:00",
+  "extracted_text": "The election winner was sworn in as prime minister on Monday, as scheduled, taking power from the outgoing government after the coalition won a majority last month. The new cabinet was named and the government said it will withdraw the previous government's budget. The handover was widely expected but ends nine years of rule by the outgoing party.",
+  "synthetic": true,
+  "pair": "19_cabinet_reshuffle_vs_scheduled_handover",
+  "rule": "expected events",
+  "flips": "a reshuffle vs a scheduled transfer of power that takes place on its consequences",
+  "notice": "SYNTHETIC test article written for prompt v17 boundary tests. Not real news; the companies, people and events are invented.",
+  "expected": {
+    "tier": "T1"
+  }
+}

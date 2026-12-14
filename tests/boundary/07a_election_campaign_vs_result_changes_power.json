@@ -1,0 +1,16 @@
+{
+  "id": "synthetic-07a",
+  "url": "https://synthetic.invalid/boundary/07a",
+  "title": "Poll shows opposition ahead as campaign enters final week before national election",
+  "feed_name": "Synthetic Wire",
+  "published_at": "2026-12-13T08:00:00+00:00",
+  "extracted_text": "A new poll published on Sunday put the opposition alliance four points ahead of the governing party as the campaign enters its final week before Saturday's national election. Both leaders held rallies in the capital. About one in six voters said they are still undecided.",
+  "synthetic": true,
+  "pair": "07_election_campaign_vs_result_changes_power",
+  "rule": "elections",
+  "flips": "campaign and polls vs an official result that changes who governs",
+  "notice": "SYNTHETIC test article written for prompt v17 boundary tests. Not real news; the companies, people and events are invented.",
+  "expected": {
+    "tier": "T3"
+  }
+}

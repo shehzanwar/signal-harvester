@@ -1,0 +1,16 @@
+{
+  "id": "synthetic-05a",
+  "url": "https://synthetic.invalid/boundary/05a",
+  "title": "Retailer Marlow & Finch reaffirms full-year profit guidance at investor conference",
+  "feed_name": "Synthetic Wire",
+  "published_at": "2026-12-13T08:00:00+00:00",
+  "extracted_text": "Marlow & Finch, a large listed retailer, reaffirmed its full-year profit guidance at an investor conference on Wednesday. The chief financial officer said trading in the first ten weeks of the quarter was in line with plan. Shares were little changed.",
+  "synthetic": true,
+  "pair": "05_guidance_kept_vs_cut",
+  "rule": "corporate guidance",
+  "flips": "guidance kept vs guidance cut by 60%",
+  "notice": "SYNTHETIC test article written for prompt v17 boundary tests. Not real news; the companies, people and events are invented.",
+  "expected": {
+    "tier": "T3"
+  }
+}

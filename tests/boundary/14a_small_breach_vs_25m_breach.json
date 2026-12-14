@@ -1,0 +1,16 @@
+{
+  "id": "synthetic-14a",
+  "url": "https://synthetic.invalid/boundary/14a",
+  "title": "Online florist confirms data breach affecting 20,000 customers",
+  "feed_name": "Synthetic Wire",
+  "published_at": "2026-12-13T08:00:00+00:00",
+  "extracted_text": "An online florist confirmed that hackers accessed names and email addresses of about 20,000 customers. No payment details were taken, the company said, and customers have been told to watch for phishing emails. The incident has been reported to the data protection regulator.",
+  "synthetic": true,
+  "pair": "14_small_breach_vs_25m_breach",
+  "rule": "cyber",
+  "flips": "a small breach vs a confirmed breach affecting over 10 million people",
+  "notice": "SYNTHETIC test article written for prompt v17 boundary tests. Not real news; the companies, people and events are invented.",
+  "expected": {
+    "tier": "T3"
+  }
+}

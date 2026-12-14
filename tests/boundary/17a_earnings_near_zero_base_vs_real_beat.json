@@ -1,0 +1,16 @@
+{
+  "id": "synthetic-17a",
+  "url": "https://synthetic.invalid/boundary/17a",
+  "title": "Small-cap miner posts profit of 3 cents a share against 1 cent expected",
+  "feed_name": "Synthetic Wire",
+  "published_at": "2026-12-13T08:00:00+00:00",
+  "extracted_text": "Small-cap miner Gradwell Resources reported profit of 3 cents a share for the quarter, against analyst expectations of 1 cent. The company's market value is about 80 million dollars. Revenue was flat from a year earlier.",
+  "synthetic": true,
+  "pair": "17_earnings_near_zero_base_vs_real_beat",
+  "rule": "corporate earnings",
+  "flips": "a large percentage beat on a near-zero base vs a real beat at a major company",
+  "notice": "SYNTHETIC test article written for prompt v17 boundary tests. Not real news; the companies, people and events are invented.",
+  "expected": {
+    "tier": "T3"
+  }
+}
