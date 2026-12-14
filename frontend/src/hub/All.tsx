@@ -5,7 +5,7 @@ import { useFocusTrap } from "../lib/hooks";
 import type { Article } from "../types";
 import { Back, Title } from "./chrome";
 import { useHub } from "./context";
-import { when } from "./format";
+import { ago } from "./format";
 import { Icon } from "./Icon";
 import { More, Row } from "./Row";
 
@@ -101,7 +101,7 @@ export function AllScreen() {
                 <span className="meta">
                   <span><span className="tag">{s.tier}</span></span>
                   <span>{s.outlets.length > 1 ? `${s.outlets.length} outlets` : s.lead.feed_name}</span>
-                  <span>{when(s.published)}</span>
+                  <span>{ago(s.published)}</span>
                 </span>
               </span>
             </button>

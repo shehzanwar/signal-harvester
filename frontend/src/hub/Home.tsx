@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { SECTIONS, mainFollow, section, type SectionKey } from "../lib/home";
-import { catchUp, onThisDay } from "../lib/lookback";
+import { blindspots, catchUp, onThisDay } from "../lib/lookback";
+import { EditionLine } from "./Briefing";
 import { Masthead, Empty } from "./chrome";
 import { useHub } from "./context";
 import { when } from "./format";
@@ -15,6 +16,12 @@ export function Home() {
   const [allTeams, setAllTeams] = useState(false);
   const sunday = new Date().getDay() === 0 ? catchUp(hub.recent, hub.readIds) : [];
   const memory = onThisDay(hub.recent, hub.memories)[0];
+  // Stories one outlet reported that Home isn't already showing.
+  const onHome = new Set(
+    [...must.top, ...teams.groups.flatMap((g) => g.items.map((i) => i.story)), ...forYou.top.map((x) => x.story)]
+      .flatMap((s) => s.members.map((m) => m.id)),
+  );
+  const single = blindspots(hub.recent).filter((a) => !onHome.has(a.id));
 
   if (hub.loading) return <><Masthead /><Empty title="Loading today's stories" /></>;
   if (hub.failed) {
@@ -33,7 +40,7 @@ export function Home() {
 
   return (
     <>
-      <Masthead />
+      <Masthead line={<EditionLine />} />
       {nothingNew && (
         <div className="note">
           <h2>Nothing new since {when(hub.since)}</h2>
@@ -97,8 +104,16 @@ export function Home() {
       </div>
 
       {/* After the finish line: neither counts towards it. */}
-      {(sunday.length > 0 || memory) && (
+      {(sunday.length > 0 || memory || single.length > 0) && (
         <div className="after">
+          {single.length > 0 && (
+            <section>
+              <h2>Only one outlet</h2>
+              <p className="small">Important, and no one else has it yet.</p>
+              {single.slice(0, 3).map((a) => <Row key={a.id} article={a} />)}
+              <More href={href("blindspots")}>View all</More>
+            </section>
+          )}
           {sunday.length > 0 && (
             <>
               <h2>Weekend catch-up</h2>
