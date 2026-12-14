@@ -72,12 +72,12 @@ def cmd_pool(a: argparse.Namespace) -> None:
     if a.topup and prev.exists():
         already = {json.loads(x)["id"] for x in prev.read_text(encoding="utf-8").splitlines() if x.strip()}
     stories, private = be.build_pool(
-        cands, seed=a.seed, n_flagged=a.flagged, n_random=a.random, bench_flags=bench,
+        cands, seed=a.seed, n_flagged=a.flagged, n_random=a.random, t1_quota=a.t1_quota, bench_flags=bench,
         excluded_ids=g_ids, excluded_urls=g_urls, already=already)
     if a.topup:
         be.write_jsonl(d / "topup.jsonl", stories)
         (d / "topup_private.json").write_text(json.dumps(private, indent=1), encoding="utf-8")
-        print(f"top-up written to {d/'topup.jsonl'} ({len(stories)} stories); merge step is manual")
+        print(f"top-up written to {d/'topup.jsonl'} ({len(stories)} stories); run merge-topup to add it to the pool")
         return
     be.write_jsonl(d / "pool.jsonl", stories)
     (d / "pool_private.json").write_text(json.dumps(private, indent=1), encoding="utf-8")
@@ -98,6 +98,21 @@ def cmd_pool(a: argparse.Namespace) -> None:
     print(json.dumps(manifest, indent=1))
     print("PRIVATE expected mix from production tiers (do not show the owner):", dict(mix))
     print("feeds:", Counter(p["feed_name"] for p in private).most_common(5))
+
+
+def cmd_merge_topup(a: argparse.Namespace) -> None:
+    """Append topup.jsonl to pool.jsonl (and its private file). Claude then labels the new stories
+    in fresh batches; the original 150 keep their labels."""
+    d = Path(a.dir)
+    new = [json.loads(x) for x in (d / "topup.jsonl").read_text(encoding="utf-8").splitlines() if x.strip()]
+    have = {json.loads(x)["id"] for x in (d / "pool.jsonl").read_text(encoding="utf-8").splitlines() if x.strip()}
+    new = [s for s in new if s["id"] not in have]
+    with (d / "pool.jsonl").open("a", encoding="utf-8") as f:
+        f.write("".join(json.dumps(s, ensure_ascii=False, sort_keys=True) + "\n" for s in new))
+    priv = json.loads((d / "pool_private.json").read_text(encoding="utf-8"))
+    priv += json.loads((d / "topup_private.json").read_text(encoding="utf-8"))
+    (d / "pool_private.json").write_text(json.dumps(priv, indent=1), encoding="utf-8")
+    print(f"added {len(new)} stories; pool now {len(have) + len(new)}")
 
 
 def cmd_label(a: argparse.Namespace) -> None:
@@ -172,8 +187,10 @@ def main() -> None:
     sp.add_argument("--days", type=int, default=21)
     sp.add_argument("--flagged", type=int, default=90)
     sp.add_argument("--random", type=int, default=60)
+    sp.add_argument("--t1-quota", type=int, default=35, help="production-T1 stories taken first (scale it with --flagged)")
     sp.add_argument("--topup", action="store_true", help="more stories (use a new seed), skipping pool.jsonl")
     sp.set_defaults(fn=cmd_pool)
+    sub.add_parser("merge-topup").set_defaults(fn=cmd_merge_topup)
     sl = sub.add_parser("label")
     sl.add_argument("--host", default="127.0.0.1", help="only change for phone labelling, after the owner says yes")
     sl.add_argument("--port", type=int, default=8765)
