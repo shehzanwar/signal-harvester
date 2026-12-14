@@ -208,6 +208,18 @@ def _gate_verdict(data: dict[str, Any], by_id: dict[str, T2GateItem], source_tex
     return ("kept" if passes else "demoted_figures"), criterion, quote, detail
 
 
+def _reroute_feedback(item: T2GateItem, data: dict[str, Any], by_id: dict[str, T2GateItem]) -> str | None:
+    """If the model put a story in an item's deliberate "belongs elsewhere" kind (params.reroute_kind),
+    the feedback that sends it to the item named in params.reroute_to; otherwise None."""
+    kind, target = item.params.get("reroute_kind"), item.params.get("reroute_to")
+    figures = data.get("figures")
+    given = str(figures.get("event_kind", "")).strip().lower() if isinstance(figures, dict) else ""
+    if not kind or given != kind or target not in by_id:
+        return None
+    hint = item.params.get("reroute_hint", f"This belongs to item {target}.")
+    return f'{hint} If it does not fit item {target} either, answer with criterion "none". Reply with JSON only.'
+
+
 def _wrong_kind(item: T2GateItem, detail: str | None) -> bool:
     """True when a kind_min item failed because the model picked the wrong event kind (or gave the
     kind but no amount), which a second look can fix. A missing or low amount for the right kind
@@ -215,6 +227,15 @@ def _wrong_kind(item: T2GateItem, detail: str | None) -> bool:
     if item.rule != "kind_min" or not detail:
         return False
     return detail.startswith("event kind") or detail == "amount missing"
+
+
+def _wrong_kind_feedback(item: T2GateItem, criterion: str, detail: str | None) -> str:
+    return (
+        f"Your answer for item {criterion} does not fit: {detail}. Look at the article again. "
+        f"The kinds this item accepts are: {', '.join(_item_kinds(item))}. If one of them describes "
+        "what the article reports, answer again with that kind and the figures the article states. "
+        'If none does, answer with criterion "none". Reply with JSON only.'
+    )
 
 
 def _item_kinds(item: T2GateItem) -> list[str]:
@@ -409,12 +430,18 @@ class EnrichmentClient:
             user_msg = f"Title: {title}\n\n{text}"
             data = self._gate_reply(user_msg, system, article.get("id", "?"))
             result, criterion, quote, detail = _gate_verdict(data, by_id, source)
-            if result == "demoted_figures" and _wrong_kind(by_id[criterion], detail):
-                # The model often picks the right item but the wrong event kind (a plant shutdown
-                # answered as "breach"): let it look again once, then judge the second answer.
+            feedback = None
+            if result == "demoted_figures":
+                # An item can send a story to another item (a disease outbreak is not a disaster); or
+                # the model picked the right item but the wrong event kind (a plant shutdown answered
+                # as "breach"). Either way it looks again once, then the second answer is judged.
+                feedback = _reroute_feedback(by_id[criterion], data, by_id)
+                if feedback is None and _wrong_kind(by_id[criterion], detail):
+                    feedback = _wrong_kind_feedback(by_id[criterion], criterion, detail)
+            if feedback:
                 info["repicked"] = {"criterion": criterion, "detail": detail}
                 try:
-                    again = self._gate_followup(user_msg, system, data, criterion, detail, by_id[criterion])
+                    again = self._gate_followup(user_msg, system, data, feedback)
                     result, criterion, quote, detail = _gate_verdict(again, by_id, source)
                     data = again
                 except (RuntimeError, ValueError, TypeError, AttributeError) as exc:
@@ -443,23 +470,8 @@ class EnrichmentClient:
             storage["tier_rationale"] = f"T2 not confirmed ({why}). {storage.get('tier_rationale', '')}"[:500]
         storage["_t2_gate"] = info
 
-    def _gate_followup(
-        self,
-        user_msg: str,
-        system: str,
-        data: dict[str, Any],
-        criterion: str,
-        detail: str | None,
-        item: T2GateItem,
-    ) -> dict[str, Any]:
-        """One more look after a wrong-kind answer. Shows the model its own answer and what failed,
-        names the item's allowed kinds, and asks for the same JSON again (or "none")."""
-        feedback = (
-            f"Your answer for item {criterion} does not fit: {detail}. Look at the article again. "
-            f"The kinds this item accepts are: {', '.join(_item_kinds(item))}. If one of them describes "
-            "what the article reports, answer again with that kind and the figures the article states. "
-            'If none does, answer with criterion "none". Reply with JSON only.'
-        )
+    def _gate_followup(self, user_msg: str, system: str, data: dict[str, Any], feedback: str) -> dict[str, Any]:
+        """One more look: shows the model its own answer and the feedback, and asks for the JSON again."""
         history = [
             {"role": "assistant", "content": json.dumps(data)},
             {"role": "user", "content": feedback},

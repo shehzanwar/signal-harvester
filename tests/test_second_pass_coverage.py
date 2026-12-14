@@ -63,7 +63,7 @@ def test_percent_data_still_needs_a_forecast_and_a_gap_over_0_3_points():
 CASES = [
     ("guidance_change", {"event_kind": "guidance_change", "amount": -60}, {"event_kind": "guidance_change", "amount": 4}),
     ("guidance_change", {"event_kind": "guidance_withdrawn"}, {"event_kind": "other"}),
-    ("ceo_departure", {"event_kind": "unplanned_departure"}, {"event_kind": "planned_succession"}),
+    ("ceo_departure", {"event_kind": "ceo_transition"}, {"event_kind": "not_the_news"}),
     ("fraud_restatement", {"event_kind": "restatement"}, {"event_kind": "allegation"}),
     ("layoffs_closures", {"event_kind": "layoffs", "amount": 1200}, {"event_kind": "layoffs", "amount": 80}),
     ("layoffs_closures", {"event_kind": "closure"}, {"event_kind": "other"}),
@@ -89,7 +89,7 @@ def test_new_item_figures(item_id, good, bad):
 
 QUOTE_CASES = [
     ("guidance_change", {"event_kind": "guidance_change", "amount": -60}, "Shares rose after a new colour theme shipped yesterday."),
-    ("ceo_departure", {"event_kind": "unplanned_departure"}, "The company reported quarterly sales on Thursday."),
+    ("ceo_departure", {"event_kind": "ceo_transition"}, "The company reported quarterly sales on Thursday."),
     ("fraud_restatement", {"event_kind": "restatement"}, "The bank opened a new branch in Leeds on Monday."),
     ("election_result", {"event_kind": "result_declared"}, "Flights were cancelled across the whole country."),
     ("tariffs_sanctions_in_force", {"status": "in_force"}, "Officials will meet again next week to discuss it."),
@@ -188,3 +188,100 @@ def test_without_a_floor_the_same_demotion_stands(monkeypatch):
     article = {"id": "x", "title": "Minister visits flood region", "extracted_text": "The minister visited the flood region on Tuesday."}
     result, _ = _run(monkeypatch, article, [{"criterion": "none", "evidence_quote": ""}])
     assert result["tier"] == "T3" and result["_t2_gate"]["result"] == "demoted_no_item"
+
+
+# -- disasters against outbreaks (final targeted iteration) -----------------------------------------
+DISASTERS = [
+    ("an earthquake", "A magnitude 7.4 earthquake has killed more than 300 people, officials said, and rescuers are digging through collapsed homes."),
+    ("a flood", "Floods in the north have left 210 people dead and thousands homeless, the disaster agency said on Tuesday."),
+    ("a building collapse", "A residential tower collapsed in the capital, killing 112 people, according to the fire service."),
+    ("a plant explosion", "An explosion at a chemical plant killed 150 workers and injured hundreds, the company confirmed."),
+    ("a typhoon", "Typhoon Mara killed 420 people as it crossed the coast, the government said."),
+]
+OUTBREAKS = [
+    ("ebola", "Ebola deaths in Congo surge past 1,300 as the virus spreads, health officials said on Tuesday."),
+    ("cholera", "A cholera outbreak has killed 480 people and sickened 12,000 since March, the health ministry said."),
+    ("measles", "A fourth measles death was reported in Pennsylvania as cases rise to 140, state officials said."),
+    ("covid", "The pandemic has killed an estimated 7 million people worldwide, the WHO said in its yearly report."),
+    ("mpox", "Mpox cases passed 30,000 across the continent with 900 deaths, the African health agency said."),
+    ("dengue", "Dengue fever has killed 1,200 people this year across the region, health officials said."),
+]
+HISTORICAL = [
+    ("a war", "Researchers estimate that 400,000 people died in the war between 2014 and 2020, according to a new study."),
+    ("a past famine", "Historians now estimate that 2 million people died in the famine of the 1840s."),
+]
+
+
+def _dis_article(text):
+    return {"id": "d", "title": text.split(",")[0][:80], "extracted_text": text}
+
+
+@pytest.mark.parametrize("name,text", DISASTERS, ids=[d[0] for d in DISASTERS])
+def test_acute_disasters_pass_the_disaster_item(monkeypatch, name, text):
+    n = int(next(w for w in text.replace(",", "").split() if w.isdigit() and int(w) > 100 and int(w) < 1000))
+    quote = text.split(". ")[0] if "." in text[:-1] else text
+    reply = {"criterion": "disaster_casualties", "evidence_quote": quote, "figures": {"event_kind": "casualties", "amount": n}}
+    result, calls = _run(monkeypatch, _dis_article(text), [reply])
+    assert result["_t2_gate"]["result"] == "kept" and len(calls) == 2
+
+
+@pytest.mark.parametrize("name,text", OUTBREAKS, ids=[d[0] for d in OUTBREAKS])
+def test_outbreaks_are_rerouted_to_the_health_item_once(monkeypatch, name, text):
+    wrong = {"criterion": "disaster_casualties", "evidence_quote": text, "figures": {"event_kind": "outbreak_or_health_statistic", "amount": 1300}}
+    right = {"criterion": "breach_or_health_data", "evidence_quote": text, "figures": {"event_kind": "health_data"}}
+    result, calls = _run(monkeypatch, _dis_article(text), [wrong, right])
+    gate = result["_t2_gate"]
+    assert gate["result"] == "kept" and gate["criterion"] == "breach_or_health_data" and gate["repicked"]["criterion"] == "disaster_casualties"
+    assert len(calls) == 3
+    feedback = calls[2]["messages"][-1]["content"]
+    assert "breach_or_health_data" in feedback and "health_data" in feedback
+
+
+@pytest.mark.parametrize("name,text", OUTBREAKS, ids=[d[0] for d in OUTBREAKS])
+def test_an_outbreak_forced_through_the_disaster_item_is_demoted(monkeypatch, name, text):
+    wrong = {"criterion": "disaster_casualties", "evidence_quote": text, "figures": {"event_kind": "outbreak_or_health_statistic", "amount": 1300}}
+    result, calls = _run(monkeypatch, _dis_article(text), [wrong])  # the repeat answer is the same
+    assert result["tier"] == "T3" and result["_t2_gate"]["result"] == "demoted_figures" and len(calls) == 3
+
+
+@pytest.mark.parametrize("name,text", HISTORICAL, ids=[d[0] for d in HISTORICAL])
+def test_conflict_and_historical_estimates_do_not_pass_the_disaster_item(name, text):
+    item = _item("disaster_casualties")
+    for kind in ("conflict_or_historical", "other"):
+        assert not check_figures(item, {"event_kind": kind, "amount": 400000}, text)[0]
+    assert not check_figures(item, {"event_kind": "outbreak_or_health_statistic", "amount": 1300}, text)[0]
+
+
+def test_disaster_item_text_names_the_exclusions_and_the_health_path_exists():
+    cfg = _real_gate_config()
+    item = _item("disaster_casualties")
+    for word in ("outbreaks", "epidemics", "armed conflict", "past events"):
+        assert word in item.text
+    assert item.params["reroute_to"] in {i.id for i in cfg.tiers.T2_gate}
+    health = _item("breach_or_health_data")
+    assert "health_data" in health.params["free_kinds"]
+
+
+# -- CEO rule: the current CEO, a confirmed transition, reported as the news ---------------------------------
+CEO_CASES = [
+    ("current CEO resigns", {"event_kind": "ceo_transition"}, "Chief executive Dana Lee resigned on Monday, the company said.", True),
+    ("current CEO fired", {"event_kind": "ceo_transition"}, "The board fired chief executive Sam Ortiz with immediate effect.", True),
+    ("successor confirmed", {"event_kind": "ceo_transition"}, "The board named Priya Nair as the next chief executive, succeeding Tom Ellis.", True),
+    ("CEO reinstated", {"event_kind": "ceo_transition"}, "The company brings back its founder as chief executive after the board reversed course.", True),
+    ("timeline or background", {"event_kind": "not_the_news"}, "A timeline of the scandal: the chief executive resigned last year.", False),
+    ("former CEO mentioned", {"event_kind": "not_the_news"}, "The former chief executive, who resigned in 2019, spoke at a conference.", False),
+    ("rumour", {"event_kind": "not_the_news"}, "Sources say the chief executive may step down, the company denied it.", False),
+    ("other executive", {"event_kind": "other"}, "The chief financial officer resigned on Monday.", False),
+]
+
+
+@pytest.mark.parametrize("name,figures,quote,expected", CEO_CASES, ids=[c[0] for c in CEO_CASES])
+def test_ceo_item_needs_a_confirmed_transition_reported_as_the_news(name, figures, quote, expected):
+    assert check_figures(_item("ceo_departure"), figures, quote)[0] is expected
+
+
+def test_ceo_item_text_states_all_conditions():
+    text = _item("ceo_departure").text
+    for phrase in ("current chief executive", "binding decision on a successor", "major company", "the new development"):
+        assert phrase in text
+    assert "chair" not in text

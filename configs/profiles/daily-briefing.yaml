@@ -577,12 +577,12 @@ tiers:
       params: {numeric_kind: guidance_change, free_kinds: [guidance_withdrawn], threshold: 10, abs_amount: true}
       quote_cues: ['\b(guidance|outlook|forecast|expects?)\b']
     - id: ceo_departure
-      text: "The chief executive or chair of a major company resigns, is fired, steps down with immediate effect or is reinstated, without a planned succession"
+      text: "The current chief executive of a major company resigns, is fired, steps down or is reinstated, or a binding decision on a successor is confirmed, and the article reports that transition itself as the new development"
       figures:
-        event_kind: "unplanned_departure (resigned, fired, stepped down at once or reinstated), planned_succession (retirement or handover announced in advance) or other"
+        event_kind: "ceo_transition (the current CEO resigned, was fired, stepped down or was reinstated, or a successor was confirmed, and this is the news), not_the_news (a former or other executive, a rumour, a profile, a timeline or background, or a departure that is only mentioned in passing) or other"
       rule: kind_min
-      params: {free_kinds: [unplanned_departure]}
-      quote_cues: ['\b(resign\w*|fired|ousted|steps? down|stepped down|replaced|reinstat\w*|reverse\w*|brings? back|returns?)\b']
+      params: {free_kinds: [ceo_transition]}
+      quote_cues: ['\b(resign\w*|fired|ousted|steps? down|stepped down|replaced|reinstat\w*|reverse\w*|brings? back|returns?|succe\w+|appoint\w*|named)\b']
     - id: fraud_restatement
       text: "A company's fraud, an accounting restatement or misreporting is confirmed by the company, an auditor or a regulator"
       figures:
@@ -628,13 +628,13 @@ tiers:
       params: {free_kinds: [decided, injunction_changed]}
       quote_cues: ['\b(rul\w+|court|judge|justice|injunction|block\w*|upheld|struck down|overturn\w*|lifted)\b']
     - id: disaster_casualties
-      text: "A natural disaster, accident or attack with 100 or more confirmed deaths"
+      text: "A single acute natural or industrial disaster (earthquake, flood, storm, wildfire, building collapse, plant explosion, transport crash, mine accident) with 100 or more confirmed deaths. Not for disease outbreaks, epidemics, health statistics, armed conflict or estimates about past events"
       figures:
-        event_kind: "casualties (a single disaster, accident or attack with a stated death toll) or other"
-        amount: "number of people confirmed dead, as a plain number (140 for 140); null if not stated"
+        event_kind: "casualties (one acute natural or industrial disaster with a stated death toll), outbreak_or_health_statistic (an infectious disease outbreak, an epidemic or cumulative health figures such as cases or deaths from a disease), conflict_or_historical (war, an attack, or an estimate about past events) or other"
+        amount: "number of people confirmed dead in that one disaster, as a plain number (140 for 140); null if not stated"
       rule: kind_min
-      params: {numeric_kind: casualties, free_kinds: [], threshold: 100}
-      quote_cues: ['\b(dead|death|deaths|killed|died|toll|fatalities)\b']
+      params: {numeric_kind: casualties, free_kinds: [], threshold: 100, reroute_kind: outbreak_or_health_statistic, reroute_to: breach_or_health_data, reroute_hint: "This is a disease outbreak or health statistic, not a disaster. If the article reports new official or peer-reviewed deaths or disease data, answer with criterion breach_or_health_data and event_kind health_data."}
+      quote_cues: ['\b(dead|death|deaths|kill\w*|died|toll|fatalities)\b']
     - id: cross_border_strike
       text: "Missiles, drones or forces of one state strike the territory or shipping of another state, confirmed by the article or an official"
       figures:
