@@ -108,6 +108,7 @@ class RetentionMixin(StoreBase):
                     counts["social_signals"] = con.execute(
                         f"DELETE FROM social_signals WHERE article_id IN ({placeholders})", ids
                     ).rowcount
+                    con.execute(f"DELETE FROM embeddings WHERE article_id IN ({placeholders})", ids)
                     counts["enrichments"] = con.execute(
                         f"DELETE FROM enrichments WHERE article_id IN ({placeholders})", ids
                     ).rowcount

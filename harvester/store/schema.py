@@ -153,6 +153,16 @@ CREATE TABLE IF NOT EXISTS feedback_articles (
     text       TEXT
 );
 
+-- One vector per article: float32, L2-normalised, little-endian (harvester/embed.py).
+-- `model` names the model and text recipe, e.g. nomic-v2-moe:title+summary.
+CREATE TABLE IF NOT EXISTS embeddings (
+    article_id TEXT PRIMARY KEY,
+    model      TEXT NOT NULL,
+    dim        INTEGER NOT NULL,
+    vector     BLOB NOT NULL,
+    created_at TEXT NOT NULL
+);
+
 CREATE INDEX IF NOT EXISTS idx_articles_status     ON articles(status);
 CREATE INDEX IF NOT EXISTS idx_articles_fetched_at ON articles(fetched_at);
 CREATE INDEX IF NOT EXISTS idx_enrichments_tier    ON enrichments(tier);
