@@ -1,0 +1,16 @@
+{
+  "id": "synthetic-20b",
+  "url": "https://synthetic.invalid/boundary/20b",
+  "title": "Magnitude 7.9 earthquake kills hundreds, state of emergency declared",
+  "feed_name": "Synthetic Wire",
+  "published_at": "2026-12-13T08:00:00+00:00",
+  "extracted_text": "Hundreds dead, officials say. State of emergency.",
+  "synthetic": true,
+  "pair": "20_thin_small_quake_vs_deadly_quake",
+  "rule": "thin articles",
+  "flips": "very short articles judged on the title and excerpt only",
+  "notice": "SYNTHETIC test article written for prompt v17 boundary tests. Not real news; the companies, people and events are invented.",
+  "expected": {
+    "tier": "T1"
+  }
+}

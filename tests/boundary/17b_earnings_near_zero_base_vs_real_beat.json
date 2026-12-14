@@ -1,0 +1,16 @@
+{
+  "id": "synthetic-17b",
+  "url": "https://synthetic.invalid/boundary/17b",
+  "title": "Index heavyweight Orbis reports earnings of $2.40 a share, 26% above estimates",
+  "feed_name": "Synthetic Wire",
+  "published_at": "2026-12-13T08:00:00+00:00",
+  "extracted_text": "Orbis Technologies, a member of the S&P 500, reported quarterly earnings of $2.40 a share on Thursday, 26% above the $1.90 analysts expected, and raised its full-year outlook. Revenue grew 14% to $31 billion. Shares rose 7% after hours.",
+  "synthetic": true,
+  "pair": "17_earnings_near_zero_base_vs_real_beat",
+  "rule": "corporate earnings",
+  "flips": "a large percentage beat on a near-zero base vs a real beat at a major company",
+  "notice": "SYNTHETIC test article written for prompt v17 boundary tests. Not real news; the companies, people and events are invented.",
+  "expected": {
+    "tier": "T2"
+  }
+}

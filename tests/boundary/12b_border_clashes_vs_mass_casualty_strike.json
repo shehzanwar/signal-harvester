@@ -1,0 +1,16 @@
+{
+  "id": "synthetic-12b",
+  "url": "https://synthetic.invalid/boundary/12b",
+  "title": "Airstrike on market kills 140 people, officials confirm",
+  "feed_name": "Synthetic Wire",
+  "published_at": "2026-12-13T08:00:00+00:00",
+  "extracted_text": "An airstrike on a crowded market in the eastern city of Dalar killed 140 people and wounded more than 300, local health officials confirmed on Monday. It is the deadliest single attack of the war so far. The military said it is investigating the incident.",
+  "synthetic": true,
+  "pair": "12_border_clashes_vs_mass_casualty_strike",
+  "rule": "conflict casualties",
+  "flips": "a small clash vs 100+ confirmed killed in a single event within an existing war",
+  "notice": "SYNTHETIC test article written for prompt v17 boundary tests. Not real news; the companies, people and events are invented.",
+  "expected": {
+    "tier": "T2"
+  }
+}

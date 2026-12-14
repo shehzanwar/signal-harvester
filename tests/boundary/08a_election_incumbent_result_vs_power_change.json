@@ -1,0 +1,16 @@
+{
+  "id": "synthetic-08a",
+  "url": "https://synthetic.invalid/boundary/08a",
+  "title": "President re-elected with 58% of the vote, electoral commission confirms",
+  "feed_name": "Synthetic Wire",
+  "published_at": "2026-12-13T08:00:00+00:00",
+  "extracted_text": "The electoral commission confirmed that the incumbent president won a second term with 58% of the vote in Sunday's national election, ahead of the main challenger on 36%. International observers said the vote was orderly. The president will be inaugurated in January.",
+  "synthetic": true,
+  "pair": "08_election_incumbent_result_vs_power_change",
+  "rule": "elections",
+  "flips": "an official national result with no change in power vs a result that changes who governs",
+  "notice": "SYNTHETIC test article written for prompt v17 boundary tests. Not real news; the companies, people and events are invented.",
+  "expected": {
+    "tier": "T2"
+  }
+}

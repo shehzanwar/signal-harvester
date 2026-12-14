@@ -1,12 +1,25 @@
 from __future__ import annotations
 
 import logging
+from collections.abc import Iterable
 from datetime import UTC, datetime
 
 from harvester.notify import notify, notify_discord
 from harvester.stages.context import RunContext
 
 log = logging.getLogger(__name__)
+
+
+def tier_distribution(tiers: Iterable[str]) -> str:
+    """"T1 2 (1%) | T2 20 (10%) | ..." for a list of tiers. The prompt no longer states
+    quotas, so this is how the share of each tier is watched (run log, eval report)."""
+    tiers = list(tiers)
+    total = len(tiers)
+    if not total:
+        return "no stories"
+    return " | ".join(
+        f"{t} {tiers.count(t)} ({tiers.count(t) / total * 100:.0f}%)" for t in ("T1", "T2", "T3", "NOISE")
+    )
 
 
 def finalize_run(ctx: RunContext, briefing_summary: str | None = None) -> None:
@@ -21,6 +34,10 @@ def finalize_run(ctx: RunContext, briefing_summary: str | None = None) -> None:
         run_id, counts["fetched"], counts["new"],
         counts["enriched"], counts["failed"], failure_rate,
     )
+    today = db.get_enriched_articles(today_only=True)
+    log.info("tier_distribution today model=[%s] final=[%s]",
+             tier_distribution(a.get("model_tier") or a["tier"] for a in today),
+             tier_distribution(a["tier"] for a in today))
 
     # Morning briefing digest (Discord) — only when there's something to
     # report; a silent no-new-articles run doesn't need a push. Prefers the

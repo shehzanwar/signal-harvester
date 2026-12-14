@@ -1,0 +1,16 @@
+{
+  "id": "synthetic-06b",
+  "url": "https://synthetic.invalid/boundary/06b",
+  "title": "Nimbus AI releases model that matches top rivals at one-tenth of the price, opens weights to developers",
+  "feed_name": "Synthetic Wire",
+  "published_at": "2026-12-13T08:00:00+00:00",
+  "extracted_text": "Nimbus AI released a new language model on Tuesday that independent benchmarks show matches the leading commercial models, priced at one-tenth of their API rates, and made the model weights available to all developers. Cloud providers began offering it the same day. Analysts said the release materially changes the competitive position of the main AI vendors.",
+  "synthetic": true,
+  "pair": "06_software_refresh_vs_major_release",
+  "rule": "technology criterion",
+  "flips": "a routine refresh vs a release that changes capability and price in a major sector",
+  "notice": "SYNTHETIC test article written for prompt v17 boundary tests. Not real news; the companies, people and events are invented.",
+  "expected": {
+    "tier": "T2"
+  }
+}

@@ -37,7 +37,7 @@ ARTICLES = {
                                   "A critical OpenSSL flaw is being actively exploited against servers worldwide."),
     "https://news.test/gpu": ("Tech", "NOTABLE new GPU architecture announced by vendor",
                               "The vendor announced a new GPU architecture with large efficiency gains."),
-    "https://news.test/blog": ("Tech", "Live blog: product launch event",
+    "https://news.test/blog": ("Tech", "Live scores: product launch event",
                                "Follow along as the company unveils its newest products."),
     "https://news.test/kernel": ("Tech", "NOTABLE kernel release adds scheduler features",
                                  "The new kernel release adds several scheduler features and drivers."),

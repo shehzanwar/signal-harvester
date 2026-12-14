@@ -1,0 +1,16 @@
+{
+  "id": "synthetic-01b",
+  "url": "https://synthetic.invalid/boundary/01b",
+  "title": "Government and rebels sign three-month ceasefire in northern province",
+  "feed_name": "Synthetic Wire",
+  "published_at": "2026-12-13T08:00:00+00:00",
+  "extracted_text": "The government and the rebel alliance signed a three-month ceasefire on Tuesday covering the northern province, ending four months of fighting there. The text commits both sides to withdraw heavy weapons from towns and allow aid convoys. Monitors from the regional bloc will check compliance. The conflict in the rest of the country is not covered by the deal.",
+  "synthetic": true,
+  "pair": "01_ceasefire_talks_vs_regional_truce",
+  "rule": "ceasefire by scope",
+  "flips": "talks about a ceasefire vs a signed regional truce",
+  "notice": "SYNTHETIC test article written for prompt v17 boundary tests. Not real news; the companies, people and events are invented.",
+  "expected": {
+    "tier": "T2"
+  }
+}

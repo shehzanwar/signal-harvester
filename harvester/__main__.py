@@ -117,6 +117,11 @@ def main() -> None:
         help="Directory containing golden-set JSON files",
     )
 
+    # tier-text
+    tt = sub.add_parser("tier-text", help="Print the tier text the model is given (working tree or a git ref)")
+    tt.add_argument("--ref", default=None, metavar="REF", help="Git ref to read (default: the working tree)")
+    tt.add_argument("--full", action="store_true", help="Print the whole system prompt, not just the tier criteria")
+
     # export
     exp = sub.add_parser("export", help="Export the public demo's data files")
     exp.add_argument(
@@ -379,6 +384,13 @@ def main() -> None:
             stale=getattr(args, "stale", False),
             prompt_version=getattr(args, "prompt_version", None),
         )
+        return
+
+    # ── tier-text ─────────────────────────────────────────────────────────────
+    if args.command == "tier-text":
+        from harvester.tiertext import run_tier_text
+
+        run_tier_text(args.profile, args.ref, full=args.full)
         return
 
     # ── eval ──────────────────────────────────────────────────────────────────

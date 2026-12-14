@@ -1,0 +1,16 @@
+{
+  "id": "synthetic-03b",
+  "url": "https://synthetic.invalid/boundary/03b",
+  "title": "Two blocs sign trade agreement; tariffs on most goods to be removed from 1 January",
+  "feed_name": "Synthetic Wire",
+  "published_at": "2026-12-13T08:00:00+00:00",
+  "extracted_text": "Trade ministers from the two blocs signed a free-trade agreement on Thursday, which removes tariffs on about 92% of traded goods from 1 January. The text has been ratified by both legislatures and enters into force on that date. The agreement covers agriculture, vehicles and digital services.",
+  "synthetic": true,
+  "pair": "03_trade_deal_rumour_vs_signed",
+  "rule": "signed vs rumoured",
+  "flips": "a deal said to be close vs a signed deal in force",
+  "notice": "SYNTHETIC test article written for prompt v17 boundary tests. Not real news; the companies, people and events are invented.",
+  "expected": {
+    "tier": "T2"
+  }
+}

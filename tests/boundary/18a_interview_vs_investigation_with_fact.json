@@ -1,0 +1,16 @@
+{
+  "id": "synthetic-18a",
+  "url": "https://synthetic.invalid/boundary/18a",
+  "title": "Interview: Meridian Bank's chief executive on the year ahead",
+  "feed_name": "Synthetic Wire",
+  "published_at": "2026-12-13T08:00:00+00:00",
+  "extracted_text": "In an interview, the chief executive of Meridian Bank said she is optimistic about the year ahead but cautious on credit quality. She declined to discuss specific lending plans and said the bank will keep investing in digital services. She expects customers to keep moving to online banking.",
+  "synthetic": true,
+  "pair": "18_interview_vs_investigation_with_fact",
+  "rule": "format does not decide",
+  "flips": "an interview with no new fact vs an investigation that establishes a confirmed fact",
+  "notice": "SYNTHETIC test article written for prompt v17 boundary tests. Not real news; the companies, people and events are invented.",
+  "expected": {
+    "tier": "T3"
+  }
+}

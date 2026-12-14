@@ -1,0 +1,16 @@
+{
+  "id": "synthetic-11a",
+  "url": "https://synthetic.invalid/boundary/11a",
+  "title": "Navy escorts convoys through Red Sea; officials say threat level unchanged",
+  "feed_name": "Synthetic Wire",
+  "published_at": "2026-12-13T08:00:00+00:00",
+  "extracted_text": "The navy said it is continuing to escort commercial convoys through the Red Sea shipping lane and that the threat level has not changed since last month. A spokesperson declined to give details of the escort schedule. Insurance premiums for the route remain elevated.",
+  "synthetic": true,
+  "pair": "11_shipping_threat_vs_first_attack",
+  "rule": "conflict escalation pattern",
+  "flips": "a statement about the threat level vs a new kind of target in the conflict",
+  "notice": "SYNTHETIC test article written for prompt v17 boundary tests. Not real news; the companies, people and events are invented.",
+  "expected": {
+    "tier": "T3"
+  }
+}

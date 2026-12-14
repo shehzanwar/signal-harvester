@@ -16,24 +16,24 @@ log = logging.getLogger(__name__)
 # After this many server failures in a row, check that the server is still there.
 _SERVER_FAILURE_LIMIT = 5
 
-# Title patterns that reliably identify schedule/preview/live-update noise without
+# Title patterns that reliably identify schedule/preview/live-score noise without
 # needing an LLM call. Keep this list conservative — false positives kill useful
 # articles; false negatives just burn a little LLM time.
 _NOISE_TITLE_RE = re.compile(
     r"\b("
-    r"predicted?\s+lineup"
-    r"|starting\s+lineup"
-    r"|tee[\s\-]?time"
-    r"|live\s+update"
-    r"|live\s+blog"
-    r"|live\s+score"
+    r"predicted?\s+lineups?"
+    r"|starting\s+lineups?"
+    r"|tee[\s\-]?times?"
+    r"|live\s+scores?"
     r"|how\s+to\s+watch"
     r"|watch\s+live"
-    r"|kick[\-\s]?off\s+time"
-    r"|fantasy\s+(picks?|lineup)"
+    r"|kick[\-\s]?off\s+times?"
+    r"|fantasy\s+(picks?|lineups?)"
     r")\b",
     re.IGNORECASE,
 )
+# "live update" and "live blog" are not here: breaking news runs under those headlines
+# too (prompt v17), so the model sees them.
 
 
 def _is_title_noise(title: str) -> bool:
@@ -44,7 +44,7 @@ def _noise_enrichment_dict(model: str) -> dict[str, Any]:
     return {
         "summary": "Pre-filtered as routine noise by title pattern.",
         "tier": "NOISE",
-        "tier_rationale": "Title matched a noise pattern (lineup, tee-time, live-updates, or watch guide).",
+        "tier_rationale": "Title matched a noise pattern (lineup, tee-time, live score, or watch guide).",
         "editorial_tone": {"label": "neutral", "score": 0.0, "rationale": "N/A — noise article."},
         "predicted_reaction": {"label": "neutral", "score": 0.0, "rationale": "N/A — noise article."},
         "tags": ["noise"],

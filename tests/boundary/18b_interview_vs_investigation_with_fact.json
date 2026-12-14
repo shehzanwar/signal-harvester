@@ -1,0 +1,16 @@
+{
+  "id": "synthetic-18b",
+  "url": "https://synthetic.invalid/boundary/18b",
+  "title": "Investigation: Meridian Bank falsified loan accounts for three years; regulator confirms 2 billion dollar restatement",
+  "feed_name": "Synthetic Wire",
+  "published_at": "2026-12-13T08:00:00+00:00",
+  "extracted_text": "An investigation by this newspaper found that Meridian Bank misreported the quality of its loan book for three years. The regulator confirmed on Friday that the bank will restate its accounts by 2 billion dollars and opened an enforcement case. The bank's chief executive said she regrets the failures and the board has appointed outside auditors.",
+  "synthetic": true,
+  "pair": "18_interview_vs_investigation_with_fact",
+  "rule": "format does not decide",
+  "flips": "an interview with no new fact vs an investigation that establishes a confirmed fact",
+  "notice": "SYNTHETIC test article written for prompt v17 boundary tests. Not real news; the companies, people and events are invented.",
+  "expected": {
+    "tier": "T2"
+  }
+}

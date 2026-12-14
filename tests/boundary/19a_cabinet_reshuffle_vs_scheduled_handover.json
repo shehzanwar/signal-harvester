@@ -1,0 +1,16 @@
+{
+  "id": "synthetic-19a",
+  "url": "https://synthetic.invalid/boundary/19a",
+  "title": "Prime minister reshuffles cabinet, swapping three ministers",
+  "feed_name": "Synthetic Wire",
+  "published_at": "2026-12-13T08:00:00+00:00",
+  "extracted_text": "The prime minister reshuffled the cabinet on Monday, moving the transport, education and housing ministers to new posts. The finance and foreign ministers keep their jobs. Commentators called the changes modest and said they were expected for weeks.",
+  "synthetic": true,
+  "pair": "19_cabinet_reshuffle_vs_scheduled_handover",
+  "rule": "expected events",
+  "flips": "a reshuffle vs a scheduled transfer of power that takes place on its consequences",
+  "notice": "SYNTHETIC test article written for prompt v17 boundary tests. Not real news; the companies, people and events are invented.",
+  "expected": {
+    "tier": "T3"
+  }
+}

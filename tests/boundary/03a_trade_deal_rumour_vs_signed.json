@@ -1,0 +1,16 @@
+{
+  "id": "synthetic-03a",
+  "url": "https://synthetic.invalid/boundary/03a",
+  "title": "Sources say trade deal between the two blocs could be announced within weeks",
+  "feed_name": "Synthetic Wire",
+  "published_at": "2026-12-13T08:00:00+00:00",
+  "extracted_text": "Officials familiar with the talks said a trade agreement between the two blocs could be announced within weeks, though sticking points remain on agricultural quotas and digital services rules. Neither government commented on the timing. Negotiators have met eleven times since January.",
+  "synthetic": true,
+  "pair": "03_trade_deal_rumour_vs_signed",
+  "rule": "signed vs rumoured",
+  "flips": "a deal said to be close vs a signed deal in force",
+  "notice": "SYNTHETIC test article written for prompt v17 boundary tests. Not real news; the companies, people and events are invented.",
+  "expected": {
+    "tier": "T3"
+  }
+}

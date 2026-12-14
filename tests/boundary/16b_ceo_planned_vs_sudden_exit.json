@@ -1,0 +1,16 @@
+{
+  "id": "synthetic-16b",
+  "url": "https://synthetic.invalid/boundary/16b",
+  "title": "Pharma group's chief executive quits with immediate effect amid board dispute",
+  "feed_name": "Synthetic Wire",
+  "published_at": "2026-12-13T08:00:00+00:00",
+  "extracted_text": "The chief executive of pharmaceuticals group Corvane resigned with immediate effect on Monday, the company said, without naming a successor. Two people familiar with the matter said he clashed with the board over a planned acquisition. Shares fell 9% and the chairman will serve as interim chief executive.",
+  "synthetic": true,
+  "pair": "16_ceo_planned_vs_sudden_exit",
+  "rule": "corporate",
+  "flips": "a planned retirement vs an unexpected departure at a major company",
+  "notice": "SYNTHETIC test article written for prompt v17 boundary tests. Not real news; the companies, people and events are invented.",
+  "expected": {
+    "tier": "T2"
+  }
+}

@@ -1,0 +1,16 @@
+{
+  "id": "synthetic-15a",
+  "url": "https://synthetic.invalid/boundary/15a",
+  "title": "S&P 500 slips 0.8% as investors await inflation data",
+  "feed_name": "Synthetic Wire",
+  "published_at": "2026-12-13T08:00:00+00:00",
+  "extracted_text": "The S&P 500 fell 0.8% on Tuesday as investors held back ahead of inflation data due on Thursday. Technology shares led the decline. Treasury yields were little changed.",
+  "synthetic": true,
+  "pair": "15_index_small_vs_large_unknown_cause",
+  "rule": "markets",
+  "flips": "a small index move vs an exceptional confirmed move with unknown cause",
+  "notice": "SYNTHETIC test article written for prompt v17 boundary tests. Not real news; the companies, people and events are invented.",
+  "expected": {
+    "tier": "T3"
+  }
+}

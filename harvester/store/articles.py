@@ -87,8 +87,8 @@ class ArticlesMixin(StoreBase):
                    (article_id, summary, tier, tier_rationale, sentiment_label, sentiment_score,
                     sentiment_rationale, predicted_reaction_label, predicted_reaction_score,
                     predicted_reaction_rationale, tags, entities, niches, taste_match, model, prompt_version, raw_response,
-                    enriched_at, latency_ms)
-                   VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""",
+                    enriched_at, latency_ms, model_tier, tier_change_reason)
+                   VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""",
                 (
                     article_id,
                     enrichment["summary"],
@@ -109,6 +109,8 @@ class ArticlesMixin(StoreBase):
                     enrichment.get("_raw_response"),
                     _now_utc(),
                     latency_ms,
+                    enrichment.get("model_tier") or enrichment["tier"],
+                    enrichment.get("tier_change_reason"),
                 ),
             )
             con.execute("UPDATE articles SET status='enriched' WHERE id=?", (article_id,))
@@ -126,12 +128,14 @@ class ArticlesMixin(StoreBase):
         proposal): re-tier articles that lost the corroboration/social
         ranking once T1 exceeded the profile's daily cap. Sets
         demoted_from_t1 so the demotion is auditable/reversible-in-spirit
-        even though the row now reads as an ordinary T2."""
+        even though the row now reads as an ordinary T2. model_tier keeps what the
+        model chose."""
         if not article_ids:
             return
         with self._conn() as con:
             con.executemany(
-                "UPDATE enrichments SET tier=?, demoted_from_t1=1 WHERE article_id=?",
+                "UPDATE enrichments SET model_tier=COALESCE(model_tier, tier), tier=?, "
+                "demoted_from_t1=1, tier_change_reason='daily_cap' WHERE article_id=?",
                 [(new_tier, aid) for aid in article_ids],
             )
 

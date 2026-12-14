@@ -1,0 +1,16 @@
+{
+  "id": "synthetic-02b",
+  "url": "https://synthetic.invalid/boundary/02b",
+  "title": "Leaders sign peace agreement ending six-year war that killed hundreds of thousands",
+  "feed_name": "Synthetic Wire",
+  "published_at": "2026-12-13T08:00:00+00:00",
+  "extracted_text": "The presidents of both countries signed a comprehensive peace agreement on Monday, formally ending a six-year war that killed an estimated 400,000 people and displaced 5 million. The deal sets a permanent ceasefire, a staged withdrawal of troops from occupied territory and a joint commission on borders. The UN Security Council said it will deploy a monitoring force within 30 days.",
+  "synthetic": true,
+  "pair": "02_ceasefire_regional_vs_ends_major_war",
+  "rule": "ceasefire by scope",
+  "flips": "a regional truce vs a signed agreement ending a major war",
+  "notice": "SYNTHETIC test article written for prompt v17 boundary tests. Not real news; the companies, people and events are invented.",
+  "expected": {
+    "tier": "T1"
+  }
+}

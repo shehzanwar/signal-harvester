@@ -1,0 +1,16 @@
+{
+  "id": "synthetic-16a",
+  "url": "https://synthetic.invalid/boundary/16a",
+  "title": "Pharma group's chief executive to retire next year as planned successor named",
+  "feed_name": "Synthetic Wire",
+  "published_at": "2026-12-13T08:00:00+00:00",
+  "extracted_text": "The chief executive of pharmaceuticals group Corvane will retire at the end of next year after nine years in the job, the company said, announcing the chief operating officer as successor. The board said the transition has been planned for some time. Shares were unchanged.",
+  "synthetic": true,
+  "pair": "16_ceo_planned_vs_sudden_exit",
+  "rule": "corporate",
+  "flips": "a planned retirement vs an unexpected departure at a major company",
+  "notice": "SYNTHETIC test article written for prompt v17 boundary tests. Not real news; the companies, people and events are invented.",
+  "expected": {
+    "tier": "T3"
+  }
+}

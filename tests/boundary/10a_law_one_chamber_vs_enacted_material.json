@@ -1,0 +1,16 @@
+{
+  "id": "synthetic-10a",
+  "url": "https://synthetic.invalid/boundary/10a",
+  "title": "Lower house passes bill raising minimum wage; Senate vote still to come",
+  "feed_name": "Synthetic Wire",
+  "published_at": "2026-12-13T08:00:00+00:00",
+  "extracted_text": "The lower house passed a bill on Wednesday that would raise the national minimum wage by 12%. The bill now goes to the Senate, where its fate is uncertain because two senators in the governing coalition have said they oppose it. If passed it would take effect next April.",
+  "synthetic": true,
+  "pair": "10_law_one_chamber_vs_enacted_material",
+  "rule": "legislation",
+  "flips": "passed one chamber vs enacted with material effect",
+  "notice": "SYNTHETIC test article written for prompt v17 boundary tests. Not real news; the companies, people and events are invented.",
+  "expected": {
+    "tier": "T3"
+  }
+}

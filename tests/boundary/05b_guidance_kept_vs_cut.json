@@ -1,0 +1,16 @@
+{
+  "id": "synthetic-05b",
+  "url": "https://synthetic.invalid/boundary/05b",
+  "title": "Retailer Marlow & Finch cuts full-year profit guidance by 60% as demand slumps",
+  "feed_name": "Synthetic Wire",
+  "published_at": "2026-12-13T08:00:00+00:00",
+  "extracted_text": "Marlow & Finch, a large listed retailer, cut its full-year profit guidance by 60% on Wednesday, citing a sharp fall in store traffic and heavy discounting. The company now expects operating profit of about 90 million pounds, down from 225 million. Shares fell 18% in early trading.",
+  "synthetic": true,
+  "pair": "05_guidance_kept_vs_cut",
+  "rule": "corporate guidance",
+  "flips": "guidance kept vs guidance cut by 60%",
+  "notice": "SYNTHETIC test article written for prompt v17 boundary tests. Not real news; the companies, people and events are invented.",
+  "expected": {
+    "tier": "T2"
+  }
+}

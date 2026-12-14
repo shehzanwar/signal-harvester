@@ -1,0 +1,16 @@
+{
+  "id": "synthetic-02a",
+  "url": "https://synthetic.invalid/boundary/02a",
+  "title": "Two sides sign 48-hour truce around besieged town to allow evacuations",
+  "feed_name": "Synthetic Wire",
+  "published_at": "2026-12-13T08:00:00+00:00",
+  "extracted_text": "Commanders on both sides signed a 48-hour local truce around the besieged town of Kharet on Monday so that civilians can leave. The pause covers a ten-kilometre zone only; fighting continues elsewhere along the front. Aid groups said around 3,000 people are waiting to be evacuated.",
+  "synthetic": true,
+  "pair": "02_ceasefire_regional_vs_ends_major_war",
+  "rule": "ceasefire by scope",
+  "flips": "a regional truce vs a signed agreement ending a major war",
+  "notice": "SYNTHETIC test article written for prompt v17 boundary tests. Not real news; the companies, people and events are invented.",
+  "expected": {
+    "tier": "T3"
+  }
+}

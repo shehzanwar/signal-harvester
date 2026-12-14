@@ -1,6 +1,9 @@
 """
 Golden-set evaluation: python -m harvester eval --golden-set tests/golden
 
+Tiers are scored on model_tier, the model's own choice before the second pass or the
+daily cap.
+
 Golden set format: each .json file in the directory is an article dict with an
 additional "expected" key:
   {
@@ -19,6 +22,7 @@ from typing import Any
 
 from harvester.config import ProfileConfig
 from harvester.enrich.client import EnrichmentClient
+from harvester.stages.finalize import tier_distribution
 
 log = logging.getLogger(__name__)
 
@@ -46,6 +50,10 @@ def run_eval(cfg: ProfileConfig, golden_set_dir: str = "tests/golden") -> None:
         article = json.loads(fp.read_text(encoding="utf-8-sig"))
         expected = article.pop("expected", {})
         article.pop("notes", None)
+        # Contrast-pair files (tests/boundary) carry labels that are not article fields.
+        pair = article.pop("pair", None)
+        for extra in ("synthetic", "rule", "flips", "notice"):
+            article.pop(extra, None)
 
         exp_tier = expected.get("tier", "")
         if not exp_tier or exp_tier.upper() == "TODO":
@@ -60,6 +68,9 @@ def run_eval(cfg: ProfileConfig, golden_set_dir: str = "tests/golden") -> None:
             time.sleep(2)
             continue
 
+        # Score what the model chose (model_tier), not what the second pass or the daily cap
+        # made of it. Fall back to "tier" for enrichments that carry no model_tier.
+        predicted = enrichment.get("model_tier") or enrichment["tier"]
         rationale_issues = [
             phrase for phrase in expected.get("tier_rationale_contains", [])
             if phrase.lower() not in enrichment.get("tier_rationale", "").lower()
@@ -67,13 +78,15 @@ def run_eval(cfg: ProfileConfig, golden_set_dir: str = "tests/golden") -> None:
 
         results.append({
             "file": fp.name,
+            "pair": pair,
             "title": article.get("title", "?")[:60],
-            "predicted_tier": enrichment["tier"],
+            "predicted_tier": predicted,
+            "final_tier": enrichment["tier"],
             "expected_tier": exp_tier,
             "predicted_sentiment": (enrichment.get("editorial_tone") or enrichment.get("sentiment", {})).get("label", "?"),
             "expected_sentiment": expected.get("sentiment_label", "?"),
-            "tier_exact": enrichment["tier"] == exp_tier,
-            "tier_adjacent": _adjacent(enrichment["tier"], exp_tier),
+            "tier_exact": predicted == exp_tier,
+            "tier_adjacent": _adjacent(predicted, exp_tier),
             "sentiment_exact": (enrichment.get("editorial_tone") or enrichment.get("sentiment", {})).get("label") == expected.get("sentiment_label"),
             "rationale_issues": rationale_issues,
         })
@@ -81,6 +94,15 @@ def run_eval(cfg: ProfileConfig, golden_set_dir: str = "tests/golden") -> None:
         time.sleep(2)  # llama-server respawn window
 
     _print_report(results, cfg.llm.model)
+
+
+def pair_scores(results: list[dict[str, Any]]) -> dict[str, bool]:
+    """{pair id: both members right}, for results that carry a "pair" id."""
+    pairs: dict[str, list[bool]] = {}
+    for r in results:
+        if r.get("pair"):
+            pairs.setdefault(r["pair"], []).append(bool(r["tier_exact"]))
+    return {pid: len(v) >= 2 and all(v) for pid, v in pairs.items()}
 
 
 def _adjacent(predicted: str, expected: str) -> bool:
@@ -109,6 +131,12 @@ def _print_report(results: list[dict[str, Any]], model: str) -> None:
     print(f"Tier accuracy    (exact)   : {tier_exact}/{n} = {tier_exact/n*100:.1f}%")
     print(f"Tier accuracy    (adjacent): {tier_adj}/{n} = {tier_adj/n*100:.1f}%")
     print(f"Sentiment accuracy (exact) : {sent_exact}/{n} = {sent_exact/n*100:.1f}%")
+    print(f"Model tiers (scored)       : {tier_distribution(r['predicted_tier'] for r in ok)}")
+    print(f"Expected tiers             : {tier_distribution(r['expected_tier'] for r in ok)}")
+    pairs = pair_scores(ok)
+    if pairs:
+        right = sum(1 for ok_ in pairs.values() if ok_)
+        print(f"Contrast pairs (both right): {right}/{len(pairs)} = {right/len(pairs)*100:.1f}%")
     print(sep)
 
     print("\nPer-article results:")

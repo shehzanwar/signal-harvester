@@ -1,0 +1,16 @@
+{
+  "id": "synthetic-12a",
+  "url": "https://synthetic.invalid/boundary/12a",
+  "title": "Two soldiers killed in border clashes as shelling continues",
+  "feed_name": "Synthetic Wire",
+  "published_at": "2026-12-13T08:00:00+00:00",
+  "extracted_text": "Two soldiers were killed and five wounded in clashes along the disputed border on Monday, the army said, as artillery exchanges continued for a third day. Both governments blamed the other for starting the fighting. No change in front lines was reported.",
+  "synthetic": true,
+  "pair": "12_border_clashes_vs_mass_casualty_strike",
+  "rule": "conflict casualties",
+  "flips": "a small clash vs 100+ confirmed killed in a single event within an existing war",
+  "notice": "SYNTHETIC test article written for prompt v17 boundary tests. Not real news; the companies, people and events are invented.",
+  "expected": {
+    "tier": "T3"
+  }
+}

@@ -1,0 +1,16 @@
+{
+  "id": "synthetic-08b",
+  "url": "https://synthetic.invalid/boundary/08b",
+  "title": "Challenger defeats president in national election; outgoing leader concedes",
+  "feed_name": "Synthetic Wire",
+  "published_at": "2026-12-13T08:00:00+00:00",
+  "extracted_text": "The electoral commission confirmed that the main challenger won Sunday's presidential election with 52% of the vote, unseating the incumbent after one term. The outgoing president conceded in a televised address and promised an orderly handover. The challenger campaigned on reversing the government's economic programme.",
+  "synthetic": true,
+  "pair": "08_election_incumbent_result_vs_power_change",
+  "rule": "elections",
+  "flips": "an official national result with no change in power vs a result that changes who governs",
+  "notice": "SYNTHETIC test article written for prompt v17 boundary tests. Not real news; the companies, people and events are invented.",
+  "expected": {
+    "tier": "T1"
+  }
+}

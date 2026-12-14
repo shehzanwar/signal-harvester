@@ -44,7 +44,7 @@ class QueriesMixin(StoreBase):
                            e.sentiment_label, e.sentiment_score, e.sentiment_rationale,
                            e.predicted_reaction_label, e.predicted_reaction_score,
                            e.predicted_reaction_rationale,
-                           e.tags, e.entities, e.niches, e.demoted_from_t1, e.taste_match, e.model, e.enriched_at, e.latency_ms, e.prompt_version
+                           e.tags, e.entities, e.niches, e.demoted_from_t1, e.model_tier, e.tier_change_reason, e.taste_match, e.model, e.enriched_at, e.latency_ms, e.prompt_version
                     FROM articles a
                     JOIN enrichments e ON a.id = e.article_id
                     WHERE {where}
