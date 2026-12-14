@@ -408,7 +408,7 @@ def write_split(blind_dir: str | Path, seed: int, extra_manifest: dict[str, Any]
             "final": dict(Counter(s["label"] for s in final)),
             "label_source": dict(Counter(v["source"] for v in key.values())),
         },
-        "sha256": {f: sha256_file(d / f) for f in ("tuning.jsonl", "final.jsonl", "pool.jsonl", "claude_labels.jsonl", "claude_labels_a.jsonl", "claude_labels_b.jsonl", "review_labels.jsonl", "review_labels_topup.jsonl", "labels.jsonl") if (d / f).exists()},
+        "sha256": {f: sha256_file(d / f) for f in ("tuning.jsonl", "final.jsonl", "pool.jsonl", "claude_labels.jsonl", "claude_labels_a.jsonl", "claude_labels_b.jsonl", "claude_labels_adj.jsonl", "review_labels.jsonl", "review_labels_spotcheck.jsonl", "review_labels_topup.jsonl", "labels.jsonl") if (d / f).exists()},
         "git_commit": git_commit(),
         **(extra_manifest or {}),
     }
