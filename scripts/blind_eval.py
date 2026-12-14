@@ -21,7 +21,10 @@ from pathlib import Path
 sys.path.insert(0, ".")
 from harvester import blind_eval as be  # noqa: E402
 
+_root = be.main_checkout() or Path(".")
 LIVE_DB = Path("output/daily-briefing/daily-briefing.db")
+if not LIVE_DB.exists():
+    LIVE_DB = _root / LIVE_DB
 PROFILE = "configs/profiles/daily-briefing.yaml"
 
 
@@ -126,7 +129,7 @@ def cmd_split(a: argparse.Namespace) -> None:
 
 def main() -> None:
     p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    p.add_argument("--dir", default=str(be.DEFAULT_DIR))
+    p.add_argument("--dir", default=None, help="default: output/eval/blind-v1 here or in the main checkout")
     sub = p.add_subparsers(dest="cmd", required=True)
     sub.add_parser("copy").set_defaults(fn=cmd_copy)
     sp = sub.add_parser("pool")
@@ -145,6 +148,14 @@ def main() -> None:
     ss.add_argument("--seed", type=int, required=True)
     ss.set_defaults(fn=cmd_split)
     a = p.parse_args()
+    if a.dir is None:
+        try:
+            a.dir = str(be.default_dir())
+        except FileNotFoundError:
+            if a.cmd not in ("copy", "pool"):
+                sys.exit("No blind-v1 folder found here or in the main checkout. Pass --dir <path>.")
+            root = be.main_checkout() or Path(".")
+            a.dir = str(root / be.REL_DIR)
     a.fn(a)
 
 

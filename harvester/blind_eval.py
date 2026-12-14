@@ -32,7 +32,33 @@ from html.parser import HTMLParser
 from pathlib import Path
 from typing import Any
 
-DEFAULT_DIR = Path("output/eval/blind-v1")
+REL_DIR = Path("output/eval/blind-v1")
+
+
+def main_checkout() -> Path | None:
+    """Root of the main checkout, even when run from a git worktree (output/ lives there)."""
+    try:
+        common = subprocess.run(["git", "rev-parse", "--path-format=absolute", "--git-common-dir"],
+                                capture_output=True, text=True, check=True).stdout.strip()
+        return Path(common).parent
+    except (OSError, subprocess.CalledProcessError):
+        return None
+
+
+def default_dir() -> Path:
+    """BLIND_DIR, else ./output/eval/blind-v1, else the main checkout's. Clear error otherwise."""
+    env = os.environ.get("BLIND_DIR")
+    if env:
+        return Path(env)
+    if REL_DIR.exists():
+        return REL_DIR
+    root = main_checkout()
+    if root and (root / REL_DIR).exists():
+        return root / REL_DIR
+    raise FileNotFoundError(f"{REL_DIR} not found here or in the main checkout; pass --dir or set BLIND_DIR")
+
+
+DEFAULT_DIR = REL_DIR  # kept for callers; use default_dir() to resolve
 LABELS = ("T1", "T2", "T3", "NOISE", "NOT_ARTICLE")  # Critical, Notable, T3, Noise, not an article
 FINAL_ENV = "BLIND_FINAL"
 STORY_KEYS = ("id", "feed_name", "url", "published_at", "title", "text")
@@ -393,7 +419,7 @@ def write_split(blind_dir: str | Path, seed: int, extra_manifest: dict[str, Any]
 
 
 def _load(name: str, blind_dir: str | Path | None) -> list[dict[str, Any]]:
-    d = Path(blind_dir or os.environ.get("BLIND_DIR") or DEFAULT_DIR)
+    d = Path(blind_dir) if blind_dir else default_dir()
     path = d / name
     manifest = d / "manifest.json"
     if manifest.exists():

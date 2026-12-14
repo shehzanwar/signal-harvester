@@ -169,3 +169,17 @@ def test_session_saves_every_click_and_resumes(tmp_path):
     assert Session(tmp_path).first_open() == 1  # resume
     with pytest.raises(ValueError):
         s.label(1, "bogus")
+
+
+def test_default_dir_resolution(tmp_path, monkeypatch):
+    monkeypatch.delenv("BLIND_DIR", raising=False)
+    monkeypatch.chdir(tmp_path)
+    monkeypatch.setattr(be, "main_checkout", lambda: tmp_path / "main")
+    with pytest.raises(FileNotFoundError, match="--dir"):
+        be.default_dir()
+    (tmp_path / "main" / be.REL_DIR).mkdir(parents=True)
+    assert be.default_dir() == tmp_path / "main" / be.REL_DIR  # worktree -> main checkout
+    (tmp_path / be.REL_DIR).mkdir(parents=True)
+    assert be.default_dir() == be.REL_DIR  # a local one wins
+    monkeypatch.setenv("BLIND_DIR", str(tmp_path / "x"))
+    assert be.default_dir() == tmp_path / "x"
