@@ -232,7 +232,8 @@ def _enrich_real_gate(monkeypatch, article: dict, gate_reply: dict):
 
     def fake_post(url, json=None, timeout=None):  # noqa: A002
         calls.append(json)
-        return _resp(replies[len(calls) - 1])
+        # A wrong-kind answer gets one more look: the mock repeats its last answer.
+        return _resp(replies[min(len(calls), len(replies)) - 1])
 
     monkeypatch.setattr(httpx, "post", fake_post)
     return EnrichmentClient(cfg).enrich(article, cfg), calls
@@ -318,7 +319,10 @@ def test_economic_data_needs_a_gap_over_0_3_points_in_percent():
     item = _item("data_surprise")
     assert check_figures(item, {"actual": 3.5, "expected": 3.1, "unit": "percent"})[0]
     assert not check_figures(item, {"actual": 3.4, "expected": 3.1, "unit": "percent"})[0]  # exactly 0.3
-    assert not check_figures(item, {"actual": 250, "expected": 150, "unit": "other"})[0]
+    # non-percent figures pass on a relative gap (more than 10%) against a stated forecast or prior
+    assert check_figures(item, {"actual": 29000, "expected": 150000, "unit": "count_or_amount", "expected_source": "forecast"})[0]
+    assert check_figures(item, {"actual": 250, "expected": 150, "unit": "other", "expected_source": "prior"})[0]
+    assert not check_figures(item, {"actual": 152, "expected": 150, "unit": "other", "expected_source": "forecast"})[0]
 
 
 def test_transfer_fee_converted_in_code_and_other_sports_kinds_pass():

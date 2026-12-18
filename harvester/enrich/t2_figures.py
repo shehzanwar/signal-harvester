@@ -77,6 +77,30 @@ def _abs_gap(item: T2GateItem, figures: dict[str, Any], quote: str = "") -> tupl
     return round(gap, 6) > threshold, f"{actual:g} vs {expected:g} differs by {gap:g}; needs more than {threshold:g}"
 
 
+def _data_gap(item: T2GateItem, figures: dict[str, Any], quote: str = "") -> tuple[bool, str]:
+    """Economic data release against a stated consensus or prior reading.
+
+    Percent figures need a forecast (not the prior reading) and a gap of more than params.threshold
+    points. Any other unit (a count such as payrolls, an index, an amount) passes when the gap to the
+    stated forecast or prior reading is more than params.other_rel_threshold of that figure."""
+    actual, expected = parse_number(figures.get("actual")), parse_number(figures.get("expected"))
+    if actual is None or expected is None:
+        return False, "actual or expected figure missing"
+    unit = _text(figures, "unit")
+    source = _text(figures, "expected_source")
+    if unit == "percent":
+        if source == "prior":
+            return False, "percent figures need a forecast, not the prior reading"
+        gap = abs(actual - expected)
+        threshold = float(item.params["threshold"])
+        return round(gap, 6) > threshold, f"{actual:g} vs {expected:g} differs by {gap:g}; needs more than {threshold:g}"
+    if expected == 0:
+        return False, "expected figure is zero"
+    rel = abs(actual - expected) / abs(expected)
+    threshold = float(item.params["other_rel_threshold"])
+    return round(rel, 6) > threshold, f"{actual:g} vs {expected:g} ({source or 'forecast'}) is {rel:.1%}; needs more than {threshold:.0%}"
+
+
 _OTHER_BANK = re.compile(
     r"\b(monetary authority|reserve bank|national bank|bundesbank|banque|banco|bank of (?!england\b|japan\b)\w+)"
 )
@@ -128,6 +152,8 @@ def _kind_min(item: T2GateItem, figures: dict[str, Any], quote: str = "") -> tup
     amount = parse_number(figures.get("amount"))
     if amount is None:
         return False, "amount missing"
+    if item.params.get("abs_amount"):
+        amount = abs(amount)
     rates: dict[str, float] = item.params.get("rates") or {}
     if rates:
         rate = rates.get(str(figures.get("currency") or "").strip().upper())
@@ -141,6 +167,7 @@ def _kind_min(item: T2GateItem, figures: dict[str, Any], quote: str = "") -> tup
 RULES: dict[str, Callable[[T2GateItem, dict[str, Any], str], tuple[bool, str]]] = {
     "relative_gap": _relative_gap,
     "abs_gap": _abs_gap,
+    "data_gap": _data_gap,
     "decision_surprise": _decision_surprise,
     "kind_min": _kind_min,
 }
