@@ -40,7 +40,8 @@ def main() -> None:
     sub = parser.add_subparsers(dest="command", required=True)
 
     # run
-    sub.add_parser("run", help="Fetch, extract, enrich, and write today's digest")
+    run_p = sub.add_parser("run", help="Fetch, extract, enrich, and write today's digest")
+    run_p.add_argument("--audit-plan", type=Path, metavar="PATH", help="Explicit private scheduled audit plan")
 
     # serve
     serve_p = sub.add_parser("serve", help="Start the dashboard (API + frontend)")
@@ -353,7 +354,15 @@ def main() -> None:
         from harvester.pipeline import run_pipeline
 
         cfg = load_profile(args.profile)
-        run_pipeline(cfg)
+        audit = None
+        if args.audit_plan is not None:
+            from harvester.audit_schedule import prepare_scheduled_capture
+
+            audit = prepare_scheduled_capture(cfg, args.audit_plan)
+        if audit is None:
+            run_pipeline(cfg)
+        else:
+            run_pipeline(cfg, audit=audit)
         return
 
     # ── serve ─────────────────────────────────────────────────────────────────
