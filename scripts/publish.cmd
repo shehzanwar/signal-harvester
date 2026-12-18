@@ -112,7 +112,12 @@ REM depending on how this script is invoked.
 SET PIPELINE_ATTEMPT=0
 :RETRY_PIPELINE
 SET /A PIPELINE_ATTEMPT+=1
-python -m harvester --profile "%PROFILE%" run >> "%PIPETEMPLOG%" 2>&1
+REM The private staged plan stays dormant until explicitly promoted to the active filename.
+IF EXIST "%LOCALAPPDATA%\SignalHarvester\T1Audit\Plan\pilot-active.json" (
+    python -m harvester --profile "%PROFILE%" run --audit-plan "%LOCALAPPDATA%\SignalHarvester\T1Audit\Plan\pilot-active.json" >> "%PIPETEMPLOG%" 2>&1
+) ELSE (
+    python -m harvester --profile "%PROFILE%" run >> "%PIPETEMPLOG%" 2>&1
+)
 REM Save the exit code NOW: every SET and IF below would otherwise clear it (SET
 REM resets ERRORLEVEL to 0), which made the old `IF ERRORLEVEL 1` check dead code.
 SET PIPELINE_RC=%ERRORLEVEL%
