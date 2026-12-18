@@ -73,6 +73,8 @@ def enrich_articles(ctx: RunContext) -> EnrichmentClient:
     # -- Stage 3: Enrich -----------------------------------------------------
     # Includes newly extracted articles AND previously failed ones below the retry cap.
     client = EnrichmentClient(cfg)
+    if ctx.audit is not None:
+        client.audit_source = lambda *args: ctx.capture("evidence", *args)
     to_enrich = db.get_articles_for_enrichment()
 
     # Fail fast if the backend is unreachable rather than discovering it one
@@ -82,6 +84,7 @@ def enrich_articles(ctx: RunContext) -> EnrichmentClient:
     # actually happened; the next run picks them up normally once the
     # backend is back.
     if to_enrich and not client.health_check():
+        ctx.invalidate_capture('enrichment_backend_unavailable')
         log.error(
             "enrich_aborted backend=%s base_url=%s unreachable -- skipping enrichment "
             "for %d article(s) this run; they remain pending for the next run",
@@ -128,6 +131,7 @@ def enrich_articles(ctx: RunContext) -> EnrichmentClient:
             enrichment = client.enrich(art, cfg, taste_candidates=taste_candidates)
             latency_ms = int((time.monotonic() - t0) * 1000)
             db.save_enrichment(art["id"], enrichment, latency_ms=latency_ms)
+            ctx.capture("enrichment_saved", art["id"], art.get("fetched_at"), enrichment.get("tier"))
             log.debug(
                 "enriched id=%s tier=%s latency_ms=%d",
                 art["id"], enrichment["tier"], latency_ms,
@@ -156,6 +160,7 @@ def enrich_articles(ctx: RunContext) -> EnrichmentClient:
             db.mark_failed(article_id, "failed_llm")
             counts["failed"] += 1
             counts["failed_llm"] += 1
+            ctx.capture("unavailable", article_id, "failed_llm")
         unconfirmed.clear()
 
     def _record(art: dict[str, Any], result: str) -> None:
@@ -163,6 +168,7 @@ def enrich_articles(ctx: RunContext) -> EnrichmentClient:
         if result == "prefiltered":
             counts["enriched"] += 1
             counts["noise_prefiltered"] += 1
+            ctx.capture("unavailable", art["id"], "prefiltered")
         elif result == "waiting":
             waiting += 1
         elif result == "server_failed":
@@ -175,6 +181,7 @@ def enrich_articles(ctx: RunContext) -> EnrichmentClient:
             else:
                 counts["failed"] += 1
                 counts["failed_llm"] += 1
+                ctx.capture("unavailable", art["id"], "failed_llm")
             _count_server_failures()  # the server replied, so earlier failures were the stories'
 
     # Concurrent slots: -np N on llama-server must match llm.concurrency.
@@ -194,6 +201,7 @@ def enrich_articles(ctx: RunContext) -> EnrichmentClient:
         _count_server_failures()
 
     if client.server_down.is_set():
+        ctx.invalidate_capture('enrichment_backend_unavailable')
         left = waiting + len(unconfirmed)
         log.error("enrich_stopped server_down base_url=%s left=%d", cfg.llm.base_url, left)
         notify(

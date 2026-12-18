@@ -57,12 +57,21 @@ def build_briefing_summary(
     # doesn't produce anything (backend unreachable, no qualifying stories,
     # generation error).
     briefing_summary: str | None = None
+    story_ids = []
+    previous_headlines = []
+    audit_status = "skipped_no_new"
     if counts["new"] > 0:
+        audit_status = "skipped_no_stories"
         try:
             stories = _select_briefing_stories(enriched_today)
             if stories:
                 previous_headlines = _yesterdays_top_headlines(db)
+                if ctx.audit is not None:
+                    story_ids = [story.get("id") for story in stories]
                 briefing_summary = client.summarize_briefing(stories, previous_headlines=previous_headlines)
+                audit_status = "generated" if briefing_summary else "empty_response"
         except Exception as exc:
+            audit_status = "failed"
             log.warning("briefing_summary_failed error=%s", exc)
+    ctx.capture("briefing", story_ids, audit_status, previous_headlines)
     return briefing_summary

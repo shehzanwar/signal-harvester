@@ -5,6 +5,7 @@ import time
 from concurrent.futures import ThreadPoolExecutor, as_completed
 from typing import Any
 
+from harvester.audit_capture import AuditCapture
 from harvester.config import ProfileConfig
 from harvester.enrich.client import EnrichmentClient
 from harvester.enrich.prompts import PROMPT_VERSION
@@ -25,7 +26,7 @@ from harvester.taste import match_taste_candidates
 log = logging.getLogger(__name__)
 
 
-def run_pipeline(cfg: ProfileConfig) -> dict[str, int]:
+def run_pipeline(cfg: ProfileConfig, *, audit: AuditCapture | None = None) -> dict[str, int]:
     """
     Execute a full pipeline run: fetch -> extract -> enrich -> embed -> cluster -> social -> write.
     Returns counts dict. Individual article failures are isolated.
@@ -33,10 +34,13 @@ def run_pipeline(cfg: ProfileConfig) -> dict[str, int]:
     Each stage lives in harvester/stages/; this function only wires them together.
     """
     ctx = RunContext.start(cfg)
+    ctx.audit = audit
+    ctx.capture('start', ctx, PROMPT_VERSION)
 
     new_articles = fetch_articles(ctx)
     if not new_articles:
         log.info("no_new_articles -- skipping extraction and enrichment")
+        ctx.capture('empty')
         finalize_run(ctx)
         return ctx.counts
 

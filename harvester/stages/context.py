@@ -5,6 +5,7 @@ import uuid
 from dataclasses import dataclass, field
 from datetime import UTC, datetime
 
+from harvester.audit_capture import AuditCapture
 from harvester.config import ProfileConfig
 from harvester.enrich.prompts import PROMPT_VERSION, prompt_template_hash
 from harvester.store.db import Database
@@ -29,6 +30,20 @@ class RunContext:
     started_at: str
     prompt_hash: str
     counts: dict[str, int] = field(default_factory=_new_counts)
+
+    audit: AuditCapture | None = None
+
+    def capture(self, event: str, *args) -> None:
+        if self.audit is not None and not self.audit.failed:
+            try:
+                getattr(self.audit, event)(*args)
+            except Exception as exc:
+                self.invalidate_capture(type(exc).__name__)
+
+    def invalidate_capture(self, reason: str) -> None:
+        if self.audit is not None and not self.audit.failed:
+            self.audit.failed = True
+            log.warning("audit_capture_invalid run_id=%s reason=%s", self.run_id, reason)
 
     @classmethod
     def start(cls, cfg: ProfileConfig) -> RunContext:

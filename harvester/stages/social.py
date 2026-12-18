@@ -3,6 +3,7 @@ from __future__ import annotations
 import logging
 import math
 from concurrent.futures import ThreadPoolExecutor
+from datetime import UTC, datetime
 from typing import Any
 
 from harvester.cluster import attach_cluster_metadata
@@ -12,6 +13,12 @@ from harvester.stages.context import RunContext
 from harvester.store.db import Database
 
 log = logging.getLogger(__name__)
+
+
+def _rank_score(article: dict[str, Any]) -> float:
+    corroboration = article.get("cluster_size") or 1
+    social = article.get("social_score") or 0
+    return corroboration * math.log1p(max(social, 0))
 
 
 def _apply_t1_budget(db: Database, enriched_today: list[dict[str, Any]], cap: int) -> int:
@@ -33,11 +40,6 @@ def _apply_t1_budget(db: Database, enriched_today: list[dict[str, Any]], cap: in
         return 0
 
     attach_cluster_metadata(t1_today)
-
-    def _rank_score(a: dict[str, Any]) -> float:
-        corroboration = a.get("cluster_size") or 1
-        social = a.get("social_score") or 0
-        return corroboration * math.log1p(max(social, 0))
 
     t1_today.sort(key=_rank_score, reverse=True)
     demoted = t1_today[cap:]
@@ -63,7 +65,12 @@ def fetch_social(ctx: RunContext, new_articles: list[dict[str, Any]]) -> list[di
     cfg, db = ctx.cfg, ctx.db
 
     # -- Stage 5: Social signals (best-effort, parallel) ---------------------
-    today_articles = db.get_enriched_articles(today_only=True)
+    cutoff = None
+    if ctx.audit is None:
+        today_articles = db.get_enriched_articles(today_only=True)
+    else:
+        cutoff = datetime.now(UTC).date().isoformat()
+        today_articles = db.get_enriched_articles(since=cutoff)
     enriched_today = [a for a in today_articles if a.get("tier") not in ("NOISE",)]
     all_signals: list[dict[str, Any]] = []
     if enriched_today:
@@ -100,14 +107,19 @@ def fetch_social(ctx: RunContext, new_articles: list[dict[str, Any]]) -> list[di
         # T1 budget (Part 3, Move 1 of the niches/T2-T3 proposal) — enforced
         # here, not in _enrich_one, for the same reason the breaking-alert
         # check below is: corroboration/social data isn't known until now.
+        new_ids_this_run = {a["id"] for a in new_articles}
+        ctx.capture(
+            "before_cap", enriched_today, cutoff, cfg.t1_daily_cap,
+            new_ids_this_run, social_by_article, _rank_score,
+        )
         _apply_t1_budget(db, enriched_today, cfg.t1_daily_cap)
+        ctx.capture("after_cap", enriched_today)
 
         # Breaking T1 alert (Discord) — social_score isn't known until this
         # stage, so this can't live in _enrich_one alongside the tier
         # assignment. Scoped to `new_articles` (this run only), not
         # `enriched_today` (today overall) — otherwise the same T1 story
         # would re-alert on every run for the rest of the day.
-        new_ids_this_run = {a["id"] for a in new_articles}
         for art in enriched_today:
             if art["id"] not in new_ids_this_run or art.get("tier") != "T1":
                 continue
@@ -119,4 +131,7 @@ def fetch_social(ctx: RunContext, new_articles: list[dict[str, Any]]) -> list[di
                     url=art.get("url"),
                     level="critical",
                 )
+    else:
+        ctx.capture("before_cap", [], cutoff, cfg.t1_daily_cap, set(), {}, _rank_score)
+        ctx.capture("after_cap", [])
     return enriched_today

@@ -6,6 +6,7 @@ import re
 import threading
 import time
 import unicodedata
+from collections.abc import Callable
 from typing import Any
 
 import httpx
@@ -13,7 +14,12 @@ from pydantic import ValidationError
 
 from harvester.access import strip_notices
 from harvester.config import ProfileConfig, T2GateItem
-from harvester.enrich.prompts import PROMPT_VERSION, build_system_prompt, build_user_message
+from harvester.enrich.prompts import (
+    PROMPT_VERSION,
+    bounded_article_body,
+    build_system_prompt,
+    build_user_message,
+)
 from harvester.enrich.schemas import EnrichmentResult
 from harvester.enrich.t2_figures import check_figures
 from harvester.taste import resolve_taste_match
@@ -418,6 +424,8 @@ class EnrichmentClient:
             retry = self._call_llamacpp(user_msg, override_system=system, history=history, temperature=temp)
             return _parse_gate_reply(retry)
 
+    audit_source: Callable[[str, str, str], None] | None = None
+
     def _enrich_llamacpp(
         self,
         article: dict[str, Any],
@@ -428,6 +436,11 @@ class EnrichmentClient:
         doesn't validate. Grammar-constrained decoding is deliberately not used — see
         _call_llamacpp."""
         user_msg = build_user_message(article, max_tokens=cfg.llm.max_article_tokens, taste_candidates=taste_candidates)
+        if self.audit_source is not None:
+            self.audit_source(
+                article["id"], article.get("title", "(no title)"),
+                bounded_article_body(article, cfg.llm.max_article_tokens),
+            )
         raw = self._call_llamacpp(user_msg)
         try:
             _parse_and_validate(raw, article)

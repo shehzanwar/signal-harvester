@@ -84,15 +84,20 @@ def build_system_prompt(cfg: ProfileConfig) -> str:
     )
 
 
+def bounded_article_body(article: dict[str, Any], max_tokens: int) -> str:
+    text = article.get("extracted_text") or article.get("summary") or ""
+    max_chars = max_tokens * 4  # rough ~4 chars/token estimate
+    if len(text) > max_chars:
+        return text[:max_chars] + "\n[TRUNCATED]"
+    return text
+
+
 def build_user_message(
     article: dict[str, Any],
     max_tokens: int = 3500,
     taste_candidates: list[dict[str, Any]] | None = None,
 ) -> str:
-    text = article.get("extracted_text") or article.get("summary") or ""
-    max_chars = max_tokens * 4  # rough ~4 chars/token estimate
-    if len(text) > max_chars:
-        text = text[:max_chars] + "\n[TRUNCATED]"
+    text = bounded_article_body(article, max_tokens)
     pub = article.get("published_at", "unknown")
     if pub and len(pub) > 10:
         pub = pub[:10]

@@ -31,3 +31,4 @@ def extract_texts(ctx: RunContext, new_articles: list[dict[str, Any]]) -> None:
             if exc is not None:
                 log.warning("extract_failed id=%s error=%s", art_id, exc)
                 counts["failed_extract"] += 1
+                ctx.capture("unavailable", art_id, "failed_extract")

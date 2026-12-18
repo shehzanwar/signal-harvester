@@ -64,3 +64,4 @@ def finalize_run(ctx: RunContext, briefing_summary: str | None = None) -> None:
         f"(extract={counts['failed_extract']} llm={counts['failed_llm']} "
         f"prefiltered={counts['noise_prefiltered']})"
     )
+    ctx.capture('finish', counts, finished_at)

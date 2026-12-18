@@ -79,6 +79,7 @@ def fetch_articles(ctx: RunContext) -> list[dict[str, Any]]:
     # -- Stage 1: Fetch -------------------------------------------------------
     source = RSSSource(cfg, validators=db.get_feed_validators())
     raw_articles, feed_health = source.fetch()
+    ctx.capture("feed_health", cfg.feeds, feed_health)
     db.save_feed_health(feed_health)
     counts["fetched"] = len(raw_articles)
     new_articles = db.insert_new_articles(_drop_backlog(db, raw_articles))
