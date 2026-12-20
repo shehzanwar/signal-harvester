@@ -1,0 +1,29 @@
+{
+  "about": "Made-up responses in each source's shape. Nothing here was fetched.",
+  "football-data": {"matches": [
+    {"id": 101, "utcDate": "2027-01-10T16:30:00Z", "status": "TIMED", "competition": {"name": "Premier League"},
+     "homeTeam": {"id": 66, "shortName": "Man United"}, "awayTeam": {"id": 57, "shortName": "Arsenal"},
+     "score": {"fullTime": {"home": null, "away": null}}},
+    {"id": 102, "utcDate": "2027-01-06T20:00:00Z", "status": "FINISHED", "competition": {"name": "Champions League"},
+     "homeTeam": {"id": 86, "shortName": "Real Madrid"}, "awayTeam": {"id": 81, "shortName": "Barça"},
+     "score": {"fullTime": {"home": 2, "away": 1}}}
+  ]},
+  "nba-teams": {"data": [{"id": 14, "abbreviation": "LAL"}, {"id": 10, "abbreviation": "GSW"}]},
+  "nba-games": {"data": [
+    {"id": 201, "date": "2027-01-09", "datetime": "2027-01-10T03:30:00.000Z", "season": 2026,
+     "status": "10:30 pm ET", "status_state": "scheduled", "home_team_score": 0, "visitor_team_score": 0,
+     "home_team": {"id": 14, "full_name": "Los Angeles Lakers"},
+     "visitor_team": {"id": 10, "full_name": "Golden State Warriors"}}
+  ]},
+  "nfl-teams": {"data": [{"id": 31, "abbreviation": "SF"}]},
+  "nfl-games": {"data": [
+    {"id": 301, "date": "2027-01-03T21:25:00.000Z", "season": 2026, "status": "Final", "status_state": "final",
+     "home_team_score": 24, "visitor_team_score": 17,
+     "home_team": {"id": 31, "full_name": "San Francisco 49ers"},
+     "visitor_team": {"id": 32, "full_name": "Seattle Seahawks"}},
+    {"id": 302, "date": "2026-09-13T20:25:00.000Z", "season": 2026, "status": "Final", "status_state": "final",
+     "home_team_score": 10, "visitor_team_score": 7,
+     "home_team": {"id": 31, "full_name": "San Francisco 49ers"},
+     "visitor_team": {"id": 33, "full_name": "Los Angeles Rams"}}
+  ]}
+}

@@ -1,0 +1,27 @@
+{
+  "about": "Made-up source rows and what each must become. Read by tests/test_scores.py and cloudflare/test/functions.test.js, so the PC and the function agree.",
+  "football": [
+    {"row": {"status": "TIMED", "score": {"fullTime": {"home": null, "away": null}}},
+     "want": {"status": "scheduled", "detail": "", "home_score": null, "away_score": null}},
+    {"row": {"status": "IN_PLAY", "score": {"fullTime": {"home": 1, "away": 0}}},
+     "want": {"status": "live", "detail": "", "home_score": 1, "away_score": 0}},
+    {"row": {"status": "PAUSED", "score": {"fullTime": {"home": 1, "away": 1}}},
+     "want": {"status": "live", "detail": "Half time", "home_score": 1, "away_score": 1}},
+    {"row": {"status": "FINISHED", "score": {"fullTime": {"home": 2, "away": 3}}},
+     "want": {"status": "finished", "detail": "", "home_score": 2, "away_score": 3}},
+    {"row": {"status": "POSTPONED", "score": {"fullTime": {"home": null, "away": null}}},
+     "want": {"status": "off", "detail": "Postponed", "home_score": null, "away_score": null}}
+  ],
+  "ball": [
+    {"row": {"status": "7:00 pm ET", "status_state": "scheduled", "home_team_score": 0, "visitor_team_score": 0},
+     "want": {"status": "scheduled", "detail": "", "home_score": null, "away_score": null}},
+    {"row": {"status": "3rd Qtr", "status_state": "in_progress", "home_team_score": 71, "visitor_team_score": 64},
+     "want": {"status": "live", "detail": "3rd Qtr", "home_score": 71, "away_score": 64}},
+    {"row": {"status": "Final", "status_state": "final", "home_team_score": 110, "visitor_team_score": 101},
+     "want": {"status": "finished", "detail": "", "home_score": 110, "away_score": 101}},
+    {"row": {"status": "Final/OT", "home_team_score": 20, "visitor_team_score": 17},
+     "want": {"status": "finished", "detail": "", "home_score": 20, "away_score": 17}},
+    {"row": {"status": "Postponed", "status_state": "postponed", "home_team_score": 0, "visitor_team_score": 0},
+     "want": {"status": "off", "detail": "Postponed", "home_score": null, "away_score": null}}
+  ]
+}

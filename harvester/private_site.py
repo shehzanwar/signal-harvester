@@ -24,6 +24,9 @@ from harvester.cloudflare_api import Api, CloudflareError, Settings
 from harvester.config import ProfileConfig
 from harvester.export import export_site
 from harvester.notify import notify
+from harvester.personal import load_state, profile_follows
+from harvester.scores.fetch import write_scores
+from harvester.store.db import Database
 
 log = logging.getLogger(__name__)
 
@@ -296,6 +299,20 @@ def _measure(api: Api, stage: Path) -> dict[str, int]:
     return usage
 
 
+# ── scores ────────────────────────────────────────────────────────────────────
+
+def _add_scores(cfg: ProfileConfig, data: Path) -> None:
+    """Fixtures and scores for the followed teams. Never stops the upload."""
+    if not cfg.scores.enabled:
+        return
+    try:
+        state = load_state(Database.from_config(cfg), profile_follows(cfg.follows))
+        write_scores(cfg, data, {f.id for f in state.active()})
+    except Exception as exc:  # the site goes up with or without scores
+        log.warning("private_site: no scores this time: %s", exc)
+        print(f"  (no scores this time: {exc})")
+
+
 # ── the daily upload ──────────────────────────────────────────────────────────
 
 def deploy(
@@ -325,6 +342,7 @@ def deploy(
         if not placeholder:
             export_site(cfg, out_dir=str(work), private=True)
             data = work / "data"
+            _add_scores(cfg, data)
             dist = build_frontend()
         stage = assemble(s, dist, data, work)
         if not send:

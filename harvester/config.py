@@ -178,6 +178,31 @@ class FollowConfig(BaseModel):
         return self
 
 
+class ScoreTeam(BaseModel):
+    """Which source holds a followed team's matches (harvester/scores/)."""
+    source: Literal["football-data", "nba", "nfl"]
+    # football-data.org's team id, or BALLDONTLIE's team abbreviation.
+    team_id: int | None = None
+    abbreviation: str | None = None
+
+    @model_validator(mode="after")
+    def names_the_team(self) -> ScoreTeam:
+        if self.source == "football-data" and self.team_id is None:
+            raise ValueError("scores: a football-data team needs team_id")
+        if self.source != "football-data" and not self.abbreviation:
+            raise ValueError("scores: an nba or nfl team needs abbreviation")
+        return self
+
+
+class ScoresConfig(BaseModel):
+    """Fixtures, scores and race weekends on the private site. Off unless switched on."""
+    enabled: bool = False
+    # {follow id: where its matches come from}
+    teams: dict[str, ScoreTeam] = Field(default_factory=dict)
+    # Following any of these shows the race weekend card.
+    f1_follows: list[str] = Field(default_factory=list)
+
+
 class TasteConfig(BaseModel):
     """Letterboxd/Trakt usernames for the "Screen" niche's taste profile
     (see harvester/taste.py). Both optional and independent — either can be
@@ -218,6 +243,7 @@ class ProfileConfig(BaseModel):
     niches: dict[str, NicheConfig] = Field(default_factory=dict)
     taste: TasteConfig = Field(default_factory=TasteConfig)
     follows: list[FollowConfig] = Field(default_factory=list)
+    scores: ScoresConfig = Field(default_factory=ScoresConfig)
     # Daily T1 budget (Part 3, Move 1 of the niches/T2-T3 proposal): a
     # deterministic ceiling on how many T1 articles can stand at once for
     # "today," independent of how generous the LLM's own tier calls run on

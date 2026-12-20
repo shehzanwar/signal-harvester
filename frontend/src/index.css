@@ -140,6 +140,27 @@ p { text-wrap: pretty; }
   border-bottom: 1px solid var(--line); font-weight: 600; font-size: 14px; text-align: left; }
 .more small { display: block; font-weight: 400; font-size: 13px; color: var(--soft); }
 
+/* ── fixtures and scores ────────────────────────────────────────────────── */
+.score { margin-top: 12px; padding: 12px 14px; border: 1px solid var(--line); border-radius: var(--radius); background: var(--panel); }
+.score-top { display: flex; justify-content: space-between; gap: 10px; color: var(--soft); font-size: 12px; margin-bottom: 6px; }
+.score-top span:last-child { text-align: right; }
+.score-top .on { color: var(--accent); font-weight: 700; }
+.side { display: flex; justify-content: space-between; gap: 12px; font: 400 17px/1.4 var(--serif); }
+.side.ours { font-weight: 700; }
+.side b { font: 700 18px var(--sans); font-variant-numeric: tabular-nums; }
+.score-story { display: block; min-height: 44px; padding: 10px 0 2px; border-top: 1px solid var(--line); margin-top: 8px;
+  font-size: 14px; line-height: 1.35; }
+.race h3 { font: 700 18px var(--serif); }
+.race h4 { font: 700 13px var(--sans); color: var(--soft); margin-top: 12px; }
+.race li { display: flex; justify-content: space-between; gap: 12px; padding: 3px 0; font-size: 14px; }
+.race li span:last-child { text-align: right; color: var(--soft); white-space: nowrap; }
+.race li.past { color: var(--soft); }
+.race summary { min-height: 44px; display: list-item; list-style: disclosure-closed inside; padding-top: 12px;
+  font-weight: 600; font-size: 14px; cursor: pointer; }
+.race details[open] summary { list-style-type: disclosure-open; }
+.race .small a { text-decoration: underline; }
+.credit { color: var(--soft); font-size: 12px; margin-top: 6px; }
+
 /* ── the end, empty states, notices ─────────────────────────────────────── */
 .end { text-align: center; padding: 48px 24px 40px; }
 .end h2 { font: 700 28px var(--serif); }

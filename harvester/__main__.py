@@ -151,6 +151,7 @@ def main() -> None:
         "update-code",
         help="Pull the latest main (fast-forward only, clean tree on main) before the daily run",
     )
+    sub.add_parser("scores-check", help="Ask each score source once and list what it returns")
     sub.add_parser("pull-taps", help="Save feedback and follow taps from the private site")
     sub.add_parser(
         "golden-candidates",
@@ -429,6 +430,12 @@ def main() -> None:
         if args.command == "private-check":
             sys.exit(private_site.check())
         sys.exit(private_site.deploy(cfg, placeholder=args.placeholder, send=not args.no_upload))
+
+    if args.command == "scores-check":
+        from harvester.config import load_profile
+        from harvester.scores.fetch import check
+
+        sys.exit(check(load_profile(args.profile)))
 
     if args.command == "update-code":
         from harvester.selfupdate import update_code

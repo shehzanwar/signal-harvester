@@ -50,7 +50,7 @@ def _git(repo: Path, *args: str, env: dict[str, str] | None = None, cwd: Path | 
 
 def _check_export(data_dir: Path) -> int:
     """Refuse to replace the live data with a private, missing or empty export."""
-    for name in ("personal.json", "saved.json", "names.json"):
+    for name in ("personal.json", "saved.json", "names.json", "scores.json"):
         if any(data_dir.rglob(name)):
             raise PublishError(f"{data_dir} holds {name}; it must never go to GitHub.")
     try:
