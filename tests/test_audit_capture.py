@@ -6,7 +6,7 @@ from types import SimpleNamespace
 import pytest
 
 from harvester.audit_capture import AuditCapture
-from harvester.config import OutputConfig
+from tests.test_pipeline_e2e import _cfg
 
 COUNTS = dict(fetched=0, new=0, enriched=0, failed=0, failed_extract=0,
               failed_llm=0, noise_prefiltered=0)
@@ -15,8 +15,7 @@ FINISHED = "2026-12-17T14:03:00+00:00"
 
 
 def _context(tmp_path):
-    output = OutputConfig(root=str(tmp_path / "public"), obsidian_vault=str(tmp_path / "vault"))
-    cfg = SimpleNamespace(profile="synthetic", output=output, model_dump=lambda **_: {})
+    cfg = _cfg(tmp_path, 1)
     return SimpleNamespace(cfg=cfg, run_id="synthetic", prompt_hash="synthetic-template-hash",
                            started_at="2026-12-17T14:01:00+00:00")
 

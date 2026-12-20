@@ -39,7 +39,8 @@ def verify(paths, *, first, days, profile, cap, code_sha256):
         doc = json.loads(path.read_bytes(), object_pairs_hook=unique)
         m = doc["manifest"]
         require(digest(m) == doc["manifest_sha256"], "checksum mismatch")
-        require(m["schema_version"] == 1 and m["run_complete"] is True, "incomplete snapshot")
+        require(type(m["schema_version"]) is int and m["schema_version"] == 2, "unsupported capture schema")
+        require(m["run_complete"] is True, "incomplete snapshot")
         require(m["run_id"] == path.stem and path.stem not in runs, "duplicate or misnamed run")
         runs.add(path.stem)
         require(m["profile"] == profile and m["code_sha256"] == code_sha256, "unexpected origin")

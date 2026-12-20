@@ -1,9 +1,11 @@
 from __future__ import annotations
 
+import ast
 import json
 import sys
 from concurrent.futures import ThreadPoolExecutor
 from datetime import UTC, datetime
+from importlib.util import resolve_name
 from pathlib import Path
 from unittest.mock import Mock
 from zoneinfo import ZoneInfo
@@ -11,6 +13,8 @@ from zoneinfo import ZoneInfo
 import pytest
 
 from harvester import __main__, audit_schedule
+from harvester.audit_capture import _CAPTURE_SETTINGS
+from harvester.config import ProfileConfig
 from tests.test_pipeline_e2e import _cfg
 
 _PACIFIC = ZoneInfo("America/Los_Angeles")
@@ -24,8 +28,10 @@ def plan_case(tmp_path, monkeypatch):
     capture_folder = tmp_path / "capture"
     capture_folder.mkdir()
     path = plan_folder / "plan.json"
+    cfg.prompts.enrichment = str(tmp_path / "template.md")
+    Path(cfg.prompts.enrichment).write_text("Synthetic template", encoding="utf-8")
     plan = {
-        "schema_version": 1,
+        "schema_version": 2,
         "first_edition": "2026-03-06",
         "directory": str(capture_folder),
         **audit_schedule.plan_fingerprints(cfg),
@@ -88,16 +94,104 @@ def test_privacy_failure_and_public_root_never_claim(plan_case, monkeypatch):
     assert not list(public.iterdir())
 
 
-def test_recursive_code_pin_normalizes_newlines(tmp_path):
-    module = tmp_path / "harvester" / "stages"
-    module.mkdir(parents=True)
-    file = module / "sample.py"
-    file.write_bytes(b"a\r\nb\r\n")
-    pin = audit_schedule._code_sha256(tmp_path)
-    file.write_bytes(b"a\nb\n")
-    assert audit_schedule._code_sha256(tmp_path) == pin
-    file.rename(module / "renamed.py")
-    assert audit_schedule._code_sha256(tmp_path) != pin
+def _imports(tree, package):
+    for node in ast.walk(tree):
+        if isinstance(node, ast.Import):
+            yield from (name.name for name in node.names)
+        elif isinstance(node, ast.ImportFrom):
+            base = node.module or ""
+            if node.level:
+                base = resolve_name("." * node.level + base, package)
+            yield base
+            yield from (f"{base}.{name.name}" for name in node.names)
+
+
+def test_code_pin_covers_transitive_imports():
+    repository = audit_schedule._REPOSITORY
+    pending = ["harvester.pipeline", "harvester.audit_schedule"]
+    visited = set()
+    files = set()
+    while pending:
+        module = pending.pop()
+        if module in visited or module.split(".")[0] != "harvester":
+            continue
+        visited.add(module)
+        package, _, _ = module.rpartition(".")
+        if package:
+            pending.append(package)
+        stem = repository.joinpath(*module.split("."))
+        initializer = stem / "__init__.py"
+        is_package = initializer.is_file()
+        source = initializer if is_package else stem.with_suffix(".py")
+        if not source.is_file():
+            continue
+        tree = ast.parse(source.read_bytes())
+        body = tree.body[1:] if ast.get_docstring(tree) is not None else tree.body
+        if module != "harvester.config" and (not is_package or body):
+            files.add(source.relative_to(repository).as_posix())
+        pending.extend(_imports(tree, module if is_package else package))
+
+    assert audit_schedule._CODE_FILES == tuple(sorted(files))
+
+
+def test_settings_pin_field_coverage():
+    excluded = {"dashboard_title", "retired_feeds", "output", "follows", "scores"}
+    assert _CAPTURE_SETTINGS == set(ProfileConfig.model_fields) - excluded
+
+
+def test_code_pin_normalizes_newlines_and_ignores_unlisted_files(plan_case, tmp_path, monkeypatch):
+    cfg, plan_path, plan, _ = plan_case
+    repository = tmp_path / "checkout"
+    for name in audit_schedule._CODE_FILES:
+        source = repository / name
+        source.parent.mkdir(parents=True, exist_ok=True)
+        source.write_bytes(b"a\r\nb\r\n")
+
+    monkeypatch.setattr(audit_schedule, "_REPOSITORY", repository)
+    plan.update(audit_schedule.plan_fingerprints(cfg))
+    plan_path.write_text(json.dumps(plan), encoding="utf-8")
+    source = repository / "harvester/pipeline.py"
+    source.write_bytes(b"a\nb\n")
+    (repository / "harvester/unrelated.py").write_bytes(b"unrelated")
+    assert audit_schedule.plan_fingerprints(cfg)["code_sha256"] == plan["code_sha256"]
+
+    now = datetime(2026, 3, 6, 6, tzinfo=_PACIFIC)
+    source.write_bytes(b"changed")
+    assert audit_schedule.prepare_scheduled_capture(cfg, plan_path, now=now) is None
+    source.write_bytes(b"a\nb\n")
+    assert audit_schedule.prepare_scheduled_capture(cfg, plan_path, now=now) is not None
+
+
+def test_actual_setting_and_template_edits_refuse_capture(plan_case):
+    cfg, path, _, folder = plan_case
+    now = datetime(2026, 3, 6, 6, tzinfo=_PACIFIC)
+    changed_settings = cfg.model_copy(update={"t1_daily_cap": cfg.t1_daily_cap + 1})
+    assert audit_schedule.prepare_scheduled_capture(changed_settings, path, now=now) is None
+    Path(cfg.prompts.enrichment).write_text("Changed template", encoding="utf-8")
+    assert audit_schedule.prepare_scheduled_capture(cfg, path, now=now) is None
+    assert not list(folder.iterdir())
+
+
+def test_unrelated_settings_do_not_change_pins_or_admission(plan_case):
+    class ExtendedProfile(ProfileConfig):
+        dashboard_theme: str = "synthetic"
+
+    cfg, path, plan, _ = plan_case
+    changed = ExtendedProfile.model_validate(cfg.model_dump() | {"dashboard_title": "New title"})
+    assert audit_schedule.plan_fingerprints(changed) == {key: plan[key] for key in (
+        "code_sha256", "config_sha256", "template_sha256",
+    )}
+    now = datetime(2026, 3, 6, 6, tzinfo=_PACIFIC)
+    assert audit_schedule.prepare_scheduled_capture(changed, path, now=now) is not None
+
+
+def test_old_plan_schema_refuses_capture(plan_case):
+    cfg, path, plan, folder = plan_case
+    plan["schema_version"] = 1
+    path.write_text(json.dumps(plan), encoding="utf-8")
+    now = datetime(2026, 3, 6, 6, tzinfo=_PACIFIC)
+    assert audit_schedule.prepare_scheduled_capture(cfg, path, now=now) is None
+    assert not list(folder.iterdir())
 
 
 def test_cli_opt_in_only_from_argument(plan_case, monkeypatch):

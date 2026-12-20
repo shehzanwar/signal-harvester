@@ -12,8 +12,9 @@ from zoneinfo import ZoneInfo
 import httpx
 import pytest
 
-from harvester import pipeline
+from harvester import audit_schedule, pipeline
 from harvester.audit_capture import AuditCapture
+from harvester.config import FollowConfig, RetiredFeed
 from harvester.stages.context import RunContext
 from harvester.store.db import Database
 from scripts.verify_t1_audit import digest, verify
@@ -116,6 +117,10 @@ def test_capture_preserves_pipeline(tmp_path, monkeypatch, offline, concurrency,
         assert sorted(data["unavailable_evidence"].values()) == ["failed_llm", "prefiltered"]
         policy = dict(first=audit.scheduled_at.date(), days=1, profile="e2e", cap=2, code_sha256="a" * 64)
         assert verify(files, **policy)[0]["retained"] == 2
+        with pytest.raises(ValueError, match="unsupported capture schema"):
+            old = data | {"schema_version": 1}
+            files[0].write_text(json.dumps({"manifest": old, "manifest_sha256": digest(old)}), encoding="utf8")
+            verify(files, **policy)
         with pytest.raises(ValueError, match="missing or extra"):
             verify([], **policy)
         data["excluded_noise_successes"] += 1
@@ -167,9 +172,16 @@ def test_seven_day_replay_across_pacific_clock_change(tmp_path):
         day = first + timedelta(days=i)
         scheduled = datetime.combine(day, time(6), ZoneInfo("America/Los_Angeles"))
         started = scheduled.astimezone(UTC)
-        ctx = RunContext(cfg, Database.from_config(cfg), f"run{i}", started.isoformat(), "template")
+        effective = cfg.model_copy(update={
+            "dashboard_title": f"Synthetic title {i}",
+            "retired_feeds": [RetiredFeed(name=f"Old RSS {i}", category="general")],
+            "output": cfg.output.model_copy(update={"digest_time": f"07:{i:02}"}),
+            "follows": [FollowConfig(id=f"interest-{i}", label=f"Topic {i}", names=[f"Topic {i}"])],
+        })
+        ctx = RunContext(effective, Database.from_config(effective), f"run{i}", started.isoformat(), "template")
         audit = AuditCapture(directory, scheduled_at=scheduled, code_sha256="a" * 64)
         audit.start(ctx, "v16")
+        assert audit.data["config_sha256"] == audit_schedule.plan_fingerprints(cfg)["config_sha256"]
         audit.feed_health(cfg.feeds, [{"feed_name": f.name, "error": None} for f in cfg.feeds])
         audit.empty()
         audit.finish(ctx.counts, (started + timedelta(seconds=5)).isoformat())

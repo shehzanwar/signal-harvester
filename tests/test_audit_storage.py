@@ -55,7 +55,7 @@ def test_scheduled_rehearsal(tmp_path):
     folder.mkdir()
     restrict(folder)
     plan = folder / "plan.json"
-    plan.write_text(json.dumps(dict(schema_version=1, first_edition="2026-12-17",
+    plan.write_text(json.dumps(dict(schema_version=2, first_edition="2026-12-17",
                                     directory=str(folder), **plan_fingerprints(cfg))), encoding="utf8")
     from datetime import timedelta
     from types import SimpleNamespace

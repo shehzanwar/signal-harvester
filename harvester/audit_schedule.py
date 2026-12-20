@@ -9,26 +9,69 @@ from datetime import UTC, date, datetime, time
 from pathlib import Path
 from zoneinfo import ZoneInfo
 
-from harvester.audit_capture import AuditCapture
+from harvester.audit_capture import AUDIT_SCHEMA_VERSION, AuditCapture, capture_config_sha256
 from harvester.audit_storage import check_private
 from harvester.config import ProfileConfig
 from harvester.enrich.prompts import _read_template
 
 log = logging.getLogger(__name__)
 _REPOSITORY = Path(__file__).resolve().parent.parent
+# Transitive local source dependencies of pipeline and audit_schedule.
+# Configuration is pinned by its effective capture settings.
+_CODE_FILES = (
+    "harvester/access.py",
+    "harvester/audit_capture.py",
+    "harvester/audit_schedule.py",
+    "harvester/audit_storage.py",
+    "harvester/cluster.py",
+    "harvester/dates.py",
+    "harvester/embed.py",
+    "harvester/enrich/client.py",
+    "harvester/enrich/prompts.py",
+    "harvester/enrich/schemas.py",
+    "harvester/enrich/t2_figures.py",
+    "harvester/extract.py",
+    "harvester/notify.py",
+    "harvester/obsidian.py",
+    "harvester/pipeline.py",
+    "harvester/saves.py",
+    "harvester/social.py",
+    "harvester/sources/rss.py",
+    "harvester/stages/briefing.py",
+    "harvester/stages/cluster.py",
+    "harvester/stages/context.py",
+    "harvester/stages/embed.py",
+    "harvester/stages/enrich.py",
+    "harvester/stages/export.py",
+    "harvester/stages/extract.py",
+    "harvester/stages/fetch.py",
+    "harvester/stages/finalize.py",
+    "harvester/stages/prune.py",
+    "harvester/stages/social.py",
+    "harvester/store/articles.py",
+    "harvester/store/base.py",
+    "harvester/store/db.py",
+    "harvester/store/embeddings.py",
+    "harvester/store/feeds.py",
+    "harvester/store/queries.py",
+    "harvester/store/retention.py",
+    "harvester/store/runs.py",
+    "harvester/store/schema.py",
+    "harvester/store/signals.py",
+    "harvester/store/stats.py",
+    "harvester/store/writers.py",
+    "harvester/taste.py",
+)
 
 
 def _code_sha256(repository: Path) -> str:
-    files = sorted((repository / "harvester").rglob("*.py"), key=lambda p: p.as_posix())
-    if not files:
-        raise ValueError("missing Harvester source")
     digest = hashlib.sha256()
-    for path in files:
+    for name in _CODE_FILES:
+        path = repository / name
         if not path.resolve(strict=True).is_relative_to(repository):
             raise ValueError("source resolves outside checkout")
-        name = path.relative_to(repository).as_posix().encode("utf-8")
         content = path.read_bytes().replace(b"\r\n", b"\n").replace(b"\r", b"\n")
-        for field in (name, content):
+        for field in (name.encode("utf-8"), content):
             digest.update(len(field).to_bytes(8, "big"))
             digest.update(field)
     return digest.hexdigest()
@@ -36,12 +79,10 @@ def _code_sha256(repository: Path) -> str:
 
 def plan_fingerprints(cfg: ProfileConfig) -> dict[str, str]:
     """Return the three pins for the local checkout and effective profile."""
-    config = json.dumps(cfg.model_dump(mode="json"), ensure_ascii=False,
-                        allow_nan=False, sort_keys=True).encode("utf-8")
     template = _read_template(cfg).replace("\r\n", "\n").replace("\r", "\n").encode("utf-8")
     return {
         "code_sha256": _code_sha256(_REPOSITORY),
-        "config_sha256": hashlib.sha256(config).hexdigest(),
+        "config_sha256": capture_config_sha256(cfg),
         "template_sha256": hashlib.sha256(template).hexdigest(),
     }
 
@@ -90,7 +131,7 @@ def prepare_scheduled_capture(
                   "config_sha256", "template_sha256"}
         if not isinstance(plan, dict) or set(plan) != fields or type(plan["schema_version"]) is not int:
             raise ValueError("invalid audit plan schema")
-        if plan["schema_version"] != 1:
+        if plan["schema_version"] != AUDIT_SCHEMA_VERSION:
             raise ValueError("unsupported audit plan schema")
         first = date.fromisoformat(plan["first_edition"])
         if first.isoformat() != plan["first_edition"] or not 0 <= (local.date() - first).days < 7:

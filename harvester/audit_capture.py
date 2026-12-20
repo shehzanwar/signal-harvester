@@ -11,7 +11,31 @@ from collections import Counter
 from datetime import UTC, datetime
 from pathlib import Path
 from threading import Lock
+from typing import TYPE_CHECKING
 from zoneinfo import ZoneInfo
+
+if TYPE_CHECKING:
+    from harvester.config import ProfileConfig
+
+AUDIT_SCHEMA_VERSION = 2
+_CAPTURE_SETTINGS = {
+    "profile",
+    "schedule",
+    "feeds",
+    "max_articles_per_feed",
+    "watch_topics",
+    "sentiment_target",
+    "tiers",
+    "llm",
+    "prompts",
+    "niches",
+    "taste",
+    "t1_daily_cap",
+    "paywalled_domains",
+    "libraries",
+    "embeddings",
+    "retention",
+}
 
 
 def _encode(value):
@@ -20,6 +44,11 @@ def _encode(value):
 
 def _hash(value):
     return hashlib.sha256(_encode(value)).hexdigest()
+
+
+def capture_config_sha256(cfg: ProfileConfig) -> str:
+    """Hash the effective settings covered by the scheduled pilot."""
+    return _hash(cfg.model_dump(mode="json", include=_CAPTURE_SETTINGS))
 
 
 class AuditCapture:
@@ -56,14 +85,14 @@ class AuditCapture:
                 raise ValueError("capture destination overlaps a publication root")
         self.directory = directory
         self.data = {
-            "schema_version": 1,
+            "schema_version": AUDIT_SCHEMA_VERSION,
             "run_id": ctx.run_id,
             "profile": ctx.cfg.profile,
             "started_at": ctx.started_at,
             "scheduled_at": self.scheduled_at.astimezone(UTC).isoformat(),
             "edition_date": scheduled.date().isoformat(),
             "code_sha256": self.code_sha256,
-            "config_sha256": _hash(ctx.cfg.model_dump(mode="json")),
+            "config_sha256": capture_config_sha256(ctx.cfg),
             "prompt_template_hash": ctx.prompt_hash,
             "prompt_version": prompt_version,
         }
