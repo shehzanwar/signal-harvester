@@ -3,6 +3,7 @@ import os
 import shutil
 import stat
 import subprocess
+import sys
 from pathlib import Path
 
 _ACL = r"""
@@ -26,7 +27,9 @@ if (!$own) {exit 5}
 
 
 def check_private(directory: Path) -> None:
-    if os.name != "nt" or not directory.is_absolute() or directory.drive.startswith("\\"):
+    if sys.platform != "win32":
+        raise ValueError("local Windows path required")
+    if not directory.is_absolute() or directory.drive.startswith("\\"):
         raise ValueError("local Windows path required")
     if not directory.is_dir() or ".." in directory.parts or directory.parent == directory:
         raise ValueError("invalid directory")
