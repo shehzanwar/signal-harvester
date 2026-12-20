@@ -9,7 +9,12 @@ from datetime import UTC, date, datetime, time
 from pathlib import Path
 from zoneinfo import ZoneInfo
 
-from harvester.audit_capture import AUDIT_SCHEMA_VERSION, AuditCapture, capture_config_sha256
+from harvester.audit_capture import (
+    AUDIT_SCHEMA_VERSION,
+    AuditCapture,
+    capture_config_sha256,
+    report_audit_failure,
+)
 from harvester.audit_storage import check_private
 from harvester.config import ProfileConfig
 from harvester.enrich.prompts import _read_template
@@ -107,49 +112,80 @@ def _external_private_directory(directory: Path, cfg: ProfileConfig) -> Path:
     return resolved
 
 
+def _refuse(code: str) -> None:
+    report_audit_failure(log, "audit_schedule_skipped", code)
+
+
 def prepare_scheduled_capture(
     cfg: ProfileConfig, plan_path: Path, *, now: datetime | None = None,
 ) -> AuditCapture | None:
     """Claim a qualifying edition or leave the ordinary run untouched."""
+    failure = "bad_plan"
     try:
-        if cfg.profile != "daily-briefing" or cfg.schedule.interval != "daily":
-            raise ValueError("audit requires the daily briefing profile")
         pacific = ZoneInfo("America/Los_Angeles")
         instant = datetime.now(UTC) if now is None else now
         if instant.utcoffset() is None:
-            raise ValueError("audit clock must be timezone-aware")
+            _refuse("bad_plan")
+            return None
         local = instant.astimezone(pacific)
-        if local.hour != 6 or local.minute >= 30:
-            raise ValueError("outside audit window")
 
+        failure = "storage_check"
         plan_parent = _external_private_directory(plan_path.parent, cfg)
         plan_file = plan_parent / plan_path.name
         if plan_path.is_symlink() or plan_path.suffix.lower() != ".json" or not plan_file.is_file():
-            raise ValueError("expected a regular private JSON plan")
-        plan = json.loads(plan_file.read_text(encoding="utf-8-sig"), object_pairs_hook=_unique_fields)
+            _refuse("bad_plan")
+            return None
+        contents = plan_file.read_bytes()
+
+        failure = "bad_plan"
+        plan = json.loads(contents.decode("utf-8-sig"), object_pairs_hook=_unique_fields)
+        if not isinstance(plan, dict) or not isinstance(plan.get("first_edition"), str):
+            _refuse("bad_plan")
+            return None
+        first = date.fromisoformat(plan["first_edition"])
+        if first.isoformat() != plan["first_edition"]:
+            _refuse("bad_plan")
+            return None
+        if not 0 <= (local.date() - first).days < 7:
+            log.info("audit_schedule_skipped reason=not_pilot_date")
+            return None
+        if local.hour != 6 or local.minute >= 30:
+            _refuse("outside_window")
+            return None
+
         fields = {"schema_version", "first_edition", "directory", "code_sha256",
                   "config_sha256", "template_sha256"}
-        if not isinstance(plan, dict) or set(plan) != fields or type(plan["schema_version"]) is not int:
-            raise ValueError("invalid audit plan schema")
-        if plan["schema_version"] != AUDIT_SCHEMA_VERSION:
-            raise ValueError("unsupported audit plan schema")
-        first = date.fromisoformat(plan["first_edition"])
-        if first.isoformat() != plan["first_edition"] or not 0 <= (local.date() - first).days < 7:
-            raise ValueError("outside declared editions")
+        if (set(plan) != fields or type(plan["schema_version"]) is not int
+                or plan["schema_version"] != AUDIT_SCHEMA_VERSION or not isinstance(plan["directory"], str)):
+            _refuse("bad_plan")
+            return None
+        if cfg.profile != "daily-briefing" or cfg.schedule.interval != "daily":
+            _refuse("bad_plan")
+            return None
+
+        failure = "storage_check"
         directory = _external_private_directory(Path(plan["directory"]), cfg)
         pins = plan_fingerprints(cfg)
-        if any(plan[key] != value for key, value in pins.items()):
-            raise ValueError("audit fingerprint mismatch")
+        for key, value in pins.items():
+            if plan[key] != value:
+                _refuse(f"pin_mismatch:{key.removesuffix('_sha256')}")
+                return None
 
         latest = datetime.now(pacific) if now is None else local
         if latest.date() != local.date() or latest.hour != 6 or latest.minute >= 30:
-            raise ValueError("audit window ended before claim")
+            _refuse("outside_window")
+            return None
         scheduled = datetime.combine(local.date(), time(6), pacific)
         capture = AuditCapture(directory, scheduled_at=scheduled, code_sha256=pins["code_sha256"])
         # Exclusive creation is the claim. Leave it in place after all outcomes.
-        with (directory / f"{local.date().isoformat()}.claim").open("xb"):
-            pass
+        try:
+            with (directory / f"{local.date().isoformat()}.claim").open("xb"):
+                pass
+        except FileExistsError:
+            _refuse("already_claimed")
+            return None
         return capture
-    except Exception as exc:
-        log.warning("audit_schedule_skipped reason=%s", type(exc).__name__)
+    except Exception:
+        # An unreadable or malformed plan may hide a scheduled edition.
+        _refuse(failure)
         return None

@@ -3,9 +3,12 @@ from __future__ import annotations
 
 import hashlib
 import json
+import logging
 import socket
+from concurrent.futures import ThreadPoolExecutor
 from datetime import UTC, date, datetime, time, timedelta
 from pathlib import Path
+from threading import Barrier
 from unittest.mock import Mock
 from zoneinfo import ZoneInfo
 
@@ -139,18 +142,49 @@ def test_capture_preserves_pipeline(tmp_path, monkeypatch, offline, concurrency,
             verify(files, **policy)
 
 
-def test_failed_finalization_never_seals(tmp_path, monkeypatch, offline):
+def test_failed_finalization_never_seals(tmp_path, monkeypatch, offline, caplog):
     cfg, directory, audit = setup_run(tmp_path)
+    alarm = Mock(side_effect=RuntimeError("notification transport error"))
+    monkeypatch.setattr("harvester.audit_capture.notify", alarm)
     monkeypatch.setattr(pipeline, "finalize_run", Mock(side_effect=RuntimeError("failed finalize")))
     with pytest.raises(RuntimeError, match="failed finalize"):
         pipeline.run_pipeline(cfg, audit=audit)
     assert not list(directory.iterdir())
+    alarm.assert_called_once_with("T1 audit", "capture_invalid")
+    assert ("harvester.audit_capture", logging.ERROR, "audit_capture_invalid reason=capture_invalid") in (
+        caplog.record_tuples
+    )
+    assert "notification transport error" not in caplog.text
+
+
+def test_concurrent_capture_failures_alert_once(tmp_path, monkeypatch, caplog):
+    cfg, _, audit = setup_run(tmp_path)
+    alarm = Mock()
+    barrier = Barrier(4)
+
+    def fail(*_):
+        barrier.wait(timeout=3)
+        raise ValueError("private title")
+
+    ctx = RunContext(cfg, Database.from_config(cfg), "synthetic", "synthetic", "template", audit=audit)
+    monkeypatch.setattr(audit, "evidence", fail)
+    monkeypatch.setattr("harvester.audit_capture.notify", alarm)
+    with ThreadPoolExecutor(max_workers=4) as pool:
+        list(pool.map(lambda _: ctx.capture("evidence"), range(4)))
+
+    assert audit.failed
+    alarm.assert_called_once_with("T1 audit", "capture_invalid")
+    assert caplog.record_tuples == [
+        ("harvester.audit_capture", logging.ERROR, "audit_capture_invalid reason=capture_invalid"),
+    ]
 
 
 @pytest.mark.parametrize("failure", ["source", "link", "cap"])
 def test_mid_run_capture_fault_preserves_publication(tmp_path, monkeypatch, offline, failure):
     fakes, alerts = offline
     cfg, directory, audit = setup_run(tmp_path)
+    alarm = Mock(side_effect=RuntimeError("notification failed"))
+    monkeypatch.setattr("harvester.audit_capture.notify", alarm)
     fault = Mock(side_effect=OSError("synthetic failure"))
     if failure == "link":
         monkeypatch.setattr("harvester.audit_capture.os.link", fault)
@@ -158,6 +192,7 @@ def test_mid_run_capture_fault_preserves_publication(tmp_path, monkeypatch, offl
         monkeypatch.setattr(audit, "evidence" if failure == "source" else "before_cap", fault)
     counts = pipeline.run_pipeline(cfg, audit=audit)
     assert fault.called and audit.failed and not list(directory.iterdir())
+    alarm.assert_called_once_with("T1 audit", "storage_check")
     assert alerts.call_count == 2
     expected = json.loads(SNAPSHOT.read_text(encoding="utf8"))
     expected["discord"] = []

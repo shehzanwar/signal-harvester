@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import ast
 import json
+import logging
 import sys
 from concurrent.futures import ThreadPoolExecutor
 from datetime import UTC, datetime
@@ -18,6 +19,13 @@ from harvester.config import ProfileConfig
 from tests.test_pipeline_e2e import _cfg
 
 _PACIFIC = ZoneInfo("America/Los_Angeles")
+
+
+@pytest.fixture(autouse=True)
+def audit_alert(monkeypatch):
+    notification = Mock()
+    monkeypatch.setattr("harvester.audit_capture.notify", notification)
+    return notification
 
 
 @pytest.fixture
@@ -42,21 +50,33 @@ def plan_case(tmp_path, monkeypatch):
 
 
 @pytest.mark.parametrize(
-    ("day", "hour", "minute", "valid"),
-    [(5, 6, 0, False), (6, 5, 59, False), (6, 6, 0, True),
-     (8, 6, 29, True), (8, 6, 30, False), (12, 6, 0, True), (13, 6, 0, False)],
+    ("day", "hour", "minute", "code"),
+    [(5, 6, 0, "not_pilot_date"), (5, 9, 0, "not_pilot_date"),
+     (6, 5, 59, "outside_window"), (6, 6, 0, None), (8, 6, 29, None),
+     (8, 6, 30, "outside_window"), (12, 6, 0, None), (13, 6, 0, "not_pilot_date")],
 )
-def test_admission_across_dst(plan_case, day, hour, minute, valid):
+def test_admission_across_dst(plan_case, day, hour, minute, code, caplog, audit_alert):
     cfg, path, _, folder = plan_case
+    caplog.set_level(logging.INFO, logger=audit_schedule.__name__)
     local = datetime(2026, 3, day, hour, minute, tzinfo=_PACIFIC)
     capture = audit_schedule.prepare_scheduled_capture(cfg, path, now=local.astimezone(UTC))
-    assert (capture is not None) is valid
-    assert (folder / f"2026-03-{day:02}.claim").exists() is valid
+    assert (capture is not None) is (code is None)
+    assert (folder / f"2026-03-{day:02}.claim").exists() is (code is None)
     if capture:
         assert capture.scheduled_at == local.replace(minute=0)
+        assert not caplog.records
+    elif code is not None:
+        level = logging.INFO if code == "not_pilot_date" else logging.ERROR
+        assert caplog.record_tuples == [
+            (audit_schedule.__name__, level, f"audit_schedule_skipped reason={code}"),
+        ]
+    if code == "outside_window":
+        audit_alert.assert_called_once_with("T1 audit", code)
+    else:
+        audit_alert.assert_not_called()
 
 
-def test_atomic_claim_has_one_winner_and_no_retry(plan_case):
+def test_atomic_claim_has_one_winner_and_no_retry(plan_case, caplog, audit_alert):
     cfg, path, _, folder = plan_case
     now = datetime(2026, 3, 6, 6, tzinfo=_PACIFIC)
     with ThreadPoolExecutor(max_workers=4) as workers:
@@ -65,26 +85,42 @@ def test_atomic_claim_has_one_winner_and_no_retry(plan_case):
     assert sum(capture is not None for capture in captures) == 1
     assert list(folder.iterdir()) == [folder / "2026-03-06.claim"]
     assert audit_schedule.prepare_scheduled_capture(cfg, path, now=now) is None
+    assert audit_alert.call_count == len(caplog.records) == 4
+    for request, record in zip(audit_alert.call_args_list, caplog.records, strict=True):
+        assert request.args == ("T1 audit", "already_claimed")
+        assert record.levelno == logging.ERROR
+        assert record.getMessage() == "audit_schedule_skipped reason=already_claimed"
 
 
 @pytest.mark.parametrize("key", ["code_sha256", "config_sha256", "template_sha256"])
-def test_drift_never_claims(plan_case, key, caplog):
+def test_drift_never_claims(plan_case, key, caplog, audit_alert):
     cfg, path, plan, folder = plan_case
     plan[key] = "private-incorrect-pin"
     path.write_text(json.dumps(plan), encoding="utf-8")
     now = datetime(2026, 3, 6, 6, tzinfo=_PACIFIC)
     assert audit_schedule.prepare_scheduled_capture(cfg, path, now=now) is None
     assert not list(folder.iterdir())
+    code = f"pin_mismatch:{key.removesuffix('_sha256')}"
+    assert caplog.record_tuples == [
+        (audit_schedule.__name__, logging.ERROR, f"audit_schedule_skipped reason={code}"),
+    ]
+    audit_alert.assert_called_once_with("T1 audit", code)
     assert "private-incorrect-pin" not in caplog.text
     assert str(path) not in caplog.text
 
 
-def test_privacy_failure_and_public_root_never_claim(plan_case, monkeypatch):
+def test_privacy_failure_and_public_root_never_claim(plan_case, monkeypatch, caplog, audit_alert):
     cfg, path, plan, folder = plan_case
     now = datetime(2026, 3, 6, 6, tzinfo=_PACIFIC)
     monkeypatch.setattr(audit_schedule, "check_private", Mock(side_effect=PermissionError("private path")))
     assert audit_schedule.prepare_scheduled_capture(cfg, path, now=now) is None
     assert not list(folder.iterdir())
+    audit_alert.assert_called_once_with("T1 audit", "storage_check")
+    assert caplog.record_tuples == [
+        (audit_schedule.__name__, logging.ERROR, "audit_schedule_skipped reason=storage_check"),
+    ]
+    caplog.clear()
+    audit_alert.reset_mock()
     monkeypatch.setattr(audit_schedule, "check_private", Mock())
     public = Path(cfg.output.root)
     public.mkdir(exist_ok=True)
@@ -92,6 +128,9 @@ def test_privacy_failure_and_public_root_never_claim(plan_case, monkeypatch):
     path.write_text(json.dumps(plan), encoding="utf-8")
     assert audit_schedule.prepare_scheduled_capture(cfg, path, now=now) is None
     assert not list(public.iterdir())
+    audit_alert.assert_called_once_with("T1 audit", "storage_check")
+    assert "private path" not in caplog.text
+    assert str(public) not in caplog.text
 
 
 def _imports(tree, package):
@@ -185,13 +224,43 @@ def test_unrelated_settings_do_not_change_pins_or_admission(plan_case):
     assert audit_schedule.prepare_scheduled_capture(changed, path, now=now) is not None
 
 
-def test_old_plan_schema_refuses_capture(plan_case):
+def test_old_plan_schema_refuses_capture(plan_case, audit_alert):
     cfg, path, plan, folder = plan_case
     plan["schema_version"] = 1
     path.write_text(json.dumps(plan), encoding="utf-8")
     now = datetime(2026, 3, 6, 6, tzinfo=_PACIFIC)
     assert audit_schedule.prepare_scheduled_capture(cfg, path, now=now) is None
     assert not list(folder.iterdir())
+    audit_alert.assert_called_once_with("T1 audit", "bad_plan")
+
+
+@pytest.mark.parametrize("contents", ["not JSON private title", '{"first_edition":"2026-03-06"}'])
+def test_bad_plan_alerts_once_even_if_date_is_unknown(plan_case, contents, caplog, audit_alert):
+    cfg, path, _, folder = plan_case
+    path.write_text(contents, encoding="utf-8")
+    audit_alert.side_effect = RuntimeError("private notification failure")
+    now = datetime(2026, 3, 6, 6, tzinfo=_PACIFIC)
+    assert audit_schedule.prepare_scheduled_capture(cfg, path, now=now) is None
+    assert not list(folder.iterdir())
+    audit_alert.assert_called_once_with("T1 audit", "bad_plan")
+    assert caplog.record_tuples == [
+        (audit_schedule.__name__, logging.ERROR, "audit_schedule_skipped reason=bad_plan"),
+    ]
+
+
+def test_window_is_checked_again_before_claim(plan_case, monkeypatch, audit_alert):
+    cfg, path, _, folder = plan_case
+    instants = iter([datetime(2026, 3, 6, 14, 29, tzinfo=UTC), datetime(2026, 3, 6, 14, 30, tzinfo=UTC)])
+
+    class Clock(datetime):
+        @classmethod
+        def now(cls, tz=None):
+            return next(instants).astimezone(tz)
+
+    monkeypatch.setattr(audit_schedule, "datetime", Clock)
+    assert audit_schedule.prepare_scheduled_capture(cfg, path) is None
+    assert not list(folder.iterdir())
+    audit_alert.assert_called_once_with("T1 audit", "outside_window")
 
 
 def test_cli_opt_in_only_from_argument(plan_case, monkeypatch):

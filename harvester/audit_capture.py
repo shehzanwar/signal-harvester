@@ -4,18 +4,24 @@ from __future__ import annotations
 
 import hashlib
 import json
+import logging
 import os
 import re
 import tempfile
 from collections import Counter
+from contextlib import suppress
 from datetime import UTC, datetime
 from pathlib import Path
 from threading import Lock
 from typing import TYPE_CHECKING
 from zoneinfo import ZoneInfo
 
+from harvester.notify import notify
+
 if TYPE_CHECKING:
     from harvester.config import ProfileConfig
+
+log = logging.getLogger(__name__)
 
 AUDIT_SCHEMA_VERSION = 2
 _CAPTURE_SETTINGS = {
@@ -51,6 +57,12 @@ def capture_config_sha256(cfg: ProfileConfig) -> str:
     return _hash(cfg.model_dump(mode="json", include=_CAPTURE_SETTINGS))
 
 
+def report_audit_failure(logger: logging.Logger, event: str, code: str) -> None:
+    logger.error("%s reason=%s", event, code)
+    with suppress(Exception):
+        notify("T1 audit", code)
+
+
 class AuditCapture:
     """One scheduled edition. The caller supplies a pre-existing private directory."""
 
@@ -64,6 +76,13 @@ class AuditCapture:
         self._unavailable: dict[str, str] = {}
         self._saved: dict[str, tuple[str, str]] = {}
         self._lock = Lock()
+
+    def invalidate(self, code: str) -> None:
+        with self._lock:
+            if self.failed:
+                return
+            self.failed = True
+        report_audit_failure(log, "audit_capture_invalid", code)
 
     def start(self, ctx, prompt_version):
         if self.data is not None:

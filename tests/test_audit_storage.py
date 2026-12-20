@@ -42,7 +42,9 @@ def test_storage(tmp_path):
         check_private(sync)
 
 
-def test_scheduled_rehearsal(tmp_path):
+def test_scheduled_rehearsal(tmp_path, monkeypatch):
+    monkeypatch.setenv("NTFY_TOPIC", "")
+    monkeypatch.setenv("DISCORD_BRIEFING_WEBHOOK_URL", "")
     import json
 
     from harvester.audit_schedule import plan_fingerprints, prepare_scheduled_capture
