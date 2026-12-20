@@ -63,7 +63,7 @@ test("a source silent for three days shows nothing", () => {
   assert.equal(cards({ generated_at: "", sources: {} }, {}, followed, NOW).length, 0);
 });
 
-test("the live address is only asked while someone is playing", () => {
+test("the app only keeps asking while someone is playing", () => {
   assert.equal(anyOn(file([match("2027-01-09T20:00:00Z")]), {}, NOW), true);
   assert.equal(anyOn(file([match("2027-01-10T20:00:00Z")]), {}, NOW), false);
   assert.equal(anyOn(file([match("2027-01-09T20:00:00Z", done)]), {}, NOW), false);

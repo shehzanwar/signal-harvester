@@ -98,7 +98,7 @@ export function matches(file: ScoresFile, updates: Record<string, Update>, now: 
   });
 }
 
-/** Is anyone followed playing now? Only then is the live address asked. */
+/** Is anyone followed playing now? Only then does the app keep asking every minute. */
 export function anyOn(file: ScoresFile, updates: Record<string, Update>, now: number): boolean {
   return matches(file, updates, now).some(({ match }) => {
     const start = Date.parse(match.kickoff);

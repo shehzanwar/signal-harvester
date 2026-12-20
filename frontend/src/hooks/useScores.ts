@@ -1,6 +1,7 @@
-// Private site only: the morning's fixtures, and live scores while a followed
-// team plays. The server asks the official sources at most every 5 minutes; this
-// only asks the server.
+// Private site only: the morning's fixtures, and scores since then. The server is
+// asked when the app opens or comes back into focus, and every minute only while a
+// followed team plays. It asks the official sources at most every 5 minutes, for
+// live matches and for results missed while the app was closed.
 import { useQuery } from "@tanstack/react-query";
 import { useEffect, useState } from "react";
 import { api } from "../api/client";
@@ -16,7 +17,7 @@ export function useScores(): { file: ScoresFile | null; updates: Record<string, 
   const { data: file = null } = useQuery({
     queryKey: ["scores"], queryFn: api.scores, enabled: IS_PRIVATE, staleTime: Infinity,
   });
-  // Also asked once on opening, for results that came in since the morning.
+  // Opening and focus are what catch up a missed result: no timer does.
   const { data: live } = useQuery({
     queryKey: ["live-scores", file?.generated_at],
     queryFn: api.liveScores,

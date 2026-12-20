@@ -257,7 +257,7 @@ test("at most one upstream request every 5 minutes, however many ask", async () 
 test("nobody playing, nothing asked", async () => {
   const { asked, ask } = world();
   await ask("2027-01-09T19:00:00Z");
-  await ask("2027-01-10T03:00:00Z");
+  await ask("2027-01-10T20:00:01Z"); // past even the catch-up day
   assert.equal(asked.length, 0);
 });
 
@@ -319,4 +319,48 @@ test("the keys go only in the request headers", async () => {
   await ask("2027-01-09T20:15:00Z");
   for (const { url } of asked) assert.ok(!url.includes("secret"));
   assert.deepEqual(asked.map((a) => Object.values(a.headers)[0]).sort(), ["bdl-secret", "fd-secret"]);
+});
+
+const footballOnly = (...matches) => ({ sources: { "football-data": { data: matches } } });
+const result = (status) => () =>
+  Response.json({ matches: [{ id: 11, status, score: { fullTime: { home: 2, away: 1 } } }] });
+
+test("a missed match gets its result when the app is opened", async () => {
+  const { asked, ask } = world(footballOnly(match("football-data", 11, "2027-01-09T20:00:00Z")), result("FINISHED"));
+  const updates = await ask("2027-01-10T08:00:00Z");
+  assert.equal(updates["football-data:11"].status, "finished");
+  assert.equal(updates["football-data:11"].home_score, 2);
+  await ask("2027-01-10T09:00:00Z");
+  assert.equal(asked.length, 1, "asked again after the final result");
+});
+
+test("no catch-up once finished or off, or past 24 hours", async () => {
+  for (const status of ["finished", "off"]) {
+    const { asked, ask } = world(footballOnly(match("football-data", 11, "2027-01-09T20:00:00Z", { status })));
+    await ask("2027-01-10T08:00:00Z");
+    assert.equal(asked.length, 0, status);
+  }
+  const off = world(footballOnly(match("football-data", 11, "2027-01-09T20:00:00Z")), result("POSTPONED"));
+  await off.ask("2027-01-10T08:00:00Z");
+  await off.ask("2027-01-10T09:00:00Z");
+  assert.equal(off.asked.length, 1);
+  const late = world(footballOnly(match("football-data", 11, "2027-01-09T20:00:00Z")));
+  await late.ask("2027-01-10T20:00:01Z");
+  assert.equal(late.asked.length, 0);
+});
+
+test("a live match goes before a catch-up, within the same 5-minute limit", async () => {
+  const built = {
+    sources: {
+      "football-data": { data: [match("football-data", 11, "2027-01-09T12:00:00Z")] }, // missed
+      nba: { data: [match("nba", 22, "2027-01-09T20:00:00Z")] }, // on now
+    },
+  };
+  const { asked, ask } = world(built);
+  await Promise.all([ask("2027-01-09T20:10:00Z"), ask("2027-01-09T20:10:00Z")]);
+  await ask("2027-01-09T20:14:59Z");
+  assert.equal(asked.length, 1);
+  await ask("2027-01-09T20:15:00Z");
+  assert.equal(asked.length, 2);
+  assert.ok(asked.every((a) => a.url.includes("/v1/games")), "the catch-up jumped the live match");
 });

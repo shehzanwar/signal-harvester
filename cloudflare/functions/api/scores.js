@@ -1,4 +1,5 @@
-// GET /api/scores - live scores for followed teams, while one of them is playing.
+// GET /api/scores - live scores for followed teams while one of them is playing,
+// and a catch-up for a match that ended without anyone reading its result.
 //
 // The morning's data/scores.json (uploaded with the site) says which matches
 // there are, so a caller can ask for nothing else. Whatever happens, at most one
@@ -11,6 +12,8 @@ const HOUR = 60 * 60 * 1000;
 // How long after kick-off a match can still be going, or its delayed result arriving.
 const WINDOW = { "football-data": 3.5 * HOUR, nba: 4 * HOUR, nfl: 5 * HOUR };
 const EARLY = 5 * 60 * 1000;
+// A missed result can be asked for until the card goes, a day after kick-off.
+const CATCH_UP = 24 * HOUR;
 
 const TABLE =
   "CREATE TABLE IF NOT EXISTS score_cache (key TEXT PRIMARY KEY, at INTEGER NOT NULL, body TEXT)";
@@ -95,14 +98,20 @@ const SOURCES = {
 
 // ── which matches are on ──────────────────────────────────────────────────────
 
+const open = (match, update) =>
+  match.time_known &&
+  ![match.status, update?.status].some((s) => s === "finished" || s === "off");
+
 export function playing(match, now, update) {
   const start = Date.parse(match.kickoff);
-  return (
-    match.time_known &&
-    match.status !== "finished" && match.status !== "off" &&
-    update?.status !== "finished" && update?.status !== "off" &&
-    now >= start - EARLY && now <= start + WINDOW[match.source]
-  );
+  return open(match, update) && now >= start - EARLY && now <= start + WINDOW[match.source];
+}
+
+// Past its playing window with no final result yet. The app only asks for this
+// when it is opened or brought back: its repeating refresh is for live matches.
+export function missed(match, now, update) {
+  const start = Date.parse(match.kickoff);
+  return open(match, update) && now > start + WINDOW[match.source] && now <= start + CATCH_UP;
 }
 
 async function morning(request, env) {
@@ -122,14 +131,19 @@ export async function scores({ request, env }, now = Date.now()) {
   const due = [];
   for (const [name, source] of Object.entries(SOURCES)) {
     const have = cache.get(name)?.updates ?? {};
-    const on = (built.sources[name]?.data ?? []).filter((m) => playing(m, now, have[m.id]));
-    if (on.length && env[source.key]) due.push({ name, source, on, at: cache.get(name)?.at ?? 0 });
+    const held = built.sources[name]?.data ?? [];
+    const on = held.filter((m) => playing(m, now, have[m.id]));
+    const late = held.filter((m) => missed(m, now, have[m.id]));
+    if ((on.length || late.length) && env[source.key]) {
+      // One request covers both, so a live source picks up its late results too.
+      due.push({ name, source, wanted: [...on, ...late], live: on.length > 0, at: cache.get(name)?.at ?? 0 });
+    }
   }
 
   if (due.length) {
-    // Longest waiting first, so two sports at once take turns.
-    due.sort((a, b) => a.at - b.at);
-    const { name, source, on } = due[0];
+    // Matches on now go first; then the longest waiting, so two sports take turns.
+    due.sort((a, b) => b.live - a.live || a.at - b.at);
+    const { name, source, wanted } = due[0];
     const claim = await env.DB.prepare(
       "INSERT INTO score_cache (key, at) VALUES ('slot', ?1) " +
         "ON CONFLICT(key) DO UPDATE SET at = ?1 WHERE score_cache.at <= ?2",
@@ -140,7 +154,7 @@ export async function scores({ request, env }, now = Date.now()) {
         Object.entries(cache.get(name)?.updates ?? {}).filter(([id]) => known.has(id)),
       );
       try {
-        const ask = source.request(on, env);
+        const ask = source.request(wanted, env);
         const res = await fetch(ask.url, { headers: ask.headers, signal: AbortSignal.timeout(10_000) });
         if (!res.ok) throw new Error(`${name} ${res.status}`);
         for (const [upstream, update] of ask.read(await res.json())) {

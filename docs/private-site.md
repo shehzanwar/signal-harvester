@@ -169,9 +169,14 @@ and Formula 1. Off unless `scores.enabled` is `true` in the profile.
    .venv\Scripts\python.exe -m harvester scores-check
    ```
 
-The PC fetches fixtures and results each morning. During a followed team's match
-the site's `/api/scores` function asks one source at most once every 5 minutes;
-it keeps the answer in the D1 database, in a table it creates itself.
+The PC fetches fixtures and results each morning. The site's `/api/scores`
+function fills in the rest, asking one source at most once every 5 minutes:
+
+- while a followed team plays;
+- after a match whose final result nobody has read yet, when the app is opened or
+  brought back, until 24 hours after kick-off. Live matches go first.
+
+It keeps the answers in the D1 database, in a table it creates itself.
 
 Terms: all three are for personal, non-commercial use here, and the scores stay on
 the private site. football-data.org's free scores are delayed and its terms require
