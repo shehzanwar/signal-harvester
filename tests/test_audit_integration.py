@@ -5,10 +5,12 @@ import hashlib
 import json
 import logging
 import socket
+import stat
 from concurrent.futures import ThreadPoolExecutor
 from datetime import UTC, date, datetime, time, timedelta
 from pathlib import Path
 from threading import Barrier
+from types import SimpleNamespace
 from unittest.mock import Mock
 from zoneinfo import ZoneInfo
 
@@ -16,12 +18,14 @@ import httpx
 import pytest
 
 from harvester import audit_schedule, pipeline
-from harvester.audit_capture import AuditCapture
+from harvester.audit_capture import AuditCapture, capture_config_sha256, capture_template_sha256
 from harvester.config import FollowConfig, RetiredFeed
 from harvester.stages.context import RunContext
 from harvester.store.db import Database
 from scripts.verify_t1_audit import digest, verify
 from tests.test_pipeline_e2e import SNAPSHOT, _cfg, _Fakes, _snapshot
+
+_PACIFIC = ZoneInfo("America/Los_Angeles")
 
 
 @pytest.fixture
@@ -30,7 +34,7 @@ def offline(monkeypatch):
     class StartClock(datetime):
         @classmethod
         def now(cls, tz=None):
-            return datetime.now(UTC).replace(hour=14, minute=30, second=0, microsecond=0)
+            return datetime.combine(datetime.now(UTC).date(), time(6, 1), _PACIFIC).astimezone(UTC)
 
     class EndClock(datetime):
         @classmethod
@@ -61,9 +65,26 @@ def setup_run(tmp_path: Path, concurrency=1):
     db.save_feed_starts(["Tech", "Finance"], "2026-12-05T00:00:00+00:00")
     directory = tmp_path / "private"
     directory.mkdir(mode=0o700)
-    scheduled = datetime.now(UTC).replace(hour=6, minute=0, second=0, microsecond=0,
-                                          tzinfo=ZoneInfo("America/Los_Angeles"))
-    return cfg, directory, AuditCapture(directory, scheduled_at=scheduled, code_sha256="a" * 64)
+    scheduled = datetime.combine(datetime.now(UTC).date(), time(6), _PACIFIC)
+    return cfg, directory, _synthetic_capture(cfg, directory, scheduled)
+
+
+def _synthetic_capture(cfg, directory, scheduled):
+    return AuditCapture(
+        directory, scheduled_at=scheduled, claimed_at=scheduled, code_sha256="a" * 64,
+        config_sha256=capture_config_sha256(cfg), template_sha256=capture_template_sha256(cfg),
+    )
+
+
+def _claim_evidence(audit):
+    path = audit.directory / f"{audit.scheduled_at.date().isoformat()}.claim"
+    path.write_bytes((audit.claimed_at.astimezone(UTC).isoformat() + "\n").encode("ascii"))
+    return path
+
+
+def _policy(cfg, *, first, days=1):
+    return dict(first=first, days=days, profile=cfg.profile, cap=cfg.t1_daily_cap, code_sha256="a" * 64,
+                config_sha256=capture_config_sha256(cfg), template_sha256=capture_template_sha256(cfg))
 
 
 @pytest.mark.parametrize("mode", ["off", "enabled", "storage_failure"])
@@ -118,7 +139,8 @@ def test_capture_preserves_pipeline(tmp_path, monkeypatch, offline, concurrency,
             assert new["alert_eligible"] == (old["fresh_score"] == 800)
         assert len(data["briefing"]["article_ids"]) == 7
         assert sorted(data["unavailable_evidence"].values()) == ["failed_llm", "prefiltered"]
-        policy = dict(first=audit.scheduled_at.date(), days=1, profile="e2e", cap=2, code_sha256="a" * 64)
+        _claim_evidence(audit)
+        policy = _policy(cfg, first=audit.scheduled_at.date())
         assert verify(files, **policy)[0]["retained"] == 2
         with pytest.raises(ValueError, match="unsupported capture schema"):
             old = data | {"schema_version": 1}
@@ -205,7 +227,7 @@ def test_seven_day_replay_across_pacific_clock_change(tmp_path):
     files = []
     for i in range(7):
         day = first + timedelta(days=i)
-        scheduled = datetime.combine(day, time(6), ZoneInfo("America/Los_Angeles"))
+        scheduled = datetime.combine(day, time(6), _PACIFIC)
         started = scheduled.astimezone(UTC)
         effective = cfg.model_copy(update={
             "dashboard_title": f"Synthetic title {i}",
@@ -213,15 +235,17 @@ def test_seven_day_replay_across_pacific_clock_change(tmp_path):
             "output": cfg.output.model_copy(update={"digest_time": f"07:{i:02}"}),
             "follows": [FollowConfig(id=f"interest-{i}", label=f"Topic {i}", names=[f"Topic {i}"])],
         })
-        ctx = RunContext(effective, Database.from_config(effective), f"run{i}", started.isoformat(), "template")
-        audit = AuditCapture(directory, scheduled_at=scheduled, code_sha256="a" * 64)
+        audit = _synthetic_capture(effective, directory, scheduled)
+        ctx = RunContext(effective, Database.from_config(effective), f"run{i}", started.isoformat(),
+                         audit.template_sha256[:12])
+        _claim_evidence(audit)
         audit.start(ctx, "v16")
         assert audit.data["config_sha256"] == audit_schedule.plan_fingerprints(cfg)["config_sha256"]
         audit.feed_health(cfg.feeds, [{"feed_name": f.name, "error": None} for f in cfg.feeds])
         audit.empty()
         audit.finish(ctx.counts, (started + timedelta(seconds=5)).isoformat())
         files.append(directory / f"run{i}.json")
-    policy = dict(first=first, days=7, profile="e2e", cap=2, code_sha256="a" * 64)
+    policy = _policy(cfg, first=first, days=7)
     assert len(verify(files, **policy)) == 7
     with pytest.raises(ValueError, match="unexpected edition"):
         verify(files[::-1], **policy)
@@ -240,14 +264,15 @@ def test_briefing_failure_is_recorded(tmp_path, monkeypatch, offline):
     raw = path.read_text(encoding="utf8")
     assert "sensitive failure detail" not in raw
     assert json.loads(raw)["manifest"]["briefing"]["status"] == "failed"
-    assert verify([path], first=audit.scheduled_at.date(), days=1, profile="e2e",
-                  cap=2, code_sha256="a" * 64)[0]["retained"] == 2
+    _claim_evidence(audit)
+    assert verify([path], **_policy(cfg, first=audit.scheduled_at.date()))[0]["retained"] == 2
 
 
 def test_evidence_tracks_real_bounded_request_without_private_taste(tmp_path, monkeypatch, offline):
     cfg, directory, audit = setup_run(tmp_path)
     cfg.llm.max_article_tokens = 1500
     cfg.feeds[0].category = "entertainment"
+    audit = _synthetic_capture(cfg, directory, audit.scheduled_at)
     monkeypatch.setattr("harvester.stages.enrich.build_taste_profile", lambda cfg: [])
     monkeypatch.setattr(Database, "get_taste_profile", lambda self: [{"title": "Private preference"}])
     monkeypatch.setattr("harvester.stages.enrich.match_taste_candidates",
@@ -270,3 +295,95 @@ def test_evidence_tracks_real_bounded_request_without_private_taste(tmp_path, mo
         source = row["evidence"]["source"]
         assert source["body"] == "a" * 6000 + "\n[TRUNCATED]"
         assert any(source["title"] in msg and source["body"] in msg for msg in requests)
+
+
+@pytest.fixture
+def one_day_artifacts(tmp_path):
+    cfg, directory, _ = setup_run(tmp_path)
+    first = date(2027, 1, 4)
+    scheduled = datetime.combine(first, time(6), _PACIFIC).astimezone(UTC)
+    audit = _synthetic_capture(cfg, directory, scheduled)
+    ctx = RunContext(cfg, Database.from_config(cfg), "synthetic", scheduled.isoformat(),
+                     audit.template_sha256[:12])
+    audit.start(ctx, "v16")
+    audit.feed_health(cfg.feeds, [{"feed_name": f.name, "error": None} for f in cfg.feeds])
+    audit.empty()
+    audit.finish(ctx.counts, (scheduled + timedelta(minutes=40)).isoformat())
+    path = directory / "synthetic.json"
+    policy = _policy(cfg, first=first)
+    claim = _claim_evidence(audit)
+    return path, claim, policy, scheduled
+
+
+def test_strict_one_day_verification(one_day_artifacts):
+    path, claim, policy, scheduled = one_day_artifacts
+    manifest = json.loads(path.read_bytes())["manifest"]
+    assert len(verify([path], **policy)) == 1
+    for changes, reason in (
+        ({"started_at": (scheduled + timedelta(minutes=29, seconds=59)).isoformat()}, None),
+        ({"started_at": (scheduled + timedelta(minutes=30)).isoformat()}, "invalid run window"),
+        ({"started_at": (scheduled + timedelta(minutes=31)).isoformat()}, "invalid run window"),
+        ({"config_sha256": "0" * 64}, "unexpected settings"),
+        ({"prompt_template_hash": "any-nonempty-template"}, "unexpected prompt"),
+        ({"template_sha256": policy["template_sha256"][:12] + "0" * 52}, "unexpected template pin"),
+        ({"claimed_at": (scheduled - timedelta(seconds=1)).isoformat()}, "invalid claim window"),
+        ({"claimed_at": (scheduled + timedelta(seconds=1)).isoformat()}, "invalid claim window"),
+    ):
+        changed = manifest | changes
+        path.write_text(json.dumps({"manifest": changed, "manifest_sha256": digest(changed)}), encoding="utf-8")
+        if reason is None:
+            assert len(verify([path], **policy)) == 1
+        else:
+            with pytest.raises(ValueError, match=reason):
+                verify([path], **policy)
+
+    path.write_text(json.dumps({"manifest": manifest, "manifest_sha256": digest(manifest)}), encoding="utf-8")
+    for field in ("config_sha256", "template_sha256"):
+        with pytest.raises(TypeError, match=field):
+            verify([path], **{name: value for name, value in policy.items() if name != field})
+        with pytest.raises(ValueError, match="invalid policy"):
+            verify([path], **(policy | {field: ""}))
+    claim.write_bytes(b"2027-01-04T14:01:00+00:00\n")
+    with pytest.raises(ValueError, match="claim evidence mismatch"):
+        verify([path], **policy)
+    claim.unlink()
+    with pytest.raises(FileNotFoundError):
+        verify([path], **policy)
+
+
+def test_verifier_rejects_nonregular_claim_before_opening(one_day_artifacts, monkeypatch):
+    path, claim, policy, _ = one_day_artifacts
+    claim.unlink()
+    claim.mkdir()
+    open_path = Path.open
+
+    def open_regular_only(candidate, *args, **kwargs):
+        assert candidate != claim, "verifier attempted to open a nonregular claim"
+        return open_path(candidate, *args, **kwargs)
+
+    monkeypatch.setattr(Path, "open", open_regular_only)
+    with pytest.raises(ValueError, match="invalid claim evidence file"):
+        verify([path], **policy)
+
+
+def test_verifier_rejects_symlink_claim_with_matching_timestamp(one_day_artifacts, monkeypatch):
+    path, claim, policy, _ = one_day_artifacts
+    original = claim.rename(claim.with_suffix(".original"))
+    try:
+        claim.symlink_to(original.name)
+    except OSError as exc:
+        if getattr(exc, "winerror", None) != 1314:
+            raise
+        # Some Windows accounts cannot create symlinks. Keep matching bytes but simulate link metadata.
+        claim.write_bytes(original.read_bytes())
+        lstat = Path.lstat
+
+        def link_metadata(candidate, *args, **kwargs):
+            if candidate == claim:
+                return SimpleNamespace(st_mode=stat.S_IFLNK)
+            return lstat(candidate, *args, **kwargs)
+
+        monkeypatch.setattr(Path, "lstat", link_metadata)
+    assert claim.read_bytes() == original.read_bytes()
+    with pytest.raises(ValueError, match="invalid claim evidence file"):
+        verify([path], **policy)

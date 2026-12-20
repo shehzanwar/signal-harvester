@@ -7,13 +7,14 @@ import sys
 from concurrent.futures import ThreadPoolExecutor
 from datetime import UTC, datetime
 from importlib.util import resolve_name
-from pathlib import Path
+from pathlib import Path, PureWindowsPath
+from types import SimpleNamespace
 from unittest.mock import Mock
 from zoneinfo import ZoneInfo
 
 import pytest
 
-from harvester import __main__, audit_schedule
+from harvester import __main__, audit_readiness, audit_schedule
 from harvester.audit_capture import _CAPTURE_SETTINGS
 from harvester.config import ProfileConfig
 from tests.test_pipeline_e2e import _cfg
@@ -282,3 +283,130 @@ def test_cli_opt_in_only_from_argument(plan_case, monkeypatch):
     __main__.main()
     prepare.assert_called_once_with(cfg, path)
     run.assert_called_once_with(cfg, audit=prepare.return_value)
+
+
+@pytest.mark.parametrize(
+    ("variant", "reason"),
+    [
+        ("valid", "ready"),
+        ("missing", "missing_plan"),
+        ("v1", "bad_plan"),
+        ("first", "unexpected_first_edition"),
+        ("destination", "unexpected_destination"),
+        ("code_sha256", "pin_mismatch:code"),
+        ("config_sha256", "pin_mismatch:config"),
+        ("template_sha256", "pin_mismatch:template"),
+        ("profile", "bad_plan"),
+        ("cap", "bad_plan"),
+        ("acl", "storage_check"),
+        ("nonempty", "destination_not_empty"),
+    ],
+)
+def test_active_readiness_is_read_only(
+    plan_case, variant, reason, monkeypatch, tmp_path, capsys, caplog, audit_alert,
+):
+    cfg, dormant, plan, folder = plan_case
+    cfg.t1_daily_cap = 15
+    plan.update(audit_schedule.plan_fingerprints(cfg))
+    local = tmp_path / "LocalAppData"
+    active = local / "SignalHarvester/T1Audit/Plan/pilot-active.json"
+    active.parent.mkdir(parents=True)
+    first = plan["first_edition"]
+    if variant == "v1":
+        plan["schema_version"] = 1
+    elif variant == "first":
+        plan["first_edition"] = "2026-03-07"
+    elif variant == "destination":
+        alternative = tmp_path / "private-wrong-target"
+        alternative.mkdir()
+        plan["directory"] = str(alternative)
+    elif variant in ("code_sha256", "config_sha256", "template_sha256"):
+        plan[variant] = "private-incorrect-pin"
+    elif variant == "profile":
+        cfg.profile = "private-other-profile"
+    elif variant == "cap":
+        cfg.t1_daily_cap = 14
+    elif variant == "acl":
+        audit_schedule.check_private.side_effect = PermissionError("private ACL details")
+    elif variant == "nonempty":
+        (folder / "retained.claim").write_bytes(b"synthetic")
+    if variant != "missing":
+        active.write_text(json.dumps(plan), encoding="utf-8")
+
+    def load_from_publisher(profile):
+        assert Path.cwd() == audit_schedule._REPOSITORY
+        assert Path(profile).as_posix() == "configs/profiles/daily-briefing.yaml"
+        assert dotenv.called
+        return cfg
+
+    def files():
+        return {file: file.read_bytes() for file in tmp_path.rglob("*") if file.is_file()}
+
+    dotenv = Mock()
+    load_profile = Mock(side_effect=load_from_publisher)
+    prepare = Mock(side_effect=AssertionError("readiness tried to claim"))
+    run = Mock(side_effect=AssertionError("readiness tried to run the pipeline"))
+    monkeypatch.chdir(tmp_path)
+    monkeypatch.setenv("LOCALAPPDATA", str(local))
+    monkeypatch.setattr(audit_readiness, "_load_dotenv", dotenv)
+    monkeypatch.setattr(audit_readiness, "load_profile", load_profile)
+    monkeypatch.setattr(audit_schedule, "prepare_scheduled_capture", prepare)
+    monkeypatch.setattr("harvester.pipeline.run_pipeline", run)
+    monkeypatch.setattr(sys, "argv", ["audit_readiness", "--first", first, "--directory", str(folder)])
+    before = files()
+    exit_code = audit_readiness.main()
+    assert exit_code == int(reason != "ready")
+    assert capsys.readouterr() == (f"audit_readiness reason={reason}\n", "")
+    assert files() == before
+    assert dormant.exists() and (active.exists() is (variant != "missing"))
+    assert not caplog.records
+    dotenv.assert_called_once_with()
+    load_profile.assert_called_once()
+    prepare.assert_not_called()
+    run.assert_not_called()
+    audit_alert.assert_not_called()
+
+
+def test_readiness_uses_publisher_active_path():
+    src = (audit_schedule._REPOSITORY / "scripts/publish.cmd").read_text(encoding="utf-8")
+    active = f'"%LOCALAPPDATA%\\{PureWindowsPath(audit_readiness._ACTIVE_PLAN)}"'
+    assert f"IF EXIST {active}" in src
+    assert f"--audit-plan {active}" in src
+
+
+def test_readiness_redacts_bad_arguments(monkeypatch, capsys):
+    monkeypatch.setattr(sys, "argv", ["audit_readiness", "--first", "private-input"])
+    with pytest.raises(SystemExit) as exc:
+        audit_readiness.main()
+    assert exc.value.code == 2
+    assert capsys.readouterr() == ("", "audit_readiness reason=invalid_arguments\n")
+
+
+def test_claim_crossing_window_cannot_capture(plan_case, monkeypatch, audit_alert):
+    cfg, path, _, folder = plan_case
+    instants = iter([datetime(2026, 3, 6, 14, 29, tzinfo=UTC)] * 2
+                    + [datetime(2026, 3, 6, 14, 30, tzinfo=UTC)])
+
+    class Clock(datetime):
+        @classmethod
+        def now(cls, tz=None):
+            return next(instants).astimezone(tz)
+
+    monkeypatch.setattr(audit_schedule, "datetime", Clock)
+    assert audit_schedule.prepare_scheduled_capture(cfg, path) is None
+    assert (folder / "2026-03-06.claim").read_bytes() == b""
+    audit_alert.assert_called_once_with("T1 audit", "outside_window")
+
+
+def test_capture_rejects_settings_changed_after_claim(plan_case):
+    cfg, path, plan, folder = plan_case
+    now = datetime(2026, 3, 6, 6, tzinfo=_PACIFIC)
+    capture = audit_schedule.prepare_scheduled_capture(cfg, path, now=now)
+    assert capture is not None
+    cfg.t1_daily_cap += 1
+    ctx = SimpleNamespace(cfg=cfg, run_id="synthetic", started_at=now.isoformat(),
+                          prompt_hash=plan["template_sha256"][:12])
+    with pytest.raises(ValueError, match="unexpected capture settings"):
+        capture.start(ctx, "v16")
+    assert capture.data is None
+    assert list(folder.iterdir()) == [folder / "2026-03-06.claim"]

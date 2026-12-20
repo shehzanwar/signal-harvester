@@ -47,7 +47,11 @@ def test_scheduled_rehearsal(tmp_path, monkeypatch):
     monkeypatch.setenv("DISCORD_BRIEFING_WEBHOOK_URL", "")
     import json
 
-    from harvester.audit_schedule import plan_fingerprints, prepare_scheduled_capture
+    from harvester.audit_schedule import (
+        active_plan_readiness,
+        plan_fingerprints,
+        prepare_scheduled_capture,
+    )
     from tests.test_pipeline_e2e import _cfg
 
     cfg = _cfg(tmp_path, 1)
@@ -56,9 +60,13 @@ def test_scheduled_rehearsal(tmp_path, monkeypatch):
     folder = tmp_path / "private"
     folder.mkdir()
     restrict(folder)
-    plan = folder / "plan.json"
+    plan_folder = tmp_path / "plan"
+    plan_folder.mkdir()
+    restrict(plan_folder)
+    plan = plan_folder / "pilot-active.json"
+    pins = plan_fingerprints(cfg)
     plan.write_text(json.dumps(dict(schema_version=2, first_edition="2026-12-17",
-                                    directory=str(folder), **plan_fingerprints(cfg))), encoding="utf8")
+                                    directory=str(folder), **pins)), encoding="utf8")
     from datetime import timedelta
     from types import SimpleNamespace
 
@@ -67,14 +75,17 @@ def test_scheduled_rehearsal(tmp_path, monkeypatch):
     from scripts.verify_t1_audit import verify
 
     first = datetime(2026, 12, 17, 14, 1, tzinfo=UTC)
+    readiness = dict(expected_first=first.date(), expected_directory=folder)
+    assert active_plan_readiness(cfg, plan, **readiness) == "ready"
     paths = []
     for day in range(7):
         now = first + timedelta(days=day)
         audit = prepare_scheduled_capture(cfg, plan, now=now)
         assert audit is not None
+        assert (folder / f"{now.date().isoformat()}.claim").read_text(encoding="ascii") == now.isoformat() + "\n"
         assert prepare_scheduled_capture(cfg, plan, now=now) is None
         run_id = f"trial{day}"
-        ctx = SimpleNamespace(run_id=run_id, cfg=cfg, started_at=now.isoformat(), prompt_hash="test")
+        ctx = SimpleNamespace(run_id=run_id, cfg=cfg, started_at=now.isoformat(), prompt_hash=pins["template_sha256"][:12])
         audit.start(ctx, "v16")
         audit.feed_health(cfg.feeds, [{"feed_name": f.name, "error": None} for f in cfg.feeds])
         rows = []
@@ -92,5 +103,6 @@ def test_scheduled_rehearsal(tmp_path, monkeypatch):
         paths.append(folder / f"{run_id}.json")
     assert prepare_scheduled_capture(cfg, plan, now=first + timedelta(days=7)) is None
     receipts = verify(paths, first=first.date(), days=7, profile=cfg.profile, cap=15,
-                      code_sha256=plan_fingerprints(cfg)["code_sha256"])
+                      **pins)
     assert sum(r["retained"] for r in receipts) == 105
+    assert active_plan_readiness(cfg, plan, **readiness) == "destination_not_empty"

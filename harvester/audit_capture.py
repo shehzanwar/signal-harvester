@@ -10,12 +10,13 @@ import re
 import tempfile
 from collections import Counter
 from contextlib import suppress
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from threading import Lock
 from typing import TYPE_CHECKING
 from zoneinfo import ZoneInfo
 
+from harvester.enrich.prompts import _read_template
 from harvester.notify import notify
 
 if TYPE_CHECKING:
@@ -57,6 +58,11 @@ def capture_config_sha256(cfg: ProfileConfig) -> str:
     return _hash(cfg.model_dump(mode="json", include=_CAPTURE_SETTINGS))
 
 
+def capture_template_sha256(cfg: ProfileConfig) -> str:
+    template = _read_template(cfg).replace("\r\n", "\n").replace("\r", "\n")
+    return hashlib.sha256(template.encode("utf-8")).hexdigest()
+
+
 def report_audit_failure(logger: logging.Logger, event: str, code: str) -> None:
     logger.error("%s reason=%s", event, code)
     with suppress(Exception):
@@ -66,10 +72,16 @@ def report_audit_failure(logger: logging.Logger, event: str, code: str) -> None:
 class AuditCapture:
     """One scheduled edition. The caller supplies a pre-existing private directory."""
 
-    def __init__(self, directory: Path, *, scheduled_at: datetime, code_sha256: str):
+    def __init__(
+        self, directory: Path, *, scheduled_at: datetime, claimed_at: datetime,
+        code_sha256: str, config_sha256: str, template_sha256: str,
+    ):
         self.directory = Path(directory)
         self.scheduled_at = scheduled_at
+        self.claimed_at = claimed_at
         self.code_sha256 = code_sha256
+        self.config_sha256 = config_sha256
+        self.template_sha256 = template_sha256
         self.data = None
         self.failed = False
         self._evidence: dict[str, dict[str, object]] = {}
@@ -94,6 +106,17 @@ class AuditCapture:
             raise ValueError("expected the 06:00 Pacific edition")
         if not re.fullmatch("[0-9a-f]{64}", self.code_sha256):
             raise ValueError("invalid code hash")
+        started = datetime.fromisoformat(ctx.started_at)
+        if started.utcoffset() is None or self.claimed_at.utcoffset() is None:
+            raise ValueError("edition timestamps need explicit time zones")
+        scheduled_utc = self.scheduled_at.astimezone(UTC)
+        if not scheduled_utc <= self.claimed_at <= started < scheduled_utc + timedelta(minutes=30):
+            raise ValueError("invalid edition timestamps")
+        if capture_config_sha256(ctx.cfg) != self.config_sha256:
+            raise ValueError("unexpected capture settings")
+        if (capture_template_sha256(ctx.cfg) != self.template_sha256
+                or ctx.prompt_hash != self.template_sha256[:12]):
+            raise ValueError("unexpected prompt template")
         if not re.fullmatch("[a-zA-Z0-9_-]+", ctx.run_id):
             raise ValueError("invalid run ID")
         directory = self.directory.resolve(strict=True)
@@ -108,11 +131,13 @@ class AuditCapture:
             "run_id": ctx.run_id,
             "profile": ctx.cfg.profile,
             "started_at": ctx.started_at,
-            "scheduled_at": self.scheduled_at.astimezone(UTC).isoformat(),
+            "scheduled_at": scheduled_utc.isoformat(),
+            "claimed_at": self.claimed_at.astimezone(UTC).isoformat(),
             "edition_date": scheduled.date().isoformat(),
             "code_sha256": self.code_sha256,
-            "config_sha256": capture_config_sha256(ctx.cfg),
+            "config_sha256": self.config_sha256,
             "prompt_template_hash": ctx.prompt_hash,
+            "template_sha256": self.template_sha256,
             "prompt_version": prompt_version,
         }
 
@@ -217,10 +242,9 @@ class AuditCapture:
 
     def _reconcile(self, counts, finished_at):
         data = self.data
-        scheduled = datetime.fromisoformat(data["scheduled_at"])
         started = datetime.fromisoformat(data["started_at"])
         finished = datetime.fromisoformat(finished_at)
-        if not (scheduled <= started <= finished and scheduled.date() == started.date()):
+        if finished.utcoffset() is None or finished < started:
             raise ValueError("invalid edition timestamps")
         if (any(type(count) is not int or count < 0 for count in counts.values())
                 or counts["new"] > counts["fetched"]

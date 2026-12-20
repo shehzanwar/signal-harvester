@@ -5,7 +5,7 @@ from types import SimpleNamespace
 
 import pytest
 
-from harvester.audit_capture import AuditCapture
+from harvester.audit_capture import AuditCapture, capture_config_sha256, capture_template_sha256
 from tests.test_pipeline_e2e import _cfg
 
 COUNTS = dict(fetched=0, new=0, enriched=0, failed=0, failed_extract=0,
@@ -16,12 +16,17 @@ FINISHED = "2026-12-17T14:03:00+00:00"
 
 def _context(tmp_path):
     cfg = _cfg(tmp_path, 1)
-    return SimpleNamespace(cfg=cfg, run_id="synthetic", prompt_hash="synthetic-template-hash",
+    return SimpleNamespace(cfg=cfg, run_id="synthetic", prompt_hash=capture_template_sha256(cfg)[:12],
                            started_at="2026-12-17T14:01:00+00:00")
 
 
-def _capture(path, scheduled=SCHEDULED):
-    return AuditCapture(path, scheduled_at=scheduled, code_sha256="b" * 64)
+def _capture(path, scheduled=SCHEDULED, *, cfg=None):
+    if cfg is None:
+        cfg = _cfg(path, 1)
+    return AuditCapture(
+        path, scheduled_at=scheduled, claimed_at=SCHEDULED, code_sha256="b" * 64,
+        config_sha256=capture_config_sha256(cfg), template_sha256=capture_template_sha256(cfg),
+    )
 
 
 def test_empty_edition_never_overwrites_manifest(tmp_path):
@@ -53,7 +58,7 @@ def test_rejects_public_destination(tmp_path, root):
     child.mkdir()
     for path in (directory, child):
         with pytest.raises(ValueError, match="publication root"):
-            _capture(path).start(ctx, "synthetic")
+            _capture(path, cfg=ctx.cfg).start(ctx, "synthetic")
 
 
 def test_missing_decision_evidence_blocks_seal(tmp_path):
@@ -132,3 +137,24 @@ def test_noise_and_prior_day_successes_are_counted_and_excluded(tmp_path):
     assert data["before_cap"] == []
     assert data["excluded_noise_successes"] == 1
     assert data["excluded_earlier_day_successes"] == 1
+
+
+@pytest.mark.parametrize("start", ["2026-12-17T13:59:59+00:00", "2026-12-17T14:30:00+00:00"])
+def test_rejects_start_outside_capture_window(tmp_path, start):
+    ctx = _context(tmp_path)
+    ctx.started_at = start
+    with pytest.raises(ValueError, match="invalid edition timestamps"):
+        _capture(tmp_path).start(ctx, "synthetic")
+    assert not list(tmp_path.iterdir())
+
+
+def test_rejects_template_changed_after_admission(tmp_path):
+    ctx = _context(tmp_path)
+    template = tmp_path / "template.md"
+    template.write_text("Synthetic approved template", encoding="utf-8")
+    ctx.cfg.prompts.enrichment = str(template)
+    ctx.prompt_hash = capture_template_sha256(ctx.cfg)[:12]
+    capture = _capture(tmp_path, cfg=ctx.cfg)
+    template.write_text("Synthetic replacement template", encoding="utf-8")
+    with pytest.raises(ValueError, match="unexpected prompt template"):
+        capture.start(ctx, "synthetic")
