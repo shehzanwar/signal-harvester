@@ -1,4 +1,7 @@
-"""Offline verification of private T1 capture files. Never print article content."""
+"""Verify private T1 manifests offline with independently approved pins.
+
+Keep the original edition-date .claim file beside each manifest.
+"""
 from __future__ import annotations
 
 import argparse
@@ -6,6 +9,7 @@ import hashlib
 import json
 import math
 import re
+import stat
 from collections import Counter
 from datetime import UTC, date, datetime, time, timedelta
 from pathlib import Path
@@ -28,34 +32,45 @@ def unique(pairs):
     return result
 
 
-def verify(paths, *, first, days, profile, cap, code_sha256):
-    """Require the exact scheduled sequence, with an externally supplied code hash."""
+def verify(paths, *, first, days, profile, cap, code_sha256, config_sha256, template_sha256):
+    """Require the exact scheduled sequence and all three externally supplied pins."""
     require(len(paths) == days and days > 0, "missing or extra edition")
-    require(type(cap) is int and cap > 0 and re.fullmatch("[0-9a-f]{64}", code_sha256), "invalid policy")
+    require(type(cap) is int and cap > 0, "invalid policy")
+    require(all(isinstance(pin, str) and re.fullmatch("[0-9a-f]{64}", pin)
+                for pin in (code_sha256, config_sha256, template_sha256)), "invalid policy")
     seen_ids, runs = set(), set()
-    settings = set()
     receipts = []
     for index, path in enumerate(paths):
         doc = json.loads(path.read_bytes(), object_pairs_hook=unique)
         m = doc["manifest"]
         require(digest(m) == doc["manifest_sha256"], "checksum mismatch")
-        require(m["schema_version"] == 1 and m["run_complete"] is True, "incomplete snapshot")
+        require(type(m["schema_version"]) is int and m["schema_version"] == 2, "unsupported capture schema")
+        require(m["run_complete"] is True, "incomplete snapshot")
         require(m["run_id"] == path.stem and path.stem not in runs, "duplicate or misnamed run")
         runs.add(path.stem)
         require(m["profile"] == profile and m["code_sha256"] == code_sha256, "unexpected origin")
-        require(m["prompt_version"] == "v16" and m["prompt_template_hash"], "unexpected prompt")
-        require(re.fullmatch("[0-9a-f]{64}", m["config_sha256"]), "missing settings")
-        settings.add((m["config_sha256"], m["prompt_template_hash"]))
-        require(len(settings) == 1, "configuration drift")
+        require(m.get("config_sha256") == config_sha256, "unexpected settings")
+        require(m.get("template_sha256") == template_sha256, "unexpected template pin")
+        require(m["prompt_version"] == "v16" and m["prompt_template_hash"] == template_sha256[:12],
+                "unexpected prompt")
         day = first + timedelta(days=index)
         scheduled = datetime.combine(day, time(6), ZoneInfo("America/Los_Angeles")).astimezone(UTC)
         require(m["edition_date"] == day.isoformat() and datetime.fromisoformat(m["scheduled_at"]) == scheduled,
                 "unexpected edition")
         start = datetime.fromisoformat(m["started_at"])
         end = datetime.fromisoformat(m["finished_at"])
-        require(start.tzinfo and end.tzinfo, "missing time zone")
-        start, end = start.astimezone(UTC), end.astimezone(UTC)
-        require(scheduled <= start <= end and start.date() == scheduled.date(), "invalid run window")
+        claimed = datetime.fromisoformat(m["claimed_at"])
+        require(all(stamp.utcoffset() is not None for stamp in (start, end, claimed)), "missing time zone")
+        require(scheduled <= start < scheduled + timedelta(minutes=30) and start <= end, "invalid run window")
+        require(scheduled <= claimed <= start, "invalid claim window")
+        claim = path.with_name(f"{day.isoformat()}.claim")
+        expected_claim = (claimed.astimezone(UTC).isoformat() + "\n").encode("ascii")
+        claim_stat = claim.lstat()
+        require(stat.S_ISREG(claim_stat.st_mode)
+                and not getattr(claim_stat, "st_file_attributes", 0) & stat.FILE_ATTRIBUTE_REPARSE_POINT,
+                "invalid claim evidence file")
+        with claim.open("rb") as evidence:
+            require(evidence.read(len(expected_claim) + 1) == expected_claim, "claim evidence mismatch")
         before, after = m["before_cap"], m["after_cap"]
         feeds = m["feed_health"]
         require(type(feeds["errors"]) is int and type(feeds["configured"]) is int
@@ -129,6 +144,8 @@ if __name__ == "__main__":
     parser.add_argument("--profile", default="daily-briefing")
     parser.add_argument("--cap", type=int, default=15)
     parser.add_argument("--code-sha256", required=True)
+    parser.add_argument("--config-sha256", required=True)
+    parser.add_argument("--template-sha256", required=True)
     try:
         print(json.dumps(verify(**vars(parser.parse_args())), indent=2))
     except (OSError, ValueError, AttributeError, TypeError, LookupError, OverflowError):

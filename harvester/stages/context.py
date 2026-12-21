@@ -37,13 +37,14 @@ class RunContext:
         if self.audit is not None and not self.audit.failed:
             try:
                 getattr(self.audit, event)(*args)
-            except Exception as exc:
-                self.invalidate_capture(type(exc).__name__)
+            except OSError:
+                self.invalidate_capture("storage_check")
+            except Exception:
+                self.invalidate_capture()
 
-    def invalidate_capture(self, reason: str) -> None:
-        if self.audit is not None and not self.audit.failed:
-            self.audit.failed = True
-            log.warning("audit_capture_invalid run_id=%s reason=%s", self.run_id, reason)
+    def invalidate_capture(self, code: str = "capture_invalid") -> None:
+        if self.audit is not None:
+            self.audit.invalidate(code)
 
     @classmethod
     def start(cls, cfg: ProfileConfig) -> RunContext:
