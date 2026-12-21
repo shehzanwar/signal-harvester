@@ -760,7 +760,7 @@ follows:
 # FOOTBALL_DATA_API_KEY and BALLDONTLIE_API_KEY in .env and in Cloudflare (see
 # docs/private-site.md); F1 needs no key. Only teams still followed are asked about.
 scores:
-  enabled: false
+  enabled: true
   teams:
     manchester-united: {source: football-data, team_id: 66}
     fc-barcelona: {source: football-data, team_id: 81}
