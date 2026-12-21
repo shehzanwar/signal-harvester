@@ -33,27 +33,32 @@ def run_pipeline(cfg: ProfileConfig, *, audit: AuditCapture | None = None) -> di
 
     Each stage lives in harvester/stages/; this function only wires them together.
     """
-    ctx = RunContext.start(cfg)
-    ctx.audit = audit
-    ctx.capture('start', ctx, PROMPT_VERSION)
+    try:
+        ctx = RunContext.start(cfg)
+        ctx.audit = audit
+        ctx.capture('start', ctx, PROMPT_VERSION)
 
-    new_articles = fetch_articles(ctx)
-    if not new_articles:
-        log.info("no_new_articles -- skipping extraction and enrichment")
-        ctx.capture('empty')
-        finalize_run(ctx)
+        new_articles = fetch_articles(ctx)
+        if not new_articles:
+            log.info("no_new_articles -- skipping extraction and enrichment")
+            ctx.capture('empty')
+            finalize_run(ctx)
+            return ctx.counts
+
+        extract_texts(ctx, new_articles)
+        client = enrich_articles(ctx)
+        embed_new(ctx)
+        cluster_recent(ctx)
+        enriched_today = fetch_social(ctx, new_articles)
+        write_outputs(ctx)
+        prune_old_data(ctx)
+        briefing_summary = build_briefing_summary(ctx, client, enriched_today)
+        finalize_run(ctx, briefing_summary)
         return ctx.counts
-
-    extract_texts(ctx, new_articles)
-    client = enrich_articles(ctx)
-    embed_new(ctx)
-    cluster_recent(ctx)
-    enriched_today = fetch_social(ctx, new_articles)
-    write_outputs(ctx)
-    prune_old_data(ctx)
-    briefing_summary = build_briefing_summary(ctx, client, enriched_today)
-    finalize_run(ctx, briefing_summary)
-    return ctx.counts
+    except Exception:
+        if audit is not None:
+            audit.invalidate("capture_invalid")
+        raise
 
 
 def backfill(

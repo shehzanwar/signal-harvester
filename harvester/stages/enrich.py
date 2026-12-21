@@ -84,7 +84,7 @@ def enrich_articles(ctx: RunContext) -> EnrichmentClient:
     # actually happened; the next run picks them up normally once the
     # backend is back.
     if to_enrich and not client.health_check():
-        ctx.invalidate_capture('enrichment_backend_unavailable')
+        ctx.invalidate_capture()
         log.error(
             "enrich_aborted backend=%s base_url=%s unreachable -- skipping enrichment "
             "for %d article(s) this run; they remain pending for the next run",
@@ -201,7 +201,7 @@ def enrich_articles(ctx: RunContext) -> EnrichmentClient:
         _count_server_failures()
 
     if client.server_down.is_set():
-        ctx.invalidate_capture('enrichment_backend_unavailable')
+        ctx.invalidate_capture()
         left = waiting + len(unconfirmed)
         log.error("enrich_stopped server_down base_url=%s left=%d", cfg.llm.base_url, left)
         notify(
