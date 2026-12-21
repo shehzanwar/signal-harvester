@@ -1,5 +1,6 @@
 import { createContext, useContext } from "react";
 import type { FollowInfo, ForYouStory, Picked, Story, TeamGroup } from "../lib/home";
+import type { Momentum } from "../lib/momentum";
 import type { Personal } from "../lib/personal";
 import type { Prefs } from "../lib/prefs";
 import type { Article, ProfileInfo, StaticMeta, Stats, TrendsResponse } from "../types";
@@ -43,6 +44,8 @@ export interface Hub {
 
   since: string | null;
   isNew: (story: Story) => boolean;
+  /** "new" or "rising" by outlets covering the group, or null. */
+  trend: (story: Story) => Momentum | null;
   learned: (a: Article) => number;
 
   readIds: Set<string>;

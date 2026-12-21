@@ -77,6 +77,7 @@ export function MoreScreen() {
         <h2>Read more</h2>
         <Link to="all" icon="read" name="All stories" note="By tier, with filters and the 5-minute view" count={hub.today.length} />
         <Link to="onthisday" icon="calendar" name="On This Day" note="Past front-page stories and history" />
+        {IS_PRIVATE && <Link to="week" icon="calendar" name="This week" note="Matches and race sessions for your follows, with calendar files" />}
         <Link to="catchup" icon="bookmark" name="Weekend catch-up" note="Stories worth a second look. On Home on Sundays." />
       </section>
       <section className="group">

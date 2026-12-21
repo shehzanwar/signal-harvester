@@ -161,6 +161,11 @@ p { text-wrap: pretty; }
 .race .small a { text-decoration: underline; }
 .credit { color: var(--soft); font-size: 12px; margin-top: 6px; }
 
+.week-entry { padding: 4px 0 12px; border-bottom: 1px solid var(--line); }
+.week-entry .outline { min-height: 44px; font-size: 14px; }
+.heat { font-weight: 700; color: var(--accent); }
+.heat.rising::before { content: "▲ "; }
+
 /* ── the end, empty states, notices ─────────────────────────────────────── */
 .end { text-align: center; padding: 48px 24px 40px; }
 .end h2 { font: 700 28px var(--serif); }

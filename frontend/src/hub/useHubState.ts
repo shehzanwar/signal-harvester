@@ -11,6 +11,7 @@ import { useReadingStreak } from "../hooks/useReadingStreak";
 import { articleFeatures, getWeights, rawAffinity } from "../lib/affinity";
 import { week as lastWeek } from "../lib/following";
 import { buildStories, forYou, isNew, mustKnow, yourTeams, type FollowInfo, type Story } from "../lib/home";
+import { momentum, type Momentum } from "../lib/momentum";
 import { muteReason } from "../lib/personal";
 import { usePrefs } from "../lib/prefs";
 import { IS_PRIVATE } from "../lib/session";
@@ -118,6 +119,12 @@ export function useHubState(showToast: (message: string, undo: () => void) => vo
     return (id: string) => byId.get(id);
   }, [today]);
 
+  // Counted at the edition's own time, so a day-old edition isn't called quiet.
+  const trends = useMemo(() => {
+    const edition = recent.reduce((t, a) => Math.max(t, Date.parse(a.fetched_at) || 0), 0);
+    return edition ? momentum(recent, edition) : new Map<string, Momentum>();
+  }, [recent]);
+
   const markMany = useCallback(
     (ids: Iterable<string>, how: "read" | "save") => {
       const have = how === "read" ? readIds : savedIds;
@@ -139,7 +146,7 @@ export function useHubState(showToast: (message: string, undo: () => void) => vo
     noise: todayArticles.filter((a) => a.tier === "NOISE").length,
     ...home,
     find, storyOf,
-    since, isNew: (story) => isNew(story, since), learned,
+    since, isNew: (story) => isNew(story, since), trend: (story) => trends.get(story.lead.id) ?? null, learned,
     readIds, savedIds, toggleRead: toggleReadTracked, toggleSave: toggleSaveTracked, markMany,
     prefs, updatePrefs, replacePrefs,
     streak: { current: streak?.current ?? 0, weeklyRead: streak?.weeklyRead ?? 0 },
