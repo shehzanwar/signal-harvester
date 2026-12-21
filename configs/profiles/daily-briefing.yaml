@@ -756,6 +756,19 @@ follows:
     names: ["verstappen"]
     not: ["jos verstappen"]
 
+# Fixtures, scores and F1 weekends on the private site (harvester/scores/). Needs
+# FOOTBALL_DATA_API_KEY and BALLDONTLIE_API_KEY in .env and in Cloudflare (see
+# docs/private-site.md); F1 needs no key. Only teams still followed are asked about.
+scores:
+  enabled: false
+  teams:
+    manchester-united: {source: football-data, team_id: 66}
+    fc-barcelona: {source: football-data, team_id: 81}
+    real-madrid: {source: football-data, team_id: 86}
+    la-lakers: {source: nba, abbreviation: LAL}
+    san-francisco-49ers: {source: nfl, abbreviation: SF}
+  f1_follows: [formula-1, red-bull-racing, max-verstappen]
+
 # Letterboxd/Trakt taste profile for the "Screen" niche (Part 2 of the
 # niches proposal). Letterboxd uses its public diary RSS — no key needed.
 # Trakt needs a TRAKT_CLIENT_ID env var (free app registration at

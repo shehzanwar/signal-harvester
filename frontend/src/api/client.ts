@@ -1,4 +1,5 @@
 import type { Personal } from "../lib/personal";
+import type { ScoresFile, Update } from "../lib/scores";
 import { IS_PRIVATE, privateFetch } from "../lib/session";
 import type {
   ArticleDetail,
@@ -109,6 +110,16 @@ export const api = {
   // People and places named this week, as [name, stories].
   names: (): Promise<{ names: [string, number][] } | null> =>
     owners<{ names: [string, number][] }>("names.json", (n) => Array.isArray(n.names)),
+
+  // Fixtures and scores. Not there when the switch is off.
+  scores: (): Promise<ScoresFile | null> =>
+    owners<ScoresFile>("scores.json", (s) => !!s.sources),
+
+  // Scores since the morning, from the site's own function; never kept on the phone.
+  liveScores: (): Promise<{ updates: Record<string, Update> }> =>
+    fetch("/api/scores", { redirect: "manual", cache: "no-store" })
+      .then((res) => (res.ok ? (res.json() as Promise<{ updates: Record<string, Update> }>) : null))
+      .then((data) => data ?? { updates: {} }),
 
   meta: (): Promise<StaticMeta | null> =>
     IS_STATIC ? getStatic<StaticMeta>("meta.json").catch(() => null) : Promise.resolve(null),

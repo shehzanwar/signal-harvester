@@ -144,6 +144,44 @@ then uploads the private site. You get an ntfy alert when:
   page over the site and deletes the exposed deployments;
 - usage passes 80% of a free-plan limit.
 
+## Fixtures and scores (optional)
+
+Cards under **Your teams** for the followed football clubs, the Lakers, the 49ers
+and Formula 1. Off unless `scores.enabled` is `true` in the profile.
+
+1. Make two free accounts: [football-data.org](https://www.football-data.org/client/register)
+   and [BALLDONTLIE](https://www.balldontlie.io). Neither free plan needs a card;
+   stop if one asks. F1 comes from Jolpica and needs no account.
+2. Put each key in `.env` as `FOOTBALL_DATA_API_KEY` and `BALLDONTLIE_API_KEY`.
+3. Give the site the same two, for live scores. Each command asks for the value:
+
+   ```powershell
+   node cloudflare\node_modules\wrangler\bin\wrangler.js pages secret put FOOTBALL_DATA_API_KEY --project-name <name>
+   ```
+
+   ```powershell
+   node cloudflare\node_modules\wrangler\bin\wrangler.js pages secret put BALLDONTLIE_API_KEY --project-name <name>
+   ```
+
+4. Check them, then set `scores.enabled: true`:
+
+   ```powershell
+   .venv\Scripts\python.exe -m harvester scores-check
+   ```
+
+The PC fetches fixtures and results each morning. The site's `/api/scores`
+function fills in the rest, asking one source at most once every 5 minutes:
+
+- while a followed team plays;
+- after a match whose final result nobody has read yet, when the app is opened or
+  brought back, until 24 hours after kick-off. Live matches go first.
+
+It keeps the answers in the D1 database, in a table it creates itself.
+
+Terms: all three are for personal, non-commercial use here, and the scores stay on
+the private site. football-data.org's free scores are delayed and its terms require
+the credit shown on the cards; Jolpica's data is CC BY-NC-SA 4.0 and is credited.
+
 ## If something goes wrong
 
 - **"Sign in again" in the app:** your 30 days are up. Tap it.

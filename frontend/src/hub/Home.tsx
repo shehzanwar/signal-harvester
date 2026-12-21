@@ -7,6 +7,7 @@ import { useHub } from "./context";
 import { when } from "./format";
 import { Icon } from "./Icon";
 import { More, Row } from "./Row";
+import { ScoreCards, useScoreCards } from "./Scores";
 import { href } from "./route";
 
 export function Home() {
@@ -15,6 +16,7 @@ export function Home() {
   const [allMust, setAllMust] = useState(false);
   const [allTeams, setAllTeams] = useState(false);
   const sunday = new Date().getDay() === 0 ? catchUp(hub.recent, hub.readIds) : [];
+  const scores = useScoreCards();
   const memory = onThisDay(hub.recent, hub.memories)[0];
   // Stories one outlet reported that Home isn't already showing.
   const onHome = new Set(
@@ -61,9 +63,10 @@ export function Home() {
         </section>
       )}
 
-      {teams.groups.length > 0 && (
+      {(teams.groups.length > 0 || scores.matches.length > 0 || scores.race) && (
         <section className="sec" id="sec-2">
           <h2>Your teams</h2>
+          <ScoreCards {...scores} />
           {teams.groups.map((g) => (
             <div key={g.follow.id}>
               <h3 className="team">{g.follow.label}</h3>
