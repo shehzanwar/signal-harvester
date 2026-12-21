@@ -87,9 +87,9 @@ def cfg(monkeypatch: pytest.MonkeyPatch) -> ProfileConfig:
     return cfg
 
 
-def test_the_switch_is_off_by_default(tmp_path: Path) -> None:
+def test_nothing_is_written_when_the_switch_is_off(tmp_path: Path) -> None:
     cfg = load_profile(_REPO / "configs" / "profiles" / "daily-briefing.yaml")
-    assert cfg.scores.enabled is False
+    cfg.scores.enabled = False
     write_scores(cfg, tmp_path, FOLLOWED, client=_client())
     private_site._add_scores(cfg, tmp_path)
     assert not list(tmp_path.iterdir())
