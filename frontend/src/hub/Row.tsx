@@ -72,10 +72,12 @@ interface Props {
   /** What the story is here for, shown first in the small line. */
   label?: string;
   tier?: boolean;
+  /** Show "New story" or "Rising" (Home only). */
+  trend?: boolean;
   observe?: (el: HTMLElement | null) => void;
 }
 
-export function Row({ article, story: given, variant = "slim", label, tier, observe }: Props) {
+export function Row({ article, story: given, variant = "slim", label, tier, trend, observe }: Props) {
   const hub = useHub();
   const story = given ?? hub.storyOf(article.id); // the same outlet count on every screen
   const read = hub.readIds.has(article.id);
@@ -86,6 +88,7 @@ export function Row({ article, story: given, variant = "slim", label, tier, obse
   );
   const outlets = story?.outlets.length ?? article.cluster_sources?.length ?? 1;
   const film = filmMark(article);
+  const heat = trend && story ? hub.trend(story) : null;
   const [revealed, setRevealed] = useState(false);
   // Lesser muted stories are left out of the lists; a Critical one is folded.
   // Judged on the report shown, which is a muted one only when there is no other.
@@ -121,6 +124,7 @@ export function Row({ article, story: given, variant = "slim", label, tier, obse
         {variant !== "slim" && article.enrich_summary && <p>{article.enrich_summary}</p>}
         <span className="meta">
           {story && hub.isNew(story) && <span className="new">New</span>}
+          {heat && <span className={`heat ${heat}`}>{heat === "new" ? "New story" : "Rising"}</span>}
           {!tier && level === "T1" && <span className="crit">Critical</span>}
           {!tier && level === "T2" && <span className="notable">Notable</span>}
           {tier && <span><span className={`tag ${article.tier.toLowerCase()}`}>{article.tier}</span></span>}

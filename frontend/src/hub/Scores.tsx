@@ -36,7 +36,7 @@ export function ScoreCards({ matches, race, now }: ScoreData) {
   );
 }
 
-function MatchCard({ card }: { card: Card }) {
+export function MatchCard({ card }: { card: Card }) {
   const { recent } = useHub();
   const { match, follow, phase, asOf } = card;
   const scored = match.home_score !== null && match.away_score !== null;
@@ -94,7 +94,7 @@ function Standings({ title, rows }: { title: string; rows: Standing[] }) {
   );
 }
 
-function RaceCard({ race, now }: { race: Weekend; now: number }) {
+export function RaceCard({ race, now }: { race: Weekend; now: number }) {
   const { next, last } = race;
   return (
     <article className="score race">

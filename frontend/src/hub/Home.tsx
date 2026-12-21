@@ -9,6 +9,7 @@ import { Icon } from "./Icon";
 import { More, Row } from "./Row";
 import { ScoreCards, useScoreCards } from "./Scores";
 import { href } from "./route";
+import { IS_PRIVATE } from "../lib/session";
 
 export function Home() {
   const hub = useHub();
@@ -53,8 +54,8 @@ export function Home() {
       {must.top.length > 0 && (
         <section className="sec" id="sec-1">
           <h2>Must know</h2>
-          {must.top.map((s, i) => <Row key={s.id} article={s.lead} story={s} variant={i === 0 ? "lead" : "full"} />)}
-          {allMust && must.rest.map((s) => <Row key={s.id} article={s.lead} story={s} />)}
+          {must.top.map((s, i) => <Row trend key={s.id} article={s.lead} story={s} variant={i === 0 ? "lead" : "full"} />)}
+          {allMust && must.rest.map((s) => <Row trend key={s.id} article={s.lead} story={s} />)}
           {must.rest.length > 0 && (
             <More onClick={() => setAllMust((v) => !v)}>
               {allMust ? "Show fewer" : `${must.rest.length} more important stories`}
@@ -67,10 +68,11 @@ export function Home() {
         <section className="sec" id="sec-2">
           <h2>Your teams</h2>
           <ScoreCards {...scores} />
+          {IS_PRIVATE && (scores.matches.length > 0 || scores.race) && <More href={href("week")}>This week</More>}
           {teams.groups.map((g) => (
             <div key={g.follow.id}>
               <h3 className="team">{g.follow.label}</h3>
-              {g.items.map(({ story, article }) => <Row key={story.id} article={article} story={story} />)}
+              {g.items.map(({ story, article }) => <Row trend key={story.id} article={article} story={story} />)}
             </div>
           ))}
           {allTeams && hub.follows.map((follow) => {
@@ -78,7 +80,7 @@ export function Home() {
             return more.length > 0 && (
               <div key={follow.id}>
                 <h3 className="team">More {follow.label}</h3>
-                {more.map((s) => <Row key={s.id} article={s.headlines[follow.id] ?? s.lead} story={s} />)}
+                {more.map((s) => <Row trend key={s.id} article={s.headlines[follow.id] ?? s.lead} story={s} />)}
               </div>
             );
           })}
@@ -94,7 +96,7 @@ export function Home() {
         <section className="sec" id="sec-3">
           <h2>For you</h2>
           {forYou.top.filter((x) => !allMust || !must.rest.includes(x.story)).map(({ story, label }) => (
-            <Row key={story.id} article={story.lead} story={story} label={label} />
+            <Row trend key={story.id} article={story.lead} story={story} label={label} />
           ))}
           {forYou.rest.length > 0 && <More href={href("foryou")}>{forYou.rest.length} more for you</More>}
         </section>

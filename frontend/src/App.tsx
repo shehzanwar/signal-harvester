@@ -12,6 +12,7 @@ import { FollowingScreen } from "./hub/Following";
 import { ForYouScreen, MoreScreen, SavedScreen, SearchScreen } from "./hub/Lists";
 import { useRoute, type Route } from "./hub/route";
 import { Story } from "./hub/Story";
+import { MatchScreen, WeekScreen } from "./hub/Week";
 import { useHubState } from "./hub/useHubState";
 import { useKeys } from "./hub/useKeys";
 import { useDetailPanel } from "./hooks/useDetailPanel";
@@ -42,6 +43,8 @@ function Screen({ page }: { page: Route }) {
     case "more": return <MoreScreen />;
     case "all": return <AllScreen />;
     case "briefing": return <BriefingScreen />;
+    case "week": return <WeekScreen />;
+    case "match": return <MatchScreen id={page.arg} />;
     case "list": return <ListScreen kind={page.arg} />;
   }
   const Panel = PANELS[page.screen as keyof typeof PANELS];
