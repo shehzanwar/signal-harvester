@@ -12,6 +12,7 @@ import { FollowingScreen } from "./hub/Following";
 import { ForYouScreen, MoreScreen, SavedScreen, SearchScreen } from "./hub/Lists";
 import { useRoute, type Route } from "./hub/route";
 import { Story } from "./hub/Story";
+import { ThreadScreen } from "./hub/Thread";
 import { MatchScreen, WeekScreen } from "./hub/Week";
 import { useHubState } from "./hub/useHubState";
 import { useKeys } from "./hub/useKeys";
@@ -38,6 +39,7 @@ function Screen({ page }: { page: Route }) {
     case "s": return <SectionScreen key={page.arg} name={page.arg} />;
     case "foryou": return <ForYouScreen />;
     case "following": return <FollowingScreen id={page.arg} />;
+    case "thread": return <ThreadScreen key={page.arg} id={page.arg} />;
     case "saved": return <SavedScreen />;
     case "search": return <SearchScreen />;
     case "more": return <MoreScreen />;

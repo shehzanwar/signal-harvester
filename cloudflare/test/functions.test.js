@@ -168,6 +168,15 @@ test("the A4 taps are accepted, and only settings may be long", async () => {
   assert.equal((await record({ request: post(tooLong), env })).status, 400);
 });
 
+test("the story taps are accepted", async () => {
+  const env = { DB: fakeDb() };
+  const value = JSON.stringify({ name: "x".repeat(60), needs: ["y".repeat(80)], also: ["z".repeat(80)], only: ["sports"] });
+  assert.ok(value.length > 200 && value.length <= 600);
+  assert.equal((await record({ request: post({ ...TAP, action: "follow_story", value }), env })).status, 200);
+  const stop = { ...TAP, id: TAP.id.slice(0, -1) + 9, action: "unfollow_story", value: "vantor" };
+  assert.equal((await record({ request: post(stop), env })).status, 200);
+});
+
 // ── scores ───────────────────────────────────────────────────────────────────
 
 const cases = JSON.parse(

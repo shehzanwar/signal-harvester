@@ -2,6 +2,7 @@
 // last export, plus the taps the PC had not pulled by then. The same rules as
 // harvester/personal.py and saves.py; tests/fixtures/follow_cases.json checks both.
 import { covers, matcher, normalise, tappedFollow, type Follow } from "./follows.ts";
+import { MAX_STORIES, storyFromTap, type StoryDef } from "./stories.ts";
 
 export interface Personal {
   pulled_at: string | null;
@@ -9,6 +10,8 @@ export interface Personal {
   mutes: { tags: string[]; sources: string[] };
   /** Article ids. Absent in data built before saves were kept. */
   saved?: string[];
+  /** Followed stories. Absent in data built before there were any. */
+  stories?: StoryDef[];
   weights: {
     tags: Record<string, number>;
     follows: Record<string, number>;
@@ -87,6 +90,7 @@ export function replay(base: Personal, taps: ReplayTap[], now = new Date()): Per
   const saved = new Set(base.saved);
   const votes: { sign: number; tap: ReplayTap }[] = [];
   const settings: string[] = [];
+  const stories = new Map((base.stories ?? []).map((s) => [s.id, s]));
 
   for (const tap of liveTaps(taps)) {
     const value = (tap.value ?? "").trim();
@@ -96,6 +100,14 @@ export function replay(base: Personal, taps: ReplayTap[], now = new Date()): Per
       for (const f of hit) f.active = action === "follow";
       const added = action === "follow" && !hit.length ? tappedFollow(value) : null;
       if (added) follows.push({ ...added, active: true });
+    } else if (action === "follow_story") {
+      const story = storyFromTap(value, tap.created_at);
+      const held = story && stories.get(story.id);
+      if (story && (held || stories.size < MAX_STORIES)) {
+        stories.set(story.id, held ? { ...story, since: held.since } : story);
+      }
+    } else if (action === "unfollow_story") {
+      stories.delete(value);
     } else if (action === "follow_settings") {
       settings.push(value);
     } else if (action === "save" && tap.article_id) {
@@ -158,6 +170,7 @@ export function replay(base: Personal, taps: ReplayTap[], now = new Date()): Per
     mutes: { tags: [...tags].sort(), sources: [...sources].sort() },
     // Left absent for older data: the phone's own list is then the only one.
     ...(base.saved && { saved: [...saved].sort() }),
+    stories: [...stories.values()],
     weights,
   };
 }

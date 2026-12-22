@@ -16,7 +16,7 @@ const BAR: { screen: string; label: string; icon: IconName }[] = [
 const UNDER_MORE = ["more", "all", "search", "blindspots", "trends", "stats", "onthisday", "catchup", "settings", "week", "match"];
 
 export function BottomBar({ screen }: { screen: string }) {
-  const current = UNDER_MORE.includes(screen) ? "more" : screen === "following" || screen === "saved" ? screen : "home";
+  const current = UNDER_MORE.includes(screen) ? "more" : screen === "following" || screen === "saved" ? screen : screen === "thread" ? "following" : "home";
   return (
     <nav className="nav" aria-label="Main">
       {BAR.map((item) => (

@@ -13,6 +13,7 @@ import { followable } from "./CardMenu";
 import { useHub } from "./context";
 import { filmMark, when } from "./format";
 import { Icon } from "./Icon";
+import { FollowStory } from "./Thread";
 
 const TIER_NAME: Record<Tier, string> = { T1: "Critical", T2: "Notable", T3: "Background", NOISE: "Noise" };
 
@@ -166,6 +167,16 @@ function Body({ article }: { article: Article }) {
           ))}
         </>
       )}
+
+      <p>
+        <a className="outline" href={`https://www.reddit.com/search/?q=${encodeURIComponent(article.title)}`}
+          target="_blank" rel="noopener noreferrer">
+          <Icon name="search" size={18} />
+          Search Reddit
+        </a>
+      </p>
+
+      <FollowStory article={article} />
 
       {IS_PRIVATE && <Feedback article={article} />}
 

@@ -198,3 +198,16 @@ Block keys from ever being committed (once per clone):
 ```powershell
 git config core.hooksPath .githooks
 ```
+
+## Followed stories
+
+"Follow this story" on a story page keeps one line a day about a name (at most 20 stories). Old articles are deleted
+after a few weeks, so each upload copies the matching days into `followed-stories.json` in the profile's output folder
+(`output/daily-briefing/`), separate from the database. Stopping a story removes it from that file.
+
+- **Missing:** rebuilt from the stories still in the database, so days older than the clean-up are gone.
+- **Damaged:** the previous copy (`followed-stories.bak`) is used and the bad file is kept as `*.corrupt-<time>.json`.
+- A failure here never stops the upload. The file is private: the public demo never has it.
+
+Release note: the story taps need the updated functions, which go up with the next private-site upload. No D1 change.
+

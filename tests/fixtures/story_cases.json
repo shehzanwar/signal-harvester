@@ -1,0 +1,39 @@
+{
+  "comment": "Made-up stories. Both harvester/stories.py and frontend/src/lib/stories.ts must give `expect`: [day, line id, other ids].",
+  "articles": [
+    {"id": "a1", "feed_name": "One", "title": "Vantor wins the vote", "published_at": "2026-12-01T18:00:00+00:00", "tier": "T2", "enrich_summary": "", "tags": [], "category": "world"},
+    {"id": "a2", "feed_name": "Two", "title": "Vantor wins, coalition talks begin", "published_at": "2026-12-01T20:00:00+00:00", "tier": "T2", "enrich_summary": "", "tags": [], "category": "world", "cluster_id": "talks", "cluster_sources": ["Two", "Three", "Four"]},
+    {"id": "a3", "feed_name": "Three", "title": "Talks open as Vantor courts allies", "published_at": "2026-12-01T21:00:00+00:00", "tier": "T1", "enrich_summary": "", "tags": [], "category": "world", "cluster_id": "talks", "cluster_sources": ["Two", "Three", "Four"]},
+    {"id": "a4", "feed_name": "Five", "title": "Markets shrug", "published_at": "2026-12-01T22:00:00+00:00", "tier": "T1", "enrich_summary": "Investors weigh what Vantor means for the budget.", "tags": [], "category": "business"},
+    {"id": "a5", "feed_name": "One", "title": "Vantor's ally walks out", "published_at": "2026-12-03T07:30:00+00:00", "tier": "T3", "enrich_summary": "The Zentrum party left the talks.", "tags": [], "category": "world"},
+    {"id": "a6", "feed_name": "Two", "title": "Parliament sits late", "published_at": "2026-12-04T18:00:00+00:00", "tier": "T1", "enrich_summary": "Vantor was not there.", "tags": [], "category": "world"},
+    {"id": "a7", "feed_name": "Two", "title": "Vantor Road closed for repairs", "published_at": "2026-12-05T18:00:00+00:00", "tier": "NOISE", "enrich_summary": "", "tags": [], "category": "world"},
+    {"id": "a8", "feed_name": "Six", "title": "Vantor signs", "published_at": "2027-03-01T00:00:00+00:00", "fetched_at": "2026-12-06T14:00:00+00:00", "tier": "T2", "enrich_summary": "A Zentrum deal.", "tags": [], "category": "world"}
+  ],
+  "cases": [
+    {
+      "name": "most outlets, then tier; a day nothing names in a headline has no line; late evening is the day before in UTC terms",
+      "tap": {"name": "Vantor"},
+      "expect": [
+        ["2026-12-06", "a8", []],
+        ["2026-12-02", "a5", []],
+        ["2026-12-01", "a3", ["a1", "a4"]]
+      ]
+    },
+    {
+      "name": "a second name must be mentioned",
+      "tap": {"name": "Vantor", "needs": ["Zentrum", "no such word"]},
+      "expect": [["2026-12-06", "a8", []], ["2026-12-02", "a5", []]]
+    },
+    {
+      "name": "limited to a section",
+      "tap": {"name": "Vantor", "only": ["business"]},
+      "expect": []
+    },
+    {
+      "name": "another name for it",
+      "tap": {"name": "Zentrum", "also": ["coalition talks"]},
+      "expect": [["2026-12-01", "a2", []]]
+    }
+  ]
+}

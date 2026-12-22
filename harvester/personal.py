@@ -20,6 +20,7 @@ from harvester.config import FollowConfig
 from harvester.follows import Follow, Matcher, covers, normalise, tapped_follow
 from harvester.saves import live_taps, saved_from
 from harvester.store.db import Database
+from harvester.stories import MAX_STORIES, FollowedStory, story_from_tap
 
 MAX_ALSO = 3
 TAG_STEP = FOLLOW_STEP = 0.25
@@ -51,6 +52,9 @@ class State:
     tag_weights: dict[str, float] = field(default_factory=dict)
     follow_weights: dict[str, float] = field(default_factory=dict)
     source_weights: dict[str, float] = field(default_factory=dict)
+    # Followed stories by id, and the ids the owner has stopped following.
+    stories: dict[str, FollowedStory] = field(default_factory=dict)
+    dropped_stories: set[str] = field(default_factory=set)
     # When the newest stored tap was pulled; the phone applies what it sent later.
     pulled_at: str | None = None
 
@@ -72,6 +76,7 @@ class State:
             ],
             "mutes": {"tags": sorted(self.muted_tags), "sources": sorted(self.muted_sources)},
             "saved": sorted(self.saved),
+            "stories": [s.as_dict() for s in self.stories.values()],
             "weights": {
                 "tags": self.tag_weights,
                 "follows": self.follow_weights,
@@ -114,6 +119,11 @@ def replay(
         action, value = tap["action"], (tap.get("value") or "").strip()
         if action in ("follow", "unfollow"):
             _apply_follow(state, action, value)
+        elif action == "follow_story":
+            _follow_story(state, value, tap["created_at"])
+        elif action == "unfollow_story":
+            if state.stories.pop(value, None) or value:
+                state.dropped_stories.add(value)
         elif action == "follow_settings":
             settings.append(value)
         elif action in ("more", "less"):
@@ -172,6 +182,18 @@ def _apply_follow(state: State, action: str, value: str) -> None:
     elif new := tapped_follow(value):
         state.follows[new.id] = new
         state.inactive.discard(new.id)
+
+
+def _follow_story(state: State, value: str, created_at: str) -> None:
+    """Start following a story, or change the names of one already followed."""
+    story = story_from_tap(value, created_at)
+    if story is None:
+        return
+    held = state.stories.get(story.id)
+    if held is None and len(state.stories) >= MAX_STORIES:
+        return
+    state.stories[story.id] = replace(story, since=held.since) if held else story
+    state.dropped_stories.discard(story.id)
 
 
 def _strings(value: Any) -> list[str]:

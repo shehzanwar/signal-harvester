@@ -27,6 +27,7 @@ from harvester.notify import notify
 from harvester.personal import load_state, profile_follows
 from harvester.scores.fetch import write_scores
 from harvester.store.db import Database
+from harvester.story_export import write_stories
 
 log = logging.getLogger(__name__)
 
@@ -313,6 +314,15 @@ def _add_scores(cfg: ProfileConfig, data: Path) -> None:
         print(f"  (no scores this time: {exc})")
 
 
+def _add_stories(cfg: ProfileConfig, data: Path) -> None:
+    """Followed stories: keep their days and add them to the site. Never stops the upload."""
+    try:
+        write_stories(cfg, data)
+    except Exception as exc:  # the site goes up with or without them
+        log.warning("private_site: no followed stories this time: %s", exc)
+        print(f"  (no followed stories this time: {exc})")
+
+
 # ── the daily upload ──────────────────────────────────────────────────────────
 
 def deploy(
@@ -343,6 +353,7 @@ def deploy(
             export_site(cfg, out_dir=str(work), private=True)
             data = work / "data"
             _add_scores(cfg, data)
+            _add_stories(cfg, data)
             dist = build_frontend()
         stage = assemble(s, dist, data, work)
         if not send:

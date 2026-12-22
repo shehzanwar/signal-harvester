@@ -4,6 +4,7 @@
 import { useMemo } from "react";
 import { keepWeights, recordEngagement } from "../lib/affinity";
 import { normalise } from "../lib/follows";
+import type { StoryDef } from "../lib/stories";
 import type { Prefs } from "../lib/prefs";
 import { noteFollow, sendTap, undoTaps } from "../lib/taps";
 import type { Article, Tier } from "../types";
@@ -24,7 +25,12 @@ export interface Actions {
   follow: (name: string, article?: Article, settings?: Settings) => void;
   unfollow: (follow: { id: string; label: string }, article?: Article) => void;
   adjust: (follow: { id: string; label: string }, settings: Settings) => void;
+  /** Also changes the names of a story already followed: give its id. */
+  followStory: (story: StoryChoice, article?: Article) => void;
+  unfollowStory: (story: { id: string; name: string }) => void;
 }
+
+export type StoryChoice = Pick<StoryDef, "name" | "also" | "needs" | "only"> & { id?: string };
 
 const TIER_WORD: Record<Tier, string> = { T1: "Critical", T2: "Notable", T3: "Background", NOISE: "Noise" };
 const plain = (tag: string) => tag.replace(/_/g, " ");
@@ -93,6 +99,11 @@ export function useActions(
           () => noteFollow(follow.label, true),
         );
       },
+      followStory: (story, article) =>
+        done(story.id ? `Changed ${story.name}` : `Following the story: ${story.name}`,
+          [sendTap("follow_story", article?.id ?? null, JSON.stringify(story), article)]),
+      unfollowStory: (story) =>
+        done(`Stopped following ${story.name}`, [sendTap("unfollow_story", null, story.id)]),
       adjust: (follow, settings) =>
         done(`Changed ${plain(follow.label)}`,
           [sendTap("follow_settings", null, JSON.stringify({ name: follow.id, ...settings }))]),
