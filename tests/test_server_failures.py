@@ -27,8 +27,8 @@ _GOOD = json.dumps({
 
 class FakeServer(ThreadingHTTPServer):
     """`plan(n)` says what the n-th completion request gets: "ok", "bad" (not JSON),
-    "500", "drop" (connection closed) or "hang" (no reply in time). Once `gone` is
-    set, nothing is answered at all."""
+    "500", "drop" (connection closed), "hang" (no reply in time) or "gone" (the
+    server stops). Once `gone` is set, nothing is answered at all."""
 
     daemon_threads = True
 
@@ -37,12 +37,19 @@ class FakeServer(ThreadingHTTPServer):
         self.plan = plan
         self.gone = threading.Event()
         self.release = threading.Event()
+        self.may_stop = lambda: True
         self.stories = 0
         self._lock = threading.Lock()
         threading.Thread(target=self.serve_forever, daemon=True).start()
 
     def handle_error(self, request, client_address) -> None:
         pass
+
+    def stop(self) -> None:
+        deadline = time.monotonic() + 5
+        while not self.may_stop() and time.monotonic() < deadline:
+            time.sleep(0.005)
+        self.gone.set()
 
     def next_action(self) -> str:
         with self._lock:
@@ -81,7 +88,8 @@ class _Handler(BaseHTTPRequestHandler):
         else:
             action = self.server.next_action()
         if action == "gone":
-            self.server.gone.set()
+            self.server.stop()
+            self.close_connection = True
         elif action == "drop":
             self.close_connection = True
         elif action == "hang":
@@ -107,7 +115,8 @@ def harness(tmp_path, monkeypatch):
         lambda title, message, priority="default", tags=None: alerts.append((title, message, priority)),
     )
 
-    def run(plan, *, stories: int = 12, concurrency: int = 1, pause_secs: float = 0):
+    def run(plan, *, stories: int = 12, concurrency: int = 1, pause_secs: float = 0,
+            recorded_before_stop: int = 0):
         server = FakeServer(plan)
         servers.append(server)
         cfg = ProfileConfig.model_validate({
@@ -129,6 +138,7 @@ def harness(tmp_path, monkeypatch):
         for art in new:
             db.update_extracted(art["id"], "An OpenSSL vulnerability affects the TLS handshake.")
         ctx = RunContext.start(cfg)
+        server.may_stop = lambda: ctx.counts["enriched"] >= recorded_before_stop
         enrich_stage.enrich_articles(ctx)
         with db._conn() as con:
             rows = [tuple(r) for r in con.execute("SELECT status, retry_count FROM articles")]
@@ -154,8 +164,14 @@ def _dies_after(good: int, how: str = "drop"):
 
 
 @pytest.mark.parametrize("concurrency", [1, 4])
-def test_stopped_server_stops_the_run_and_costs_no_retries(harness, concurrency):
-    counts, rows, alerts = harness(_dies_after(3, "gone"), stories=30, concurrency=concurrency)
+def test_stopped_server_stops_the_run_and_costs_no_retries(harness, monkeypatch, concurrency):
+    # A real server takes seconds of retries to fail a story, so the replies it sent
+    # before stopping are recorded first. With no retry wait, this one must hold the
+    # stop until then, or a late success confirms the failures as the stories' own.
+    monkeypatch.setattr("harvester.enrich.client._REQUEST_TIMEOUT", 10)  # outlasts the hold
+    counts, rows, alerts = harness(
+        _dies_after(3, "gone"), stories=30, concurrency=concurrency, recorded_before_stop=3,
+    )
     assert rows.count(("enriched", 0)) == 3
     assert rows.count(("extracted", 0)) == 27  # waiting for the next run, no retry spent
     assert counts["failed"] == 0
