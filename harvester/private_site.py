@@ -23,6 +23,7 @@ import httpx
 from harvester.cloudflare_api import Api, CloudflareError, Settings
 from harvester.config import ProfileConfig
 from harvester.export import export_site
+from harvester.house.fetch import write_house_trades
 from harvester.notify import notify
 from harvester.personal import load_state, profile_follows
 from harvester.scores.fetch import write_scores
@@ -313,6 +314,19 @@ def _add_scores(cfg: ProfileConfig, data: Path) -> None:
         print(f"  (no scores this time: {exc})")
 
 
+# ── House trades ──────────────────────────────────────────────────────────────
+
+def _add_house_trades(cfg: ProfileConfig, data: Path) -> None:
+    """House members' reported trades. Never stops the upload."""
+    if not cfg.house_trades.enabled:
+        return
+    try:
+        write_house_trades(cfg, data)
+    except Exception as exc:  # the site goes up with or without them
+        log.warning("private_site: no House trades this time: %s", exc)
+        print(f"  (no House trades this time: {exc})")
+
+
 # ── the daily upload ──────────────────────────────────────────────────────────
 
 def deploy(
@@ -343,6 +357,7 @@ def deploy(
             export_site(cfg, out_dir=str(work), private=True)
             data = work / "data"
             _add_scores(cfg, data)
+            _add_house_trades(cfg, data)
             dist = build_frontend()
         stage = assemble(s, dist, data, work)
         if not send:

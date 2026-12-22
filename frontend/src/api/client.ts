@@ -1,3 +1,4 @@
+import type { HouseFile } from "../lib/house";
 import type { Personal } from "../lib/personal";
 import type { ScoresFile, Update } from "../lib/scores";
 import { IS_PRIVATE, privateFetch } from "../lib/session";
@@ -114,6 +115,10 @@ export const api = {
   // Fixtures and scores. Not there when the switch is off.
   scores: (): Promise<ScoresFile | null> =>
     owners<ScoresFile>("scores.json", (s) => !!s.sources),
+
+  // House members' reported trades. Not there when the switch is off.
+  houseTrades: (): Promise<HouseFile | null> =>
+    owners<HouseFile>("house_trades.json", (h) => Array.isArray(h.filings)),
 
   // Scores since the morning, from the site's own function; never kept on the phone.
   liveScores: (): Promise<{ updates: Record<string, Update> }> =>
