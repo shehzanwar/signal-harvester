@@ -10,7 +10,7 @@ from pathlib import Path
 import httpx
 import pytest
 
-from harvester.insiders import fetch, lines, rows
+from harvester.insiders import fetch, lines, names, rows
 from harvester.keyed import Api, SourceError, Stop, read_state
 
 NOW = datetime(2027, 1, 13, 14, 0, tzinfo=UTC)  # a Wednesday
@@ -273,7 +273,7 @@ def collect(tmp_path: Path, client: httpx.Client, *, now: datetime = NOW) -> dic
 def test_a_night_reads_the_window_and_shows_the_newest_day_first(tmp_path):
     got = collect(tmp_path, source({DAY: [raw()]}))
     assert got["as_of"] == DAY and got["source"] == "Form4API"
-    assert [x["who"] for x in got["days"][0]["lines"]] == ["Doe Jane"]
+    assert [x["who"] for x in got["days"][0]["lines"]] == ["Jane Doe"]
     assert len(got["days"]) == fetch.SHOWN_DAYS
     saved = (tmp_path / "s.json").read_text(encoding="utf-8")
     assert "SECRET" not in saved and "SECRET" not in str(got)
@@ -299,14 +299,14 @@ def test_a_day_that_fails_keeps_its_last_good_copy(tmp_path):
     collect(tmp_path, source({DAY: [raw()]}))
     broken = httpx.Client(transport=httpx.MockTransport(lambda r: httpx.Response(500)))
     got = collect(tmp_path, broken, now=NOW + timedelta(hours=1))
-    assert [x["who"] for x in got["days"][0]["lines"]] == ["Doe Jane"]
+    assert [x["who"] for x in got["days"][0]["lines"]] == ["Jane Doe"]
 
 
 def test_a_reply_full_of_bad_rows_does_not_replace_a_good_day(tmp_path):
     collect(tmp_path, source({DAY: [raw()]}))
     bad = [raw(isDirector=None, n=n) for n in range(1, 8)]
     got = collect(tmp_path, source({DAY: bad}))
-    assert [x["who"] for x in got["days"][0]["lines"]] == ["Doe Jane"]
+    assert [x["who"] for x in got["days"][0]["lines"]] == ["Jane Doe"]
 
 
 def test_the_first_night_stays_inside_the_cap_and_later_nights_are_cheaper(tmp_path):
@@ -329,3 +329,62 @@ def test_with_nothing_ever_read_there_is_nothing_to_write(tmp_path):
 def test_without_a_key_nothing_is_asked(tmp_path):
     with pytest.raises(SourceError, match="FORM4API_KEY"):
         fetch.collect(keys={}, state_path=tmp_path / "s.json")
+
+
+def test_a_sale_and_a_purchase_by_one_person_at_one_price_are_both_left_out():
+    # Shares moved to their own trust: more on one side than the other, plus a real
+    # purchase at another price, which stays.
+    moved = [trade(sharesAmount=100_000), trade(transactionCode="S", sharesAmount=4_000_000),
+             trade(sharesAmount=200_000, pricePerShare=21.0, sharesOwnedAfter=9)]
+    got = shown(moved)
+    assert [(x["type"], x["value"]) for x in got] == [("buy", 4_200_000)]
+
+
+def test_a_transfer_does_not_count_towards_a_group():
+    bought = [buyer(1, price=18), buyer(2, price=19), buyer(3, price=21)]
+    assert [x["type"] for x in shown(bought)] == ["group"]
+    assert shown([*bought, buyer(3, price=21, transactionCode="S")]) == []
+
+
+def test_another_persons_sale_at_the_same_price_takes_nothing_out():
+    got = shown([trade(sharesAmount=100_000),
+                 trade(n=2, insiderName="Roe Richard", transactionCode="S",
+                       sharesAmount=4_000_000, sharesOwnedAfter=9)])
+    assert [x["type"] for x in got] == ["buy", "sale"]
+
+
+@pytest.mark.parametrize("filed, written", [
+    ("DUNLAP MICHAEL S", "Michael S. Dunlap"),
+    ("Buckley Peter J.", "Peter J. Buckley"),
+    ("Troim Tor Olav", "Tor Olav Troim"),
+    ("MCDONALD JOHN A JR", "John A. McDonald Jr."),
+    ("Smith, Jane, III", "Jane Smith III"),
+    ("VAN DER BERG JAN", "Jan Van Der Berg"),
+    ("O'BRIEN SEAN", "Sean O'Brien"),
+    ("Smith J Robert", "Smith J. Robert"),  # could read either way: the SEC's order
+    ("John A Smith", "John A. Smith"),
+    ("Sousa Mauad Bruno", "Sousa Mauad Bruno"),  # two surnames, or so it may be
+    ("Hess Michael Bernard", "Michael Bernard Hess"),
+])
+def test_a_persons_name_is_turned_round_only_when_the_order_is_clear(filed, written):
+    assert names.person(filed) == written
+
+
+def test_an_unrecognised_large_holder_keeps_the_order_unless_it_ends_in_an_initial():
+    assert names.person("Abu Dhabi Authority", sure=False) == "Abu Dhabi Authority"
+    assert names.person("DOE JANE Q", sure=False) == "Jane Q. Doe"
+
+
+@pytest.mark.parametrize("filed, written", [
+    ("NELNET, INC.", "Nelnet, Inc."),
+    ("CRH PUBLIC LTD CO", "CRH Public Ltd Co"),
+    ("BANK OF AMERICA CORP", "Bank of America Corp"),
+    ("MACY'S, INC.", "Macy's, Inc."),
+    ("EXECUTIVE CHAIR & CEO", "Executive Chair & CEO"),
+    ("KNOT Offshore Partners LP", "KNOT Offshore Partners LP"),
+    ("McDonald's Corp", "McDonald's Corp"),
+    ("REPUBLIC BANCORP INC /KY/", "Republic Bancorp Inc"),
+    ("CO-INVEST XV-3, L.P.", "Co-Invest XV-3, L.P."),
+])
+def test_capitals_are_tidied_only_where_there_are_no_small_letters(filed, written):
+    assert names.capitals(filed) == written

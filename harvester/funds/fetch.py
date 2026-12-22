@@ -79,6 +79,7 @@ def update(api: Api, state: dict[str, Any], funds: Sequence[Fund], *, now: datet
         rec = kept.setdefault(fund.cik, {})
         try:
             latest = _quarter_of(api, fund, listed)
+            seen = rec.get("latest")  # the quarter it was on at an earlier read, if any
             rec["latest"] = latest
             rec["checked_at"] = now.isoformat()
             if latest < due_quarter(now.date()).isoformat():
@@ -92,8 +93,8 @@ def update(api: Api, state: dict[str, Any], funds: Sequence[Fund], *, now: datet
                                           {"limit": 500}))
             if had and found["report_date"] < had["report_date"]:
                 raise rows.BadReply("an older quarter than the one already read")
-            # The first reading of a fund isn't news; a quarter that appears later is.
-            if had and found["report_date"] > had["report_date"]:
+            # A fund's first-ever read isn't news; a quarter that appears after one is.
+            if seen and found["report_date"] > (had.get("report_date") or seen):
                 rec["new_on"] = now.date().isoformat()
             rec["quarter"], rec["read_at"] = found, now.isoformat()
         except Stop as exc:

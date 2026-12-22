@@ -118,14 +118,25 @@ export function nameList(names: string[], shown = 3): string {
     : names.join(", ");
 }
 
-/** "Doe Jane bought Acme (ACME), $1.2M". `money` writes the sum. */
-export function lineText(line: InsiderLine, money: (n: number) => string): string {
+/**
+ * An insider's amount is exact, not the floor of a range, so it is rounded: 1,977,600 is
+ * "$2.0M" and 5,049,000,000 is "$5.0B".
+ */
+export function amountUsd(value: number): string {
+  if (value >= 999_950_000) return `$${(value / 1e9).toFixed(1)}B`;
+  if (value >= 999_500) return `$${(value / 1e6).toFixed(1)}M`;
+  if (value >= 1_000) return `$${Math.round(value / 1e3)}K`;
+  return `$${Math.round(value)}`;
+}
+
+/** "Jane Doe bought Acme (ACME), $1.2M". */
+export function lineText(line: InsiderLine): string {
   const company = `${line.company} (${line.ticker})`;
   if (line.type === "group") {
-    return `${line.people} officers and directors bought ${company}, ${money(line.value)}`;
+    return `${line.people} officers and directors bought ${company}, ${amountUsd(line.value)}`;
   }
   const others = line.people > 1 ? ` and ${line.people - 1} ${line.people === 2 ? "other" : "others"}` : "";
-  return `${line.who}${others} ${line.type === "buy" ? "bought" : "sold"} ${company}, ${money(line.value)}`;
+  return `${line.who}${others} ${line.type === "buy" ? "bought" : "sold"} ${company}, ${amountUsd(line.value)}`;
 }
 
 const KINDS: Record<Position["kind"], string> = {

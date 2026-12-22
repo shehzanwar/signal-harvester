@@ -159,3 +159,9 @@ def test_with_nothing_ever_read_there_is_nothing_to_write(tmp_path):
 def test_without_a_key_nothing_is_asked(tmp_path):
     with pytest.raises(SourceError, match="EQUIBLES_API_KEY"):
         fetch.collect(funds=[A], key="", state_path=tmp_path / "s.json")
+
+
+def test_a_fund_that_files_again_after_being_seen_late_is_news(tmp_path):
+    collect(tmp_path, source("2025-09-30"))  # not filed for the quarter that is due
+    got = collect(tmp_path, source("2026-09-30"), now=NOW + timedelta(days=8))
+    assert got["funds"][0]["status"] == "filed" and got["funds"][0]["is_news"] is True

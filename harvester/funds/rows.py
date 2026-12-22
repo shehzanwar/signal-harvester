@@ -4,6 +4,8 @@ from __future__ import annotations
 from datetime import date
 from typing import Any
 
+from harvester.insiders.names import capitals
+
 BUCKETS = {"initiated": "new", "increased": "added", "reduced": "cut", "exited": "sold"}
 _TYPES = ("Common", "Put", "Call", "Principal")
 _QUARTER_ENDS = {(3, 31), (6, 30), (9, 30), (12, 31)}
@@ -45,7 +47,7 @@ def _position(row: Any, bucket: str) -> dict[str, Any]:
     ticker = row.get("ticker")
     move = row.get("deltaValue")
     return {
-        "company": company.strip(),
+        "company": capitals(company.strip(), ticker if isinstance(ticker, str) else ""),
         "ticker": ticker if isinstance(ticker, str) and len(ticker) <= 12 else "",
         # Put and Call are options, counted as the shares under them; Principal is debt in USD.
         "kind": {"Common": "shares", "Put": "put", "Call": "call", "Principal": "debt"}[kind],

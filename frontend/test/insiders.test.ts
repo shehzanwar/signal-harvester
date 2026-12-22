@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import {
-  FRONT, latestLines, lineText, positionText, quarterText, share, type InsiderLine, type InsidersFile,
+  FRONT, amountUsd, latestLines, lineText, positionText, quarterText, share, type InsiderLine, type InsidersFile,
 } from "../src/lib/insiders.ts";
 
 const total = (c: ReturnType<typeof share>) => c.people + c.together + c.insiders + c.funds;
@@ -33,9 +33,8 @@ const line: InsiderLine = {
 };
 
 test("a line says who did what, and a week-old reading is not called new", () => {
-  const money = (n: number) => `$${n / 1e6}M`;
-  assert.equal(lineText(line, money), "Doe Jane bought Acme (ACME), $1.2M");
-  assert.equal(lineText({ ...line, type: "sale", people: 3 }, money),
+  assert.equal(lineText(line), "Doe Jane bought Acme (ACME), $1.2M");
+  assert.equal(lineText({ ...line, type: "sale", people: 3 }),
     "Doe Jane and 2 others sold Acme (ACME), $1.2M");
   const file: InsidersFile = {
     generated_at: "", as_of: "2026-12-09", days: [{ date: "2026-12-09", lines: [line], total: 1 }],
@@ -53,4 +52,12 @@ test("options and debt are counted in their own units", () => {
 
 test("a fund that stopped filing is dated with the year", () => {
   assert.equal(quarterText("2025-09-30"), "September 2025");
+});
+
+test("exact amounts are rounded, not floored, and billions read as billions", () => {
+  assert.equal(amountUsd(1_977_600), "$2.0M");
+  assert.equal(amountUsd(5_049_000_000), "$5.0B");
+  assert.equal(amountUsd(999_990_000), "$1.0B");
+  assert.equal(amountUsd(999_700), "$1.0M");
+  assert.equal(amountUsd(389_179), "$389K");
 });

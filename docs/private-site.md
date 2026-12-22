@@ -253,7 +253,8 @@ The readers stop themselves at 100 Form4API and 40 Equibles requests a day.
 
 **Insiders.** Large open-market purchases and sales by officers, directors and large holders, from SEC Form 4
 filings, each linked to the filing. A firm is labelled as a firm. A sale says "no advance plan" only where Equibles
-confirmed it. The newest day's lines share the block on Markets with Congress.
+confirmed it. What one person both bought and sold at the same price on the same day is left out: that is shares
+moving between their own holdings. The newest day's lines share the block on Markets with Congress.
 
 **Funds.** What the funds listed under `big_funds.funds` bought, added to, cut and sold in their last 13F. A fund
 takes `compact: true` when it changes hundreds of positions. A fund that has not filed is said so. Markets shows

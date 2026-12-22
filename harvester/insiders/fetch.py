@@ -24,7 +24,7 @@ from urllib.parse import quote
 
 import httpx
 
-from harvester.insiders import lines, rows
+from harvester.insiders import lines, names, rows
 from harvester.keyed import Api, SourceError, Stop, read_state, write_state
 
 log = logging.getLogger(__name__)
@@ -87,7 +87,10 @@ def plan_reads(days: list[str], kept: dict[str, Any]) -> list[tuple[str, str]]:
     missing += [(d, "S") for d in days[REFRESH_DAYS:SHOWN_DAYS] if "S" not in kept.get(d, {})]
     have = [d for d in days[REFRESH_DAYS:] if "P" in kept.get(d, {})]
     again = sorted(have, key=lambda d: (kept[d].get("P_at", ""), d))[:ROTATE_DAYS]
-    return fresh + missing + [(d, "P") for d in again]
+    # Last, with what is left of the day's allowance: older days' sales, without which a
+    # transfer filed as a purchase and a sale can't be told from a purchase.
+    older = [(d, "S") for d in days[SHOWN_DAYS:] if "S" not in kept.get(d, {})]
+    return fresh + missing + [(d, "P") for d in again] + older
 
 
 def update(api: Api, state: dict[str, Any], *, now: datetime) -> int:
@@ -190,6 +193,28 @@ def check_sales(api: Api | None, state: dict[str, Any], trades: list[dict[str, A
             if not (r["code"] == "S" and (r["ticker"], r["who"], r["filed"]) in planned)]
 
 
+def _tidy(found: list[dict[str, Any]]) -> None:
+    """Write names, firms and titles for reading. Matching against sources is done before."""
+    for x in found:
+        x["company"] = names.capitals(x["company"], x["ticker"])
+        if x["type"] == "group":
+            x["names"] = [_tidy_member(n) for n in x["names"]]
+            continue
+        firm = x["kind"] == "firm"
+        x["who"] = (names.capitals(x["who"]) if firm
+                    else names.person(x["who"], sure=x["kind"] in ("officer", "director")))
+        if x["kind"] == "officer":
+            x["role"] = names.capitals(x["role"])
+        x["also"] = [names.capitals(n) if lines.is_firm(n) else names.person(n, sure=False)
+                     for n in x["also"]]
+
+
+def _tidy_member(entry: str) -> str:
+    """A group member, "DOE JANE (Director)": only officers and directors are in groups."""
+    who, _, role = entry.partition(" (")
+    return f"{names.person(who)} ({names.capitals(role[:-1])})"
+
+
 def build(state: dict[str, Any], trades: list[dict[str, Any]], *, now: datetime,
           limits: lines.Limits) -> dict[str, Any]:
     kept = state.get("days") or {}
@@ -206,6 +231,7 @@ def build(state: dict[str, Any], trades: list[dict[str, Any]], *, now: datetime,
                 key = f"{x['ticker']}|{_plain(x['who'])}|{since}|{x['traded']}"
                 # Only these may be shown as made without an advance plan (owner, 2026-12-22).
                 x["plan_checked"] = key in state.get("plans", {})
+        _tidy(found)
         days.append({"date": day, "lines": found, "total": total})
     return {"generated_at": now.strftime("%Y-%m-%dT%H:%M:%SZ"), "source": "Form4API",
             "as_of": shown[0], "days": days}

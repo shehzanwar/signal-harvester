@@ -5,7 +5,6 @@ import {
   kindLabel, lineText, newFilers, nameList, positionText, quarterText,
   type FundCard, type FundsFile, type InsiderLine, type InsidersFile, type Move,
 } from "../lib/insiders";
-import { money } from "../lib/traders";
 import { More } from "./Row";
 import { href } from "./route";
 
@@ -17,7 +16,7 @@ const span = (line: InsiderLine): string =>
 export function InsiderRow({ line, label }: { line: InsiderLine; label?: boolean }) {
   return (
     <a className="trade" {...open(line.url)}>
-      <b>{lineText(line, money)}</b>
+      <b>{lineText(line)}</b>
       <span className="meta">
         {label && <span>Company insiders</span>}
         {line.role && <span>{line.role}</span>}

@@ -85,6 +85,23 @@ def drop_refiled(rows: list[Row]) -> list[Row]:
     return out
 
 
+def drop_transfers(rows: list[Row]) -> list[Row]:
+    """Leave out what one person both bought and sold, same company, day and price.
+
+    That is shares moving between their own holdings, such as into a family trust, filed
+    as a sale and a purchase. Both sides go, even when the sizes differ: the rest of the
+    other side may be in another filing or under a relative's name, so what is left over
+    would not be an honest market trade either. Their trades at other prices stay.
+    """
+    def key(r: Row) -> tuple[Any, ...]:
+        return r["cik"], r["ticker"], r["traded"], round(r["price"], 4)
+
+    sides: dict[tuple[Any, ...], set[str]] = {}
+    for r in rows:
+        sides.setdefault(key(r), set()).add(r["code"])
+    return [r for r in rows if len(sides[key(r)]) == 1]
+
+
 def drop_joint(rows: list[Row]) -> list[Row]:
     """One trade reported by several related filers, kept once, under a person when there is one.
 
@@ -253,7 +270,7 @@ def _worth_showing(x: Line, limits: Limits) -> bool:
 
 def day_lines(rows: list[Row], day: str, limits: Limits) -> tuple[list[Line], int]:
     """What to show for one filing day, best first, and how many passed before the cap."""
-    every = merge_same_price(by_person([r for r in rows if r["filed"] <= day]))
+    every = merge_same_price(by_person([r for r in drop_transfers(rows) if r["filed"] <= day]))
     groups = groups_on([x for x in every if x["code"] == "P"], day, limits)
     grouped = {g["ticker"] for g in groups}
     found: list[Line] = list(groups)
