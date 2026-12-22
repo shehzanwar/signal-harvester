@@ -794,6 +794,26 @@ top_traders:
   # A single $1,000,001 trade is not enough on its own.
   president_min: 1001000
 
+# Company insiders' large open-market trades (harvester/insiders) and what the named
+# funds changed last quarter (harvester/funds). Private site only. Both need keys in .env:
+# FORM4API_KEY and EQUIBLES_API_KEY.
+company_insiders:
+  enabled: true
+big_funds:
+  enabled: true
+  funds:
+    - {name: Berkshire Hathaway, cik: "1067983"}
+    # Its holdings have been in its public parent's filing since mid-2026.
+    - {name: Pershing Square, cik: "2026053"}
+    - {name: Scion, cik: "1649339"}
+    - {name: Bridgewater, cik: "1350694", compact: true}
+    - {name: Renaissance, cik: "1037389", compact: true}
+    - {name: Appaloosa, cik: "1656456"}
+    - {name: Baupost, cik: "1061768"}
+    - {name: Duquesne, cik: "1536411"}
+    - {name: Tiger Global, cik: "1167483"}
+    - {name: Third Point, cik: "1040273"}
+
 # Letterboxd/Trakt taste profile for the "Screen" niche (Part 2 of the
 # niches proposal). Letterboxd uses its public diary RSS — no key needed.
 # Trakt needs a TRAKT_CLIENT_ID env var (free app registration at

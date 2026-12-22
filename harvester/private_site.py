@@ -25,7 +25,9 @@ from harvester.cloudflare_api import Api, CloudflareError, Settings
 from harvester.config import ProfileConfig
 from harvester.disclosures import cabinet, senate, traders
 from harvester.export import export_site
+from harvester.funds import fetch as funds
 from harvester.house.fetch import write_house_trades
+from harvester.insiders import fetch as insiders
 from harvester.notify import notify
 from harvester.personal import load_state, profile_follows
 from harvester.scores.fetch import write_scores
@@ -372,6 +374,39 @@ def _add_top_traders(cfg: ProfileConfig, data: Path) -> None:
         print(f"  (no top traders this time: {exc})")
 
 
+# ── company insiders and big funds ────────────────────────────────────────────
+
+def _add_insiders(cfg: ProfileConfig, data: Path) -> None:
+    """Company insiders' large trades. Never stops the upload."""
+    if not cfg.company_insiders.enabled:
+        return
+    try:
+        found = insiders.collect()
+        _write_data(data / "insiders.json", found)
+        print(f"Company insiders: {len(found['days'])} day(s), up to {found['as_of']}.")
+    except Exception as exc:  # the site goes up with or without them
+        log.warning("private_site: no insider trades this time: %s", exc)
+        print(f"  (no insider trades this time: {exc})")
+
+
+def _add_funds(cfg: ProfileConfig, data: Path) -> None:
+    """What the named funds changed last quarter. Never stops the upload."""
+    if not cfg.big_funds.enabled:
+        return
+    try:
+        named = [funds.Fund(f.name, f.cik, f.compact) for f in cfg.big_funds.funds]
+        found = funds.collect(funds=named)
+        _write_data(data / "funds.json", found)
+        print(f"Big funds: {len(found['funds'])} of {len(named)}.")
+    except Exception as exc:  # the site goes up with or without them
+        log.warning("private_site: no fund changes this time: %s", exc)
+        print(f"  (no fund changes this time: {exc})")
+
+
+def _write_data(path: Path, found: dict) -> None:
+    path.write_text(json.dumps(found, ensure_ascii=False, separators=(",", ":")), encoding="utf-8")
+
+
 # ── the daily upload ──────────────────────────────────────────────────────────
 
 def deploy(
@@ -406,6 +441,8 @@ def deploy(
             _add_house_trades(cfg, data)
             _add_disclosures(cfg, data)
             _add_top_traders(cfg, data)
+            _add_insiders(cfg, data)
+            _add_funds(cfg, data)
             dist = build_frontend()
         stage = assemble(s, dist, data, work)
         if not send:

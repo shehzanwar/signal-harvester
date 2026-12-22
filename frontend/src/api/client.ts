@@ -1,4 +1,5 @@
 import type { FilingsFile } from "../lib/filings";
+import type { FundsFile, InsidersFile } from "../lib/insiders";
 import type { Personal } from "../lib/personal";
 import type { TradersFile } from "../lib/traders";
 import type { ScoresFile, Update } from "../lib/scores";
@@ -135,6 +136,12 @@ export const api = {
   // Who traded the most, added up on the PC.
   traders: (): Promise<TradersFile | null> =>
     owners<TradersFile>("traders.json", (t) => Array.isArray(t.people) && !!t.pins),
+
+  // Company insiders' trades and the named funds' changes, each behind its own switch.
+  insiders: (): Promise<InsidersFile | null> =>
+    owners<InsidersFile>("insiders.json", (i) => Array.isArray(i.days)),
+  funds: (): Promise<FundsFile | null> =>
+    owners<FundsFile>("funds.json", (f) => Array.isArray(f.funds)),
 
   // Scores since the morning, from the site's own function; never kept on the phone.
   liveScores: (): Promise<{ updates: Record<string, Update> }> =>

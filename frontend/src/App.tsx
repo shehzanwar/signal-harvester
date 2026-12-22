@@ -50,7 +50,7 @@ function Screen({ page }: { page: Route }) {
     case "week": return <WeekScreen />;
     case "match": return <MatchScreen id={page.arg} />;
     case "list": return <ListScreen kind={page.arg} />;
-    case "traders": return <TradersScreen />;
+    case "traders": return <TradersScreen tab={page.arg} />;
     case "trader": return <TraderScreen key={page.arg} id={page.arg} />;
     case "filings": return <FilingsScreen key={page.arg} query={page.arg} />;
   }

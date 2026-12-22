@@ -91,6 +91,7 @@ p { text-wrap: pretty; }
 .sec > h2 span, .heading span { font: 400 13px var(--sans); color: var(--soft); }
 .team { display: block; font: italic 400 17px var(--serif); color: var(--accent); padding-top: 18px; }
 .team + .row .item { padding-top: 6px; }
+.team small { font: 400 13px var(--sans); color: var(--soft); }
 .row { position: relative; overflow: hidden; border-bottom: 1px solid var(--line); }
 .row .item { display: block; padding: 13px 0; background: var(--bg); touch-action: pan-y; }
 .item h3 { font: 600 18px/1.26 var(--serif); }
