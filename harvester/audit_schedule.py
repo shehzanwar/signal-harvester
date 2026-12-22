@@ -28,6 +28,7 @@ _CODE_FILES = (
     "harvester/audit_capture.py",
     "harvester/audit_schedule.py",
     "harvester/audit_storage.py",
+    "harvester/browser_fetch.py",
     "harvester/cluster.py",
     "harvester/dates.py",
     "harvester/embed.py",
