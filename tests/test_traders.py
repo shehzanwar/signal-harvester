@@ -9,7 +9,7 @@ from typing import Any
 import pytest
 
 from harvester.config import ProfileConfig, load_profile
-from harvester.disclosures import common, traders
+from harvester.disclosures import common, market, traders
 from harvester.publish import PublishError, _check_export
 from harvester.store.db import Database
 
@@ -71,7 +71,9 @@ def test_buys_and_sells_add_up_and_bonds_do_not() -> None:
         line("A City Bond", None, kind="CS", amount="$500,001 - $1,000,000"),
     ]))})
     [who] = got["people"]
-    assert (who["total"], who["trades"], who["left_out"]) == (15_001 + 1001, 3, 2)
+    assert (who["total"], who["trades"]) == (15_001 + 1001, 3)
+    assert [(x["name"], x["why"]) for x in who["uncounted"]] == [
+        ("US Treasury Bill", market.DEBT), ("A City Bond", market.DEBT)]
     assert who["largest"]["amount"] == "$15,001 - $50,000"
     assert len(who["companies"][0]["trades"]) == 4  # the exchange is shown, not counted
 
@@ -121,7 +123,8 @@ def test_companies_group_by_ticker_or_name_and_options_stay_labelled() -> None:
         line(kind="OP", amount="$100,001 - $250,000"), line("Private Partners LLC", None, kind="OT"),
     ]))}, new_min=1000)
     who = got["people"][0]
-    assert [(c["ticker"], len(c["trades"])) for c in who["companies"]] == [("EXM", 4), (None, 1)]
+    assert [(c["ticker"], len(c["trades"])) for c in who["companies"]] == [("EXM", 4)]
+    assert [(x["name"], x["why"]) for x in who["uncounted"]] == [("Private Partners LLC", market.UNPLACED)]
     assert [n["option"] for n in who["new"]].count(True) == 1
 
 
@@ -162,7 +165,7 @@ def test_totals_start_where_both_houses_have_been_read() -> None:
 
 
 def test_the_executive_branch_has_no_total_and_no_place_in_the_order() -> None:
-    cabinet = {**senate_filing("1", "Official", [line(kind=None, amount="$5,000,001 - $25,000,000")]),
+    cabinet = {**senate_filing("1", "Official", [line(amount="$5,000,001 - $25,000,000")]),
                "role": "Secretary", "state": ""}
     got = built({"exec": state(cabinet), "house": state(house_filing("2", "Alpha", [line()]))})
     assert [(p["chamber"], p["total"]) for p in got["people"]] == [("house", 1001), ("exec", None)]
@@ -219,3 +222,41 @@ def test_an_amendment_of_old_trades_does_not_count_as_recent() -> None:
     [who] = built({"house": state(restated, scan)}, new_min=1000)["people"]
     assert (who["total"], who["trades"], who["unread"]) == (1001, 1, 1)
     assert [n["total"] for n in who["new"] if not n.get("report")] == [1001]
+
+
+@pytest.mark.parametrize(("kind", "ticker", "asset", "why"), [
+    ("ST", "EXM", "Example Co", ""),
+    ("Stock", None, "Example Co", ""),
+    ("OP", "EXM", "Example Co", ""),
+    (None, "EXM", "Example Fund Instl", ""),
+    ("OT", None, "RSP ETF", ""),
+    ("EF", None, "iShares National Muni Bond ETF", ""),
+    ("GS", None, "A Treasury Bill", market.DEBT),
+    ("AB", None, "Some Loans LLC", market.BACKED),
+    ("ST", None, "Example Structured Note Strategy S&P 500 Linked Note", market.DEBT),
+    (None, None, "HARRIS CNTY TX REV B/E 5.00 % Due Dec 1, 2030", market.DEBT),
+    ("Non-Public Stock", None, "Example Hotel Corporation", market.PRIVATE),
+    ("HN", None, "Example Ventures Fund II, LP", market.PRIVATE),
+    ("OT", None, "1 Example Street", market.UNPLACED),
+    ("Other", None, "Example Partners LLC", market.UNPLACED),
+])
+def test_only_what_is_bought_on_a_market_counts(kind: str | None, ticker: str | None, asset: str,
+                                                 why: str) -> None:
+    assert market.why_not({"kind": kind, "ticker": ticker, "asset": asset}) == why
+
+
+def test_the_president_is_listed_by_his_larger_trades_only() -> None:
+    boss = {**senate_filing("1", "Boss", [
+        line(amount="$1,000,001 - $5,000,000"), line(amount="$15,001 - $50,000"),
+        line("One Trade Co", "ONE", amount="$1,000,001 - $5,000,000"),
+        line("Small Co", "SML"), line("Small City Bond", None, kind="CS"),
+    ], member="Pat Boss"), "role": traders.PRESIDENT, "state": "", "party": "R"}
+    got = built({"exec": state(boss)}, president_min=1_001_000, president_new_lines=2)
+    [who] = got["people"]
+    assert who["president"] and (who["trades"], who["total"]) == (4, 2_000_002 + 15_001 + 1001)
+    assert [(c["ticker"], len(c["trades"])) for c in who["companies"]] == [("EXM", 2)]
+    assert who["smaller"] == 3 and who["uncounted"] == []
+    assert [(n["ticker"], n["total"], n["first"]) for n in who["new"]] == [("EXM", 1_015_002, "2027-02-10")]
+    assert got["president_new_lines"] == 2
+    undated = built({"exec": state({**boss, "undated": True})}, president_min=1_001_000)
+    assert undated["people"][0]["new"] == []

@@ -23,7 +23,7 @@ import httpx
 
 from harvester.cloudflare_api import Api, CloudflareError, Settings
 from harvester.config import ProfileConfig
-from harvester.disclosures import oge, senate, traders
+from harvester.disclosures import cabinet, senate, traders
 from harvester.export import export_site
 from harvester.house.fetch import write_house_trades
 from harvester.notify import notify
@@ -342,10 +342,10 @@ def _add_house_trades(cfg: ProfileConfig, data: Path) -> None:
 # ── Senate and executive-branch trades ────────────────────────────────────────
 
 def _add_disclosures(cfg: ProfileConfig, data: Path) -> None:
-    """Senate and OGE trades, each behind its own switch. Neither stops the other."""
+    """Senate and executive-branch trades, each behind its own switch. Neither stops the other."""
     sources = (
         ("Senate trades", cfg.senate_trades.enabled, senate.collect, "senate_trades.json"),
-        ("Executive-branch trades", cfg.oge_trades.enabled, oge.collect, "oge_trades.json"),
+        ("Executive-branch trades", cfg.oge_trades.enabled, cabinet.collect, "oge_trades.json"),
     )
     for label, enabled, collect, name in sources:
         if not enabled:

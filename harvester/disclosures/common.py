@@ -22,8 +22,8 @@ log = logging.getLogger(__name__)
 
 LIMIT_DAYS = 45  # the legal limit for filing after a trade
 _MAX_TRIES = 3
-_MAX_PER_FILING = 200
-_MAX_LINES = 6000  # six months of reports
+_MAX_PER_FILING = 1500  # the President's largest report has about 1,200
+_MAX_LINES = 10_000  # six months of reports
 
 
 def read_state(path: Path) -> dict[str, Any]:

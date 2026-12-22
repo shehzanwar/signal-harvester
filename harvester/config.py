@@ -227,15 +227,14 @@ class SenateTradesConfig(BaseModel):
 
 
 class OgeTradesConfig(BaseModel):
-    """Executive-branch trades (OGE Form 278-T), private site only. Off until the
-    trial has passed. Not part of the audit's captured settings."""
+    """Executive-branch trades, from Open Cabinet's files of OGE filings
+    (harvester/disclosures/cabinet.py), private site only. Not part of the audit's
+    captured settings."""
     enabled: bool = False
-    # OGE adds reports weeks or months after they are signed.
-    lookback_days: int = 90
+    # Trades made this recently are kept.
+    lookback_days: int = 184
+    # Most officials' files read in one run, for new filings' posting dates.
     max_new_per_run: int = 40
-    max_seconds: int = 300
-    # Path to poppler's pdftotext (22 or newer). Found automatically when empty.
-    pdftotext: str | None = None
 
 
 class TopTradersConfig(BaseModel):
@@ -252,6 +251,10 @@ class TopTradersConfig(BaseModel):
     together_members: int = 3
     together_days: int = 30
     together_lines: int = 2
+    # The President is always shown, not ranked. Only what one report says about one
+    # company, bought or sold, adding to this much is listed, and this many new lines.
+    president_min: int = 1_001_000  # more than one trade of the $1M range
+    president_new_lines: int = 2
 
 
 class TasteConfig(BaseModel):

@@ -8,6 +8,7 @@ import {
   ownerText, search, who, yesterday, type Entry, type Source, type TradeLine,
 } from "../lib/filings";
 import { Back, Empty, Title } from "./chrome";
+import { OpenCabinet } from "./Credit";
 import { Icon } from "./Icon";
 import { More } from "./Row";
 import { href } from "./route";
@@ -65,6 +66,7 @@ export function FilingsScreen({ query }: { query: string }) {
         </More>
       )}
       <p className="credit">{NOTICE} Sources: {here.map((s) => s.credit).join(", ")}.</p>
+      {files.exec && <OpenCabinet asOf={files.exec.as_of} />}
     </section>
     </>
   );
@@ -86,7 +88,7 @@ function Report({ entry: { filing, source }, person }: { entry: Entry; person?: 
         <span className="meta">
           <span>{label}</span>
           {role && role !== "Senator" && <span>{role}</span>}
-          <span>{datesText(filing)}</span>
+          <span>{datesText(filing, source)}</span>
           {read && <span>{filing.total} {filing.total === 1 ? "trade" : "trades"}</span>}
           {filing.amended && <span>Amended</span>}
         </span>

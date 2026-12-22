@@ -3,9 +3,10 @@
 Worked out from what the three nightly reads have saved; nothing is fetched here. A total
 is the bottom of each reported range, added up over the House and Senate trades made since
 `from`, so it is "at least". Buys and sells both add, a partial sale too; an
-exchange or a line with no amount adds nothing. Government securities and bonds are left
-out. Amended reports are settled first. The executive branch has no total and no place in
-the order: those people come forward only when the owner asks.
+exchange or a line with no amount adds nothing. Only shares, options and funds bought on a
+market count (market.py); the rest stays on the person's screen, marked. Amended reports
+are settled first. The executive branch has no place in the order. The President is shown
+apart, with larger trades only; other officials come forward only when the owner asks.
 """
 from __future__ import annotations
 
@@ -18,14 +19,13 @@ from datetime import UTC, date, datetime, timedelta
 from pathlib import Path
 from typing import Any
 
-from harvester.config import ProfileConfig
-from harvester.disclosures import common, oge, senate
+from harvester.config import ProfileConfig, TopTradersConfig
+from harvester.disclosures import cabinet, common, market, senate
 from harvester.house import fetch as house
 from harvester.saves import live_taps
 from harvester.store.db import Database
 
-# House asset codes and Senate asset types for government securities and bonds.
-_LEFT_OUT = {"GS", "CS", "AB", "Municipal Security", "Corporate Bond"}
+PRESIDENT = "President of the United States"
 _OPTIONS = {"OP", "Stock Option"}
 _FUNDS = re.compile(r"\b(?:ETF|fund|index|trust shares|iShares|SPDR|Vanguard)\b", re.I)
 _TAIL = re.compile(
@@ -139,7 +139,7 @@ def people(states: Mapping[str, Mapping[str, Any]], start: str) -> list[Person]:
             key = f"senate:{f.get('state') or _slug(given)}:{_slug(_bare(f['last']))}"
             add(key, "senate", f, f["last"], given)
     if "exec" in states:
-        for f in _settled(states["exec"]):
+        for f in states["exec"]["filings"].values():  # Open Cabinet has settled amendments
             add(f"exec:{_slug(f['member'])}", "exec", f, f["member"].split()[-1], f["member"].split()[0])
     for who in found.values():
         who.filings.sort(key=lambda f: (_public(f), str(f["id"])))
@@ -191,7 +191,7 @@ def company_of(line: Mapping[str, Any], known: Mapping[str, str]) -> str:
 
 
 def counted(line: Mapping[str, Any]) -> bool:
-    return line.get("kind") not in _LEFT_OUT
+    return not market.why_not(line)
 
 
 # ── one person ────────────────────────────────────────────────────────────────
@@ -211,52 +211,70 @@ def _adds(line: Mapping[str, Any]) -> int:
 
 
 def describe(who: Person, known: Mapping[str, str], names: Mapping[str, str],
-             new_from: str, new_min: int) -> dict[str, Any]:
-    """The person's totals, companies and recent large trades."""
+             new_from: str, conf: TopTradersConfig) -> dict[str, Any]:
+    """The person's totals, companies, recent large trades and what isn't counted."""
+    role = str(who.filings[-1].get("role") or "")
+    president = who.chamber == "exec" and role == PRESIDENT
+    new_min = conf.president_min if president else conf.new_min
     companies: dict[str, dict[str, Any]] = {}
     new: list[dict[str, Any]] = []
-    total = trades = left_out = 0
+    uncounted: list[dict[str, Any]] = []
+    total = trades = smaller = 0
     unread = sum(1 for f in who.filings if f["status"] != "typed")
     largest: dict[str, Any] | None = None
     for f in who.filings:
+        dated = not f.get("undated")
         lots: dict[tuple[str, str, bool], dict[str, Any]] = {}
         if f["status"] != "typed" and _public(f) >= new_from:
             new.append({"public": _public(f), "url": f["url"], "report": True})
         for line in f["lines"]:
-            if not counted(line):
-                left_out += 1
+            why = market.why_not(line)
+            if why:
+                # The President's reports run to hundreds of bonds: the large ones are named.
+                if president and floor_of(line["amount"]) < new_min:
+                    smaller += 1
+                else:
+                    uncounted.append({**_trade(line, f), "name": short_name(line["asset"]), "why": why})
                 continue
             key = company_of(line, known)
             ticker = None if key.startswith("name:") else key
-            entry = companies.setdefault(key, {"name": names[key], "ticker": ticker, "total": 0, "trades": []})
-            entry["trades"].append(_trade(line, f))
-            if line["action"] not in ("buy", "sell"):
-                continue
             amount = _adds(line)
-            total, trades = total + amount, trades + 1
-            entry["total"] += amount
-            if largest is None or amount > floor_of(largest["amount"]):
-                largest = {"amount": line["amount"], "name": entry["name"], "ticker": ticker}
+            moved = line["action"] in ("buy", "sell")
+            if moved:
+                total, trades = total + amount, trades + 1
+                if largest is None or amount > floor_of(largest["amount"]):
+                    largest = {"amount": line["amount"], "name": names[key], "ticker": ticker}
             option = line.get("kind") in _OPTIONS
             lot = lots.setdefault((key, line["action"], option), {
-                "public": _public(f), "url": f["url"], "name": entry["name"], "ticker": ticker,
-                "action": line["action"], "option": option, "total": 0, "lots": 0, "owners": set(),
+                "public": _public(f) if dated else "", "url": f["url"], "name": names[key], "ticker": ticker,
+                "action": line["action"], "option": option, "total": 0, "lines": [],
             })
             lot["total"] += amount
-            lot["lots"] += 1
-            lot["owners"].add(line.get("owner", ""))
-        for lot in lots.values():
-            if lot["public"] >= new_from and lot["total"] >= new_min:
-                owners = lot.pop("owners")
-                new.append({**lot, "owner": owners.pop() if len(owners) == 1 else ""})
+            lot["lines"].append(line)
+        for (key, action, _), lot in lots.items():
+            lines = lot.pop("lines")
+            if president and lot["total"] < new_min:
+                smaller += len(lines)
+                continue
+            entry = companies.setdefault(
+                key, {"name": names[key], "ticker": lot["ticker"], "total": 0, "trades": []})
+            entry["total"] += lot["total"]
+            entry["trades"] += [_trade(line, f) for line in lines]
+            if action != "exchange" and dated and lot["public"] >= new_from and lot["total"] >= new_min:
+                owners = {line.get("owner", "") for line in lines}
+                new.append({**lot, "lots": len(lines), "owner": owners.pop() if len(owners) == 1 else "",
+                            "first": min(x["traded"] for x in lines), "last": max(x["traded"] for x in lines)})
     for entry in companies.values():
         entry["trades"].sort(key=lambda t: (t["traded"], t["public"]), reverse=True)
+    uncounted.sort(key=lambda t: (-floor_of(t["amount"]), t["name"], t["traded"]))
     ranked = who.chamber != "exec"
     return {
         "id": who.id, "ids": sorted(who.ids), "chamber": who.chamber, "name": who.name,
-        "party": who.party, "state": who.state, "role": str(who.filings[-1].get("role") or ""),
-        "total": total if ranked else None, "trades": trades, "left_out": left_out,
-        "largest": largest if ranked else None, "latest": _public(who.filings[-1]), "unread": unread,
+        "party": who.party, "state": who.state, "role": role, "president": president,
+        "total": total if ranked or president else None, "trades": trades,
+        "uncounted": uncounted, "smaller": smaller,
+        "largest": largest if ranked or president else None, "latest": _public(who.filings[-1]),
+        "unread": unread,
         "companies": sorted(companies.values(), key=lambda c: (-c["total"], c["name"])),
         "new": sorted(new, key=lambda n: (n["public"], n.get("total", 0)), reverse=True),
         "reports": [f"{who.chamber}:{f['id']}" for f in who.filings],
@@ -276,7 +294,7 @@ def together(everyone: Iterable[Person], known: Mapping[str, str], names: Mappin
         for f in who.filings:
             for line in f["lines"]:
                 if (not counted(line) or line["action"] not in ("buy", "sell") or line["traded"] < traded_from
-                        or line.get("kind") in _OPTIONS | {"ET", "MF"} or _FUNDS.search(line["asset"])):
+                        or line.get("kind") in _OPTIONS | {"EF", "ET", "MF"} or _FUNDS.search(line["asset"])):
                     continue
                 when = seen.setdefault((company_of(line, known), line["action"]), {})
                 when[who.id] = max(line["traded"], when.get(who.id, ""))
@@ -303,15 +321,19 @@ def build(cfg: ProfileConfig, states: Mapping[str, Mapping[str, Any]], now: date
     spelled: dict[str, Counter[str]] = {}
     for x in lines:
         spelled.setdefault(company_of(x, known), Counter())[short_name(x["asset"])] += 1
-    names = {key: max(c.items(), key=lambda i: (i[1], -len(i[0]), i[0]))[0] for key, c in spelled.items()}
+    # The commonest spelling, one not all in capitals where there is one.
+    names = {key: max(c.items(), key=lambda i: (not i[0].isupper(), i[1], -len(i[0]), i[0]))[0]
+             for key, c in spelled.items()}
     new_from = (today - timedelta(days=conf.new_days)).isoformat()
-    described = [describe(who, known, names, new_from, conf.new_min) for who in everyone]
+    described = [describe(who, known, names, new_from, conf) for who in everyone]
     described.sort(key=lambda p: (p["total"] is None, -(p["total"] or 0), -p["trades"], p["name"]))
     return {
         "generated_at": now.strftime("%Y-%m-%dT%H:%M:%SZ"),
         "since": since, "from": start, "complete": bool(congress) and start <= since,
         "sources": [k for k in ("house", "senate", "exec") if k in states],
         "count": conf.count, "new_lines": conf.new_lines,
+        "president_new_lines": conf.president_new_lines, "president_min": conf.president_min,
+        "exec_as_of": str(states.get("exec", {}).get("as_of") or ""),
         "pins": dict(pins), "pulled_at": pulled_at,
         "together": together(everyone, known, names,
                              (today - timedelta(days=conf.together_days)).isoformat(),
@@ -339,7 +361,7 @@ def read_pins(cfg: ProfileConfig) -> tuple[dict[str, str], str | None]:
 def write(cfg: ProfileConfig, data_dir: Path, *, now: datetime | None = None,
           paths: Mapping[str, Path] | None = None) -> dict[str, Any] | None:
     """Add traders.json to a private export, from whichever sources are switched on."""
-    paths = paths or {"house": house.STATE, "senate": senate.STATE, "exec": oge.STATE}
+    paths = paths or {"house": house.STATE, "senate": senate.STATE, "exec": cabinet.STATE}
     on = {"house": cfg.house_trades.enabled, "senate": cfg.senate_trades.enabled,
           "exec": cfg.oge_trades.enabled}
     states = {}

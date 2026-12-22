@@ -40,6 +40,15 @@ export interface NewLine {
   total?: number;
   lots?: number;
   owner?: string;
+  /** The first and last day of those trades. */
+  first?: string;
+  last?: string;
+}
+
+/** A line in no total, and why. */
+export interface Uncounted extends Trade {
+  name: string;
+  why: string;
 }
 
 export interface Trader {
@@ -51,10 +60,14 @@ export interface Trader {
   party: string;
   state: string;
   role: string;
-  /** Null for the executive branch, which isn't ordered. */
+  /** Shown apart, above the ordered ten, with larger trades only. */
+  president: boolean;
+  /** Null for the executive branch other than the President. */
   total: number | null;
   trades: number;
-  left_out: number;
+  uncounted: Uncounted[];
+  /** The President's smaller trades, in neither list here. */
+  smaller: number;
   /** Scanned or unclear reports, whose trades are in no total. */
   unread: number;
   largest: { amount: string; name: string; ticker: string | null } | null;
@@ -82,6 +95,10 @@ export interface TradersFile {
   sources: string[];
   count: number;
   new_lines: number;
+  president_new_lines: number;
+  president_min: number;
+  /** The day of the executive-branch data, "" without it. */
+  exec_as_of: string;
   pins: Record<string, Pin>;
   pulled_at: string | null;
   together: Together[];
@@ -106,6 +123,8 @@ export function pinOf(person: Trader, pins: Record<string, Pin>): Pin | null {
 }
 
 export interface Shown {
+  /** Pinned above the ten unless hidden. */
+  president: Trader | null;
   top: Trader[];
   /** Always shown, but not among the top. */
   extra: Trader[];
@@ -113,11 +132,13 @@ export interface Shown {
 }
 
 export function shown(file: TradersFile, pins: Record<string, Pin>): Shown {
-  const ranked = file.people.filter((p) => p.total !== null && p.trades > 0 && pinOf(p, pins) !== "hide");
+  const ranked = file.people.filter((p) => p.chamber !== "exec" && p.trades > 0 && pinOf(p, pins) !== "hide");
   const top = ranked.slice(0, file.count);
+  const president = file.people.find((p) => p.president && pinOf(p, pins) !== "hide") ?? null;
   return {
+    president,
     top,
-    extra: file.people.filter((p) => pinOf(p, pins) === "show" && !top.includes(p)),
+    extra: file.people.filter((p) => pinOf(p, pins) === "show" && p !== president && !top.includes(p)),
     hidden: file.people.filter((p) => pinOf(p, pins) === "hide"),
   };
 }
@@ -129,10 +150,13 @@ export interface NewEntry {
 
 /** The latest large trades of the people shown, newest first. */
 export function newLines(file: TradersFile, pins: Record<string, Pin>): NewEntry[] {
-  const { top, extra } = shown(file, pins);
-  return [...top, ...extra]
+  const { president, top, extra } = shown(file, pins);
+  let presidents = 0;
+  return [...(president ? [president] : []), ...top, ...extra]
     .flatMap((person) => person.new.map((line) => ({ person, line })))
     .sort((a, b) => b.line.public.localeCompare(a.line.public) || (b.line.total ?? 0) - (a.line.total ?? 0))
+    // One report of the President's runs to hundreds of trades: it may not take the block.
+    .filter(({ person }) => !person.president || ++presidents <= file.president_new_lines)
     .slice(0, file.new_lines);
 }
 

@@ -7,11 +7,11 @@ import {
 
 const person = (id: string, total: number | null, more: Partial<Trader> = {}): Trader => ({
   id, ids: [id], chamber: "house", name: `Pat ${id}`, party: "R", state: "TX", role: "", total,
-  trades: 1, left_out: 0, unread: 0, largest: null, latest: "2027-02-20", companies: [], new: [], reports: [], ...more,
+  trades: 1, president: false, uncounted: [], smaller: 0, unread: 0, largest: null, latest: "2027-02-20", companies: [], new: [], reports: [], ...more,
 });
 const file = (people: Trader[], more: Partial<TradersFile> = {}): TradersFile => ({
   generated_at: "2027-03-01T14:00:00Z", since: "2026-09-01", from: "2026-09-01", complete: true,
-  sources: ["house"], count: 2, new_lines: 5, pins: {}, pulled_at: null, together: [], people, ...more,
+  sources: ["house"], count: 2, new_lines: 5, president_new_lines: 2, president_min: 1_001_000, exec_as_of: "", pins: {}, pulled_at: null, together: [], people, ...more,
 });
 const tap = (id: string, action: string, value: string, at = "2027-03-01T15:00:00Z") =>
   ({ id, action, value, created_at: at });
@@ -32,6 +32,25 @@ test("the top ones come forward; hiding one brings up the next", () => {
   assert.deepEqual(got.top.map((p) => p.id), ["b", "c"]);
   assert.deepEqual(got.extra.map((p) => p.id), ["x"]);
   assert.deepEqual(got.hidden.map((p) => p.id), ["a"]);
+});
+
+test("the President is pinned above the ten, unranked, until hidden", () => {
+  const boss = person("p", 900_000_000, { chamber: "exec", president: true });
+  const f = file([person("a", 300), person("b", 200), boss]);
+  const got = shown(f, {});
+  assert.equal(got.president?.id, "p");
+  assert.deepEqual(got.top.map((x) => x.id), ["a", "b"]);
+  assert.deepEqual(shown(f, { p: "show" }).extra, []);
+  const hidden = shown(f, { p: "hide" });
+  assert.equal(hidden.president, null);
+  assert.deepEqual(hidden.hidden.map((x) => x.id), ["p"]);
+});
+
+test("one report of the President's never takes the whole block", () => {
+  const many = [1, 2, 3, 4, 5].map((n) => bought(`Co${n}`, n * 2_000_000, "2027-02-28"));
+  const boss = person("p", 1, { chamber: "exec", president: true, new: many });
+  const got = newLines(file([boss, person("a", 300, { new: [bought("Small", 60_000)] })]), {});
+  assert.deepEqual(got.map((e) => e.line.name), ["Co5", "Co4", "Small"]);
 });
 
 test("this phone's taps sit on top of the PC's pins, and an undone tap doesn't count", () => {
