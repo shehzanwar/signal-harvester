@@ -35,21 +35,7 @@ NEW_FOR = timedelta(days=7)  # how long a new quarter counts as news
 class Fund:
     name: str
     cik: str
-
-
-# Pershing Square's holdings have been in its public parent's filing since mid-2026.
-FUNDS = (
-    Fund("Berkshire Hathaway", "1067983"),
-    Fund("Pershing Square", "2026053"),
-    Fund("Scion", "1649339"),
-    Fund("Bridgewater", "1350694"),
-    Fund("Renaissance", "1037389"),
-    Fund("Appaloosa", "1656456"),
-    Fund("Baupost", "1061768"),
-    Fund("Duquesne", "1536411"),
-    Fund("Tiger Global", "1167483"),
-    Fund("Third Point", "1040273"),
-)
+    compact: bool = False  # hundreds of changes: the screen shows counts and the largest few
 
 
 def due_quarter(today: date) -> date:
@@ -137,6 +123,7 @@ def build(state: dict[str, Any], funds: Sequence[Fund], *, now: datetime) -> dic
                                and now.date() - date.fromisoformat(new_on) < NEW_FOR)
         else:
             continue
+        card["compact"] = fund.compact
         out.append(card)
     if not out:
         raise SourceError("funds: nothing has been read yet")
@@ -144,7 +131,7 @@ def build(state: dict[str, Any], funds: Sequence[Fund], *, now: datetime) -> dic
             "funds": out}
 
 
-def collect(*, funds: Sequence[Fund] = FUNDS, now: datetime | None = None,
+def collect(*, funds: Sequence[Fund], now: datetime | None = None,
             client: httpx.Client | None = None, state_path: Path = STATE,
             quota_path: Path = QUOTA, key: str | None = None,
             api_options: dict[str, Any] | None = None) -> dict[str, Any]:

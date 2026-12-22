@@ -14,7 +14,7 @@ import pytest
 
 from harvester import private_site
 from harvester.cloudflare_api import CloudflareError, Settings
-from harvester.config import LibraryConfig, ProfileConfig, load_profile
+from harvester.config import FundName, LibraryConfig, ProfileConfig, load_profile
 from harvester.export import export_site
 from harvester.publish import PublishError, publish_data
 from harvester.store.db import Database
@@ -34,6 +34,11 @@ SETTINGS = Settings(
 def cfg(tmp_path: Path) -> ProfileConfig:
     cfg = load_profile(_PROFILE)
     cfg.output.root = str(tmp_path / "db")
+    # Every source read from the internet is off here, whatever the profile says: an
+    # upload in a test must not reach a live site or the real output folder.
+    for source in (cfg.scores, cfg.house_trades, cfg.senate_trades, cfg.oge_trades,
+                   cfg.company_insiders, cfg.big_funds):
+        source.enabled = False
     cfg.libraries = {"x": LibraryConfig(name="L", links={"nytimes.com": "https://lib.example.org"})}
     db = Database.from_config(cfg)
     db.init_schema()
@@ -247,6 +252,69 @@ def test_stage_has_functions_and_config_but_a_placeholder_has_no_data(cfg, cloud
     config = (stage / "wrangler.toml").read_text(encoding="utf-8")
     assert 'ACCESS_AUD = "aud"' in config and 'database_id = "d"' in config
     assert "secret" not in config
+
+
+# ── company insiders and big funds ────────────────────────────────────────────
+
+_INSIDERS = {"generated_at": "2026-12-10T14:00:00Z", "as_of": "2026-12-09", "days": []}
+_FUND_CARDS = {"generated_at": "2026-12-10T14:00:00Z", "funds": [{"name": "Alpha"}]}
+
+
+def _sources(monkeypatch: pytest.MonkeyPatch, *, broken: bool = False) -> list:
+    """Stand-ins for both readers. Returns what each was asked."""
+    asked: list = []
+
+    def insiders() -> dict:
+        asked.append("insiders")
+        if broken:
+            raise RuntimeError("source down")
+        return _INSIDERS
+
+    def funds(*, funds) -> dict:
+        asked.append([(f.name, f.cik, f.compact) for f in funds])
+        return _FUND_CARDS
+
+    monkeypatch.setattr(private_site.insiders, "collect", insiders)
+    monkeypatch.setattr(private_site.funds, "collect", funds)
+    return asked
+
+
+def _switch_on(cfg: ProfileConfig) -> None:
+    cfg.company_insiders.enabled = cfg.big_funds.enabled = True
+    cfg.big_funds.funds = [FundName(name="Alpha", cik="1000001", compact=True)]
+
+
+def test_insiders_and_funds_go_up_with_the_site(cfg, cloud, tmp_path, monkeypatch) -> None:
+    asked = _sources(monkeypatch)
+    _switch_on(cfg)
+    assert _deploy(cfg, tmp_path) == 0
+    data = tmp_path / "work" / "data"
+    assert _read(data, "insiders.json") == _INSIDERS and _read(data, "funds.json") == _FUND_CARDS
+    assert asked == ["insiders", [("Alpha", "1000001", True)]]
+
+
+def test_a_failing_source_stops_neither_the_other_nor_the_upload(
+    cfg, cloud, tmp_path, monkeypatch
+) -> None:
+    _sources(monkeypatch, broken=True)
+    _switch_on(cfg)
+    assert _deploy(cfg, tmp_path) == 0 and cloud["uploads"] == ["app"]
+    data = tmp_path / "work" / "data"
+    assert not (data / "insiders.json").exists() and (data / "funds.json").is_file()
+
+
+def test_switched_off_neither_source_is_asked(cfg, cloud, tmp_path, monkeypatch) -> None:
+    asked = _sources(monkeypatch)
+    cfg.company_insiders.enabled = cfg.big_funds.enabled = False
+    assert _deploy(cfg, tmp_path) == 0 and asked == []
+
+
+@pytest.mark.parametrize("name", ["insiders.json", "funds.json"])
+def test_insiders_and_funds_never_go_to_the_public_demo(tmp_path: Path, name: str) -> None:
+    (tmp_path / "data").mkdir()
+    (tmp_path / "data" / name).write_text("{}", encoding="utf-8")
+    with pytest.raises(PublishError, match=name):
+        publish_data(tmp_path, push=False)
 
 
 # ── taps ──────────────────────────────────────────────────────────────────────

@@ -1,14 +1,17 @@
 // The short Markets page: who traded the most, said as "at least", and nothing about how
 // well anyone did.
 import { useState } from "react";
+import { useInsiders } from "../hooks/useInsiders";
 import { pinOf, useTraders } from "../hooks/useTraders";
 import { NOTICE, actionText, amountText, dayText, daysText, ownerText, type TradeLine } from "../lib/filings";
+import { latestLines, newFilers, share } from "../lib/insiders";
 import {
   money, newLines, newText, shown, sinceText, totalText, tradeCount, traderName, verb,
   type Company, type Trade, type Trader, type TradersFile, type Uncounted,
 } from "../lib/traders";
 import { OpenCabinet } from "./Credit";
 import { Back, Empty, Title } from "./chrome";
+import { FundCredit, FundNews, FundsTab, InsiderCredit, InsiderRow, InsidersTab } from "./Insiders";
 import { More } from "./Row";
 import { href } from "./route";
 
@@ -19,14 +22,25 @@ const TRADES = 3;
 /** The block on Markets, before the news: seven lines at most, and the way in. */
 export function MarketsTrades() {
   const { file, pins } = useTraders();
+  const { insiders, funds } = useInsiders();
   if (file === undefined) return null;
-  if (!file) return <section className="sec"><More href={href("filings")}>All filings</More></section>;
-  const fresh = newLines(file, pins);
+  const fresh = file ? newLines(file, pins) : [];
+  const together = file?.together ?? [];
+  const bought = latestLines(insiders);
+  const show = share({
+    people: fresh.length, together: together.length, insiders: bought.length,
+    funds: newFilers(funds).length ? 1 : 0,
+  });
+  if (!file && !insiders && !funds) {
+    return <section className="sec"><More href={href("filings")}>All filings</More></section>;
+  }
+  const people = fresh.slice(0, show.people);
+  const nothing = !show.people && !show.together && !show.insiders && !show.funds;
   return (
     <section className="sec" id="traders">
       <h2>Top traders <span>New this week</span></h2>
-      {!fresh.length && <p className="quiet">No large new trades from top traders this week.</p>}
-      {fresh.map(({ person, line }, i) => (
+      {nothing && <p className="quiet">No large new trades this week.</p>}
+      {people.map(({ person, line }, i) => (
         <a key={i} className="trade" href={href("trader", person.id)}>
           <b>{newText({ person, line })}</b>
           <span className="meta">
@@ -41,7 +55,7 @@ export function MarketsTrades() {
           </span>
         </a>
       ))}
-      {file.together.map((c) => (
+      {together.slice(0, show.together).map((c) => (
         <a key={`${c.name}-${c.action}`} className="trade" href={href("filings", c.ticker ?? c.name)}>
           <b>{c.members} members {verb(c.action)} {c.name}</b>
           <span className="meta">
@@ -50,9 +64,13 @@ export function MarketsTrades() {
           </span>
         </a>
       ))}
+      {bought.slice(0, show.insiders).map((line, i) => <InsiderRow key={i} line={line} label />)}
+      {show.funds > 0 && <FundNews file={funds!} />}
       <More href={href("traders")}>Top traders</More>
       <p className="credit">{NOTICE}</p>
-      {fresh.some(({ person }) => person.chamber === "exec") && <OpenCabinet asOf={file.exec_as_of} />}
+      {people.some(({ person }) => person.chamber === "exec") && <OpenCabinet asOf={file!.exec_as_of} />}
+      {show.insiders > 0 && <InsiderCredit asOf={insiders!.as_of} />}
+      {show.funds > 0 && <FundCredit />}
     </section>
   );
 }
@@ -85,14 +103,45 @@ function PersonRow({ person, always }: { person: Trader; always: boolean }) {
   );
 }
 
-export function TradersScreen() {
+const TABS = [
+  { arg: "", label: "Congress" },
+  { arg: "insiders", label: "Insiders" },
+  { arg: "funds", label: "Funds" },
+];
+
+/** Congress (with the President), company insiders and big funds, as tabs. */
+export function TradersScreen({ tab }: { tab: string }) {
+  const { insiders, funds } = useInsiders();
+  const here = TABS.filter((t) => !t.arg || (t.arg === "insiders" ? insiders : funds));
+  const open = here.find((t) => t.arg === tab)?.arg ?? "";
+  const loading = (tab === "insiders" && insiders === undefined) || (tab === "funds" && funds === undefined);
+  return (
+    <>
+      <Back to="s" arg="finance" label="Markets" />
+      {here.length > 1 && (
+        <nav className="tabs" aria-label="Whose trades">
+          {here.map((t) => (
+            <a key={t.label} href={href("traders", t.arg)} aria-current={t.arg === open ? "page" : undefined}>
+              {t.label}
+            </a>
+          ))}
+        </nav>
+      )}
+      {loading ? <Empty title="Loading" /> : open === "insiders" ? (
+        <><Title note="Company officers, directors and large holders.">Insiders</Title><InsidersTab file={insiders!} /></>
+      ) : open === "funds" ? (
+        <><Title note="What the named funds changed last quarter.">Funds</Title><FundsTab file={funds!} /></>
+      ) : <Congress />}
+    </>
+  );
+}
+
+function Congress() {
   const { file, pins } = useTraders();
-  const back = <Back to="s" arg="finance" label="Markets" />;
-  if (!file) return <>{back}<Loading file={file} /></>;
+  if (!file) return <Loading file={file} />;
   const { president, top, extra, hidden } = shown(file, pins);
   return (
     <>
-      {back}
       <Title note={`By how much they traded, House and Senate together. ${sinceText(file, dayText)}`}>Top traders</Title>
       {president && (
         <section className="sec">

@@ -243,6 +243,24 @@ next morning run. The number of people, the window and the limits are under `top
 The first six months of House and Senate reports are read a little each night (`lookback_days: 184`); until
 that is done the page says how far back its totals go.
 
+## Company insiders and big funds (optional)
+
+Two more tabs beside Congress, on the private site only, each with its own switch (`company_insiders.enabled`,
+`big_funds.enabled`). Both need free keys in `.env`, never in the profile: `FORM4API_KEY`
+([Form4API](https://www.form4api.com)) and `EQUIBLES_API_KEY` ([Equibles](https://equibles.com)). What was read is
+kept in `output/insiders/` and `output/funds/`, so a night a source is down shows the last good copy with its date.
+The readers stop themselves at 100 Form4API and 40 Equibles requests a day.
+
+**Insiders.** Large open-market purchases and sales by officers, directors and large holders, from SEC Form 4
+filings, each linked to the filing. A firm is labelled as a firm. A sale says "no advance plan" only where Equibles
+confirmed it. The newest day's lines share the block on Markets with Congress.
+
+**Funds.** What the funds listed under `big_funds.funds` bought, added to, cut and sold in their last 13F. A fund
+takes `compact: true` when it changes hundreds of positions. A fund that has not filed is said so. Markets shows
+one line in the week a new quarter arrives.
+
+`publish` refuses `insiders.json` and `funds.json`, so neither reaches the public site.
+
 ## If something goes wrong
 
 - **"Sign in again" in the app:** your 30 days are up. Tap it.

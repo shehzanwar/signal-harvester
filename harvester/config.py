@@ -237,6 +237,27 @@ class OgeTradesConfig(BaseModel):
     max_new_per_run: int = 40
 
 
+class CompanyInsidersConfig(BaseModel):
+    """Company insiders' large open-market trades, from Form4API with sales checked
+    against Equibles (harvester/insiders), private site only. Keys come from .env.
+    Not part of the audit's captured settings."""
+    enabled: bool = False
+
+
+class FundName(BaseModel):
+    name: str
+    cik: str
+    # Hundreds of changes a quarter: show the counts and only the largest few.
+    compact: bool = False
+
+
+class BigFundsConfig(BaseModel):
+    """What the named funds bought and sold last quarter, from Equibles
+    (harvester/funds), private site only. Not part of the audit's captured settings."""
+    enabled: bool = False
+    funds: list[FundName] = Field(default_factory=list)
+
+
 class TopTradersConfig(BaseModel):
     """The short Markets page: who traded the most (harvester/disclosures/traders.py).
     Not part of the audit's captured settings."""
@@ -302,6 +323,8 @@ class ProfileConfig(BaseModel):
     senate_trades: SenateTradesConfig = Field(default_factory=SenateTradesConfig)
     oge_trades: OgeTradesConfig = Field(default_factory=OgeTradesConfig)
     top_traders: TopTradersConfig = Field(default_factory=TopTradersConfig)
+    company_insiders: CompanyInsidersConfig = Field(default_factory=CompanyInsidersConfig)
+    big_funds: BigFundsConfig = Field(default_factory=BigFundsConfig)
     # Daily T1 budget (Part 3, Move 1 of the niches/T2-T3 proposal): a
     # deterministic ceiling on how many T1 articles can stand at once for
     # "today," independent of how generous the LLM's own tier calls run on

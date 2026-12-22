@@ -158,9 +158,4 @@ def test_with_nothing_ever_read_there_is_nothing_to_write(tmp_path):
 
 def test_without_a_key_nothing_is_asked(tmp_path):
     with pytest.raises(SourceError, match="EQUIBLES_API_KEY"):
-        fetch.collect(key="", state_path=tmp_path / "s.json")
-
-
-def test_pershing_square_is_read_under_its_new_filer():
-    assert {f.name: f.cik for f in fetch.FUNDS}["Pershing Square"] == "2026053"
-    assert len(fetch.FUNDS) == 10
+        fetch.collect(funds=[A], key="", state_path=tmp_path / "s.json")
