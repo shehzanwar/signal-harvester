@@ -1,7 +1,8 @@
 """Which trade lines count towards totals: shares, options and funds bought on a market.
 
-Decided from what the filing says the thing is, its ticker and its name, never from a
-list of names. In order:
+Decided from what the filing says the thing is, its ticker and its name, not from a list of
+names. The one exception is upstream: cabinet.py gives some executive-branch stocks a ticker
+from the SEC's list of public companies, or from a short reviewed alias table. In order:
 
 1. Typed as a government security, bond or asset-backed security: not counted.
 2. Typed as private stock, a partnership or other ownership stake, property or crypto:

@@ -209,11 +209,18 @@ ticks it for you.
 **Executive branch.** Trades from [Open Cabinet](https://open-cabinet.org)'s published data files
 ([MIT](https://github.com/tbrown034/open-cabinet); it asks for credit and a link, shown wherever the data
 is), which reads the Office of Government Ethics filings, the President's scanned ones too. Asked for at
-most once a day, only what changed, never its `/api/` addresses. Only periodic (278-T) rows it marks as
-checked are used, each field validated; bad rows are dropped and counted in the log. A file that is missing,
-has changed shape or has shrunk by more than a tenth leaves the last good copy, and the page shows the day of
-the data. Every trade links to its OGE PDF. A row with no ticker takes the one the file gives the same company
-name elsewhere. It is second-hand data kept by one person: check the PDF before relying on a line.
+most once a day, only what changed, never its `/api/` addresses. Only periodic (278-T) rows it marks
+`checked`, `human_verified` or `two_models_agree` are used, each field validated; bad rows are dropped and
+counted in the log. A `two_models_agree` line (two models read the same values, another check disagreed)
+says "Read by two systems, not fully confirmed". A file that is missing, has changed shape or has shrunk by
+more than a tenth leaves the last good copy, and the page shows the day of the data. Every trade links to its
+OGE PDF. It is second-hand data kept by one person: check the PDF before relying on a line.
+
+Many listed companies are filed without a ticker. Such a stock takes the one the file gives the same company
+name elsewhere; or the one on the SEC's company list (as Open Cabinet's repository keeps it) when the name,
+without legal suffixes and share-class words, is exactly one company there; or one from a short reviewed alias
+table in `harvester/disclosures/cabinet.py`, for names a report cuts short. No fuzzy matching. Rows that Open
+Cabinet labels private are not looked up in the SEC list.
 
 Publishing to the public site refuses these files.
 

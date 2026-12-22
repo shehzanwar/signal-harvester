@@ -20,6 +20,12 @@ PROFILE = Path(__file__).parent.parent / "configs" / "profiles" / "daily-briefin
 URL = "https://extapps2.oge.gov/201/Presiden.nsf/PAS+Index/AB1/$FILE/Pat Example (2).pdf"
 
 
+SEC = {str(n): {"cik_str": cik, "ticker": tick, "title": title} for n, (cik, tick, title) in enumerate([
+    (1, "EXM", "EXAMPLE CO"), (2, "ONE", "Widget Holdings, Inc. /DE/"), (2, "ONE-PA", "Widget Holdings, Inc. /DE/"),
+    (3, "TWA", "Twin Corp"), (4, "TWB", "Twin Inc."),
+])}
+
+
 def row(**more: str) -> dict[str, str]:
     base = {name: "" for name in sorted(cabinet._COLUMNS)}
     base.update(official_name="Example, Pat, Jr.", official_title="Secretary", description="Example Co",
@@ -44,6 +50,7 @@ class Site:
     def __init__(self, text: str, posted: str = "2027-02-20") -> None:
         self.files = {
             "/data/all-transactions.csv": text,
+            "/tbrown034/open-cabinet/main/data/meta/sources/sec-company-tickers.json": json.dumps(SEC),
             "/tbrown034/open-cabinet/main/data/meta/officials-index.json": json.dumps(
                 {"officials": [{"name": "Example, Pat, Jr.", "slug": "example-pat", "party": "R"}]}),
             "/tbrown034/open-cabinet/main/data/officials/example-pat.json": json.dumps(
@@ -81,7 +88,7 @@ def read(cfg: ProfileConfig, site: Site, path: Path, days: int = 0) -> dict[str,
 @pytest.mark.parametrize("bad", [
     {"date": "2027-13-01"}, {"date": "2028-01-01"}, {"date": ""}, {"amount_range": "$5-$10"},
     {"amount_range": ""}, {"type": "Unstated"}, {"source_filing_url": "https://elsewhere.example/a.pdf"},
-    {"description": " "}, {"verificationState": "two_models_agree"}, {"late_filing": "maybe"},
+    {"description": " "}, {"verificationState": "one_model_only"}, {"late_filing": "maybe"},
 ])
 def test_a_row_with_any_unclear_field_is_dropped_and_counted(bad: dict[str, str]) -> None:
     good, dropped = cabinet.parse(sheet([row(), row(**bad)]), date(2027, 3, 1))
@@ -116,12 +123,13 @@ def test_a_filing_has_its_posting_date_and_a_link_to_the_pdf(cfg: ProfileConfig,
 def test_it_asks_once_a_day_and_only_for_what_changed(cfg: ProfileConfig, tmp_path: Path) -> None:
     site, path = Site(sheet([row()])), tmp_path / "s.json"
     read(cfg, site, path)
-    assert site.asked == ["officials-index.json", "all-transactions.csv", "example-pat.json"]
+    assert site.asked == [
+        "officials-index.json", "sec-company-tickers.json", "all-transactions.csv", "example-pat.json"]
     site.asked = []
     read(cfg, site, path)
     assert site.asked == []
     assert len(read(cfg, site, path, days=1)["filings"]) == 1
-    assert site.asked == ["officials-index.json", "all-transactions.csv"]
+    assert site.asked == ["officials-index.json", "sec-company-tickers.json", "all-transactions.csv"]
 
 
 @pytest.mark.parametrize("broken", [
@@ -147,3 +155,17 @@ def test_nothing_ever_read_is_said_rather_than_shown_empty(cfg: ProfileConfig, t
     site.files.clear()
     with pytest.raises(web.FetchError):
         read(cfg, site, tmp_path / "s.json")
+
+
+def test_a_row_two_models_agree_on_is_kept_and_says_so() -> None:
+    good, dropped = cabinet.parse(sheet([row(), row(verificationState="two_models_agree")]), date(2027, 3, 1))
+    assert ([r["note"] for r in good], dropped) == (["", cabinet.TWO_READS], 0)
+
+
+def test_a_stock_without_a_ticker_is_placed_only_by_an_exact_single_name_or_an_alias() -> None:
+    listed = cabinet.listed_names(SEC)
+    names = ["WIDGET HOLDINGS INC CLASS A", "Twin Corp", "Widget", "FIDELITY NATL INFORMATION"]
+    rows = [row(description=n, ticker="") for n in names]
+    rows.append(row(description="Widget Holdings", ticker="", instrument_type="private"))
+    good, _ = cabinet.parse(sheet(rows), date(2027, 3, 1), listed)
+    assert [r["ticker"] for r in good] == ["ONE", None, None, "FIS", None]
