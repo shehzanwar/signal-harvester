@@ -204,6 +204,7 @@ def build(state: dict[str, Any], trades: list[dict[str, Any]], *, now: datetime,
             if x["type"] == "sale":
                 since = str(x.get("since") or x["traded"])
                 key = f"{x['ticker']}|{_plain(x['who'])}|{since}|{x['traded']}"
+                # Only these may be shown as made without an advance plan (owner, 2026-12-22).
                 x["plan_checked"] = key in state.get("plans", {})
         days.append({"date": day, "lines": found, "total": total})
     return {"generated_at": now.strftime("%Y-%m-%dT%H:%M:%SZ"), "source": "Form4API",

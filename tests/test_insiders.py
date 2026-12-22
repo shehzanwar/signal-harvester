@@ -289,6 +289,12 @@ def test_a_planned_sale_the_source_missed_is_taken_out(tmp_path):
     assert found[0]["plan_checked"] is False  # Equibles names someone else, so it can't say
 
 
+def test_only_a_sale_equibles_confirms_may_be_called_unplanned(tmp_path):
+    sale = raw(transactionCode="S", sharesAmount=3_000_000)  # $60M
+    got = collect(tmp_path, source({DAY: [sale]}))
+    assert got["days"][0]["lines"][0]["plan_checked"] is True
+
+
 def test_a_day_that_fails_keeps_its_last_good_copy(tmp_path):
     collect(tmp_path, source({DAY: [raw()]}))
     broken = httpx.Client(transport=httpx.MockTransport(lambda r: httpx.Response(500)))
