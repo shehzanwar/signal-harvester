@@ -13,6 +13,8 @@ import { ForYouScreen, MoreScreen, SavedScreen, SearchScreen } from "./hub/Lists
 import { useRoute, type Route } from "./hub/route";
 import { Story } from "./hub/Story";
 import { ThreadScreen } from "./hub/Thread";
+import { FilingsScreen } from "./hub/Filings";
+import { TraderScreen, TradersScreen } from "./hub/Traders";
 import { MatchScreen, WeekScreen } from "./hub/Week";
 import { useHubState } from "./hub/useHubState";
 import { useKeys } from "./hub/useKeys";
@@ -48,6 +50,9 @@ function Screen({ page }: { page: Route }) {
     case "week": return <WeekScreen />;
     case "match": return <MatchScreen id={page.arg} />;
     case "list": return <ListScreen kind={page.arg} />;
+    case "traders": return <TradersScreen />;
+    case "trader": return <TraderScreen key={page.arg} id={page.arg} />;
+    case "filings": return <FilingsScreen key={page.arg} query={page.arg} />;
   }
   const Panel = PANELS[page.screen as keyof typeof PANELS];
   return Panel ? <Panel /> : <Home />;

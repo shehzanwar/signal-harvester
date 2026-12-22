@@ -19,7 +19,10 @@ export type TapAction =
   | "unsave"
   | "follow_settings"
   | "follow_story"
-  | "unfollow_story";
+  | "unfollow_story"
+  | "show_trader"
+  | "hide_trader"
+  | "reset_trader";
 
 interface Tap {
   id: string;

@@ -32,6 +32,8 @@ export interface Filing {
   filed: string;
   /** When it could first be seen; the filing date when the file doesn't say. */
   public?: string;
+  /** Executive branch: the day it was posted isn't known. */
+  undated?: boolean;
   url: string;
   /** False for a scanned or unclear report: only the link is shown. */
   typed: boolean;
@@ -43,6 +45,8 @@ export interface Filing {
 export interface FilingsFile {
   generated_at: string;
   source: string;
+  /** Executive branch: the day of Open Cabinet's data. */
+  as_of?: string;
   filings: Filing[];
 }
 
@@ -60,12 +64,12 @@ export const NOTICE =
 export const SOURCES: { key: Source; label: string; credit: string }[] = [
   { key: "house", label: "House", credit: "Clerk of the House" },
   { key: "senate", label: "Senate", credit: "Senate Office of Public Records" },
-  { key: "exec", label: "Executive", credit: "Office of Government Ethics" },
+  { key: "exec", label: "Executive", credit: "Open Cabinet, from Office of Government Ethics filings" },
 ];
 
 const KINDS: Record<string, string> = {
   OP: "Option", GS: "Government security", CS: "Bond or note", MF: "Mutual fund", ET: "ETF",
-  OT: "Other asset", CT: "Crypto", AB: "Asset-backed security",
+  OT: "Other asset", CT: "Crypto", AB: "Asset-backed security", EF: "ETF", PS: "Private holding",
 };
 
 const OWNERS: Record<string, string> = { SP: "Spouse", JT: "Joint", DC: "Dependent child" };
@@ -77,6 +81,20 @@ export function entries(files: Partial<Record<Source, FilingsFile | null>>): Ent
   return SOURCES.flatMap(({ key }) =>
     (files[key]?.filings ?? []).map((filing): Entry => ({ key: `${key}:${filing.id}`, source: key, filing })),
   ).sort((a, b) => publicDate(b.filing).localeCompare(publicDate(a.filing)));
+}
+
+/**
+ * Filings by a matching name, whole; otherwise only the lines naming a matching company
+ * or ticker.
+ */
+export function search(rows: Entry[], text: string): Entry[] {
+  const q = text.trim().toLowerCase();
+  if (!q) return rows;
+  return rows.flatMap((e) => {
+    if (e.filing.member.toLowerCase().includes(q)) return [e];
+    const lines = e.filing.lines.filter((l) => l.asset.toLowerCase().includes(q) || l.ticker?.toLowerCase() === q);
+    return lines.length ? [{ ...e, filing: { ...e.filing, lines, total: lines.length } }] : [];
+  });
 }
 
 export function actionText(line: TradeLine): string {
@@ -97,6 +115,7 @@ export const ownerText = (owner: string): string => OWNERS[owner] ?? (owner === 
 /** "R-TX", or just the state when the party isn't known. */
 export function place(filing: Filing): string {
   const state = filing.state.slice(0, 2);
+  if (!state) return ""; // the executive branch: the post is said instead
   return filing.party ? `${filing.party}-${state}` : state;
 }
 
@@ -125,9 +144,10 @@ const monthDay = new Intl.DateTimeFormat("en-US", { month: "short", day: "numeri
 /** "2026-12-04" as "Dec 4". The date has no time zone, so none is applied. */
 export const dayText = (iso: string): string => monthDay.format(new Date(`${iso}T00:00:00Z`));
 
-/** "Filed Dec 4", or for OGE the day it was posted and the day it was signed. */
-export function datesText(filing: Filing): string {
+/** "Filed Dec 4", or for the executive branch the day OGE posted it. */
+export function datesText(filing: Filing, source?: Source): string {
   const shown = publicDate(filing);
+  if (source === "exec") return filing.undated ? "Posting date not known" : `Posted ${dayText(shown)}`;
   return shown === filing.filed
     ? `Filed ${dayText(filing.filed)}`
     : `Posted ${dayText(shown)}, signed ${dayText(filing.filed)}`;

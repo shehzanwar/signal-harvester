@@ -22,8 +22,8 @@ log = logging.getLogger(__name__)
 
 LIMIT_DAYS = 45  # the legal limit for filing after a trade
 _MAX_TRIES = 3
-_MAX_PER_FILING = 200
-_MAX_LINES = 1500
+_MAX_PER_FILING = 1500  # the President's largest report has about 1,200
+_MAX_LINES = 10_000  # six months of reports
 
 
 def read_state(path: Path) -> dict[str, Any]:
@@ -58,6 +58,7 @@ def trade_line(*, asset: str, ticker: str | None, kind: str | None, action: str,
 
 def keep_window(state: dict[str, Any], listed: list[dict[str, Any]], horizon: date) -> None:
     """Add newly listed filings as pending and forget what has aged out."""
+    state["horizon"] = horizon.isoformat()
     for rec in listed:
         state["filings"].setdefault(rec["id"], {**rec, "status": "pending", "lines": [], "tries": 0})
     state["filings"] = {k: v for k, v in state["filings"].items()

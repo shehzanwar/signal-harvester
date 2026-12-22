@@ -187,6 +187,7 @@ p { text-wrap: pretty; }
 .trade b small { font: 400 12px var(--sans); color: var(--soft); }
 .trade .detail { display: block; margin-top: 4px; color: var(--soft); font-size: 13px; line-height: 1.35; }
 .trade .late { color: var(--accent); font-weight: 600; }
+.holding > h2 span { white-space: nowrap; }
 
 .week-entry { padding: 4px 0 12px; border-bottom: 1px solid var(--line); }
 .week-entry .outline { min-height: 44px; font-size: 14px; }

@@ -184,8 +184,7 @@ the credit shown on the cards; Jolpica's data is CC BY-NC-SA 4.0 and is credited
 
 ## House trades (optional)
 
-Stock trades that House members reported, at the top of Markets on the private site only, each linked to
-the filing. Off unless `house_trades.enabled` is `true` in the profile. The source is the House Clerk's own
+Stock trades that House members reported, on the private site only, each linked to the filing. Off unless `house_trades.enabled` is `true` in the profile. The source is the House Clerk's own
 index and report PDFs; no key is needed. Reading the PDFs needs poppler's `pdftotext` 22 or newer (for
 example `winget install oschwartz10612.Poppler`); set `house_trades.pdftotext` if it isn't found. The law
 (5 U.S.C. §13107) bars commercial use of these reports, so publishing to the public site refuses them.
@@ -198,17 +197,51 @@ To try the read once without touching the site or what has already been read:
 
 ## Senate and executive-branch trades (optional)
 
-The same list on Markets can add two sources, each with its own switch, both off by default:
-`senate_trades.enabled` reads senators' periodic transaction reports from the Senate's disclosure site, and
-`oge_trades.enabled` reads OGE Form 278-T reports that the Office of Government Ethics publishes as PDFs.
-Electronic reports are read line by line; paper and scanned ones are only linked. Reports OGE hands out only
-on request are not listed.
+The same list can add two sources, each with its own switch (`senate_trades.enabled`, `oge_trades.enabled`).
 
-Both sites refuse ordinary programs, so the requests are made like a browser's with `curl_cffi`
-(`pip install -e .[markets]`), at most one every 2 seconds per site, stopping for the night on a refusal.
-The Senate site asks visitors to tick that they understand the reports may not be used for an unlawful or
-commercial purpose, to set a credit rating, or to solicit money; the read ticks it for you. Publishing to
-the public site refuses both files.
+**Senate.** Senators' periodic transaction reports, read from the Senate's own disclosure site. Electronic
+reports are read line by line; paper and scanned ones are only linked. The site refuses ordinary programs, so
+the requests are made like a browser's with `curl_cffi` (`pip install -e .[markets]`), at most one every 2
+seconds, stopping for the night on a refusal. It asks visitors to tick that they understand the reports may
+not be used for an unlawful or commercial purpose, to set a credit rating, or to solicit money; the read
+ticks it for you.
+
+**Executive branch.** Trades from [Open Cabinet](https://open-cabinet.org)'s published data files
+([MIT](https://github.com/tbrown034/open-cabinet); it asks for credit and a link, shown wherever the data
+is), which reads the Office of Government Ethics filings, the President's scanned ones too. Asked for at
+most once a day, only what changed, never its `/api/` addresses. Only periodic (278-T) rows it marks
+`checked`, `human_verified` or `two_models_agree` are used, each field validated; bad rows are dropped and
+counted in the log. A `two_models_agree` line (two models read the same values, another check disagreed)
+says "Read by two systems, not fully confirmed". A file that is missing, has changed shape or has shrunk by
+more than a tenth leaves the last good copy, and the page shows the day of the data. Every trade links to its
+OGE PDF. It is second-hand data kept by one person: check the PDF before relying on a line.
+
+Many listed companies are filed without a ticker. Such a stock takes the one the file gives the same company
+name elsewhere; or the one on the SEC's company list (as Open Cabinet's repository keeps it) when the name,
+without legal suffixes and share-class words, is exactly one company there; or one from a short reviewed alias
+table in `harvester/disclosures/cabinet.py`, for names a report cuts short. No fuzzy matching. Rows that Open
+Cabinet labels private are not looked up in the SEC list.
+
+Publishing to the public site refuses these files.
+
+## Top traders
+
+Markets opens with a short block: the latest large trades of the people who traded the most, companies that
+several members traded, and a way to the full ranking. A total is the bottom of each reported range, added up
+over the trades of the last 6 months, so it is "at least". Exchanges and lines with no amount add nothing.
+
+Only shares, options and funds bought on a market count (`harvester/disclosures/market.py`): not government
+securities or bonds, asset-backed securities, structured notes, private stock, partnerships, property or
+crypto, nor a line whose type is neither given nor shown by a ticker. What isn't counted stays on the person's
+screen, marked with why.
+
+The President is pinned above the ten and not ranked with Congress; only what one report says about one
+company, adding to `president_min` or more, is listed. Other executive-branch officials are found under "All
+filings" and come forward only with "Always show". "Always show" and "Hide" reach your other devices after the
+next morning run. The number of people, the window and the limits are under `top_traders` in the profile.
+
+The first six months of House and Senate reports are read a little each night (`lookback_days: 184`); until
+that is done the page says how far back its totals go.
 
 ## If something goes wrong
 

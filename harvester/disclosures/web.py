@@ -30,6 +30,7 @@ class Reply:
     status: int
     content: bytes
     url: str
+    headers: dict[str, str] = field(default_factory=dict)  # names lower-cased
 
     @property
     def text(self) -> str:
@@ -94,7 +95,8 @@ class Web:
             raise Refused(f"{url}: {res.status_code}")
         if res.status_code >= 400:
             raise FetchError(f"{url}: {res.status_code}")
-        return Reply(res.status_code, res.content, str(res.url))
+        headers = {str(k).lower(): str(v) for k, v in dict(getattr(res, "headers", {})).items()}
+        return Reply(res.status_code, res.content, str(res.url), headers)
 
     def close(self, url: str) -> None:
         self._closed.add(urlsplit(url).hostname or "")

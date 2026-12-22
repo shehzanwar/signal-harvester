@@ -227,15 +227,34 @@ class SenateTradesConfig(BaseModel):
 
 
 class OgeTradesConfig(BaseModel):
-    """Executive-branch trades (OGE Form 278-T), private site only. Off until the
-    trial has passed. Not part of the audit's captured settings."""
+    """Executive-branch trades, from Open Cabinet's files of OGE filings
+    (harvester/disclosures/cabinet.py), private site only. Not part of the audit's
+    captured settings."""
     enabled: bool = False
-    # OGE adds reports weeks or months after they are signed.
-    lookback_days: int = 90
+    # Trades made this recently are kept.
+    lookback_days: int = 184
+    # Most officials' files read in one run, for new filings' posting dates.
     max_new_per_run: int = 40
-    max_seconds: int = 300
-    # Path to poppler's pdftotext (22 or newer). Found automatically when empty.
-    pdftotext: str | None = None
+
+
+class TopTradersConfig(BaseModel):
+    """The short Markets page: who traded the most (harvester/disclosures/traders.py).
+    Not part of the audit's captured settings."""
+    count: int = 10
+    months: int = 6
+    # "New from top traders": reports public this recently, with at least this much in
+    # one company.
+    new_days: int = 7
+    new_min: int = 50_000
+    new_lines: int = 5
+    # "Several members, same company": how many, over how many days of trades.
+    together_members: int = 3
+    together_days: int = 30
+    together_lines: int = 2
+    # The President is always shown, not ranked. Only what one report says about one
+    # company, bought or sold, adding to this much is listed, and this many new lines.
+    president_min: int = 1_001_000  # more than one trade of the $1M range
+    president_new_lines: int = 2
 
 
 class TasteConfig(BaseModel):
@@ -282,6 +301,7 @@ class ProfileConfig(BaseModel):
     house_trades: HouseTradesConfig = Field(default_factory=HouseTradesConfig)
     senate_trades: SenateTradesConfig = Field(default_factory=SenateTradesConfig)
     oge_trades: OgeTradesConfig = Field(default_factory=OgeTradesConfig)
+    top_traders: TopTradersConfig = Field(default_factory=TopTradersConfig)
     # Daily T1 budget (Part 3, Move 1 of the niches/T2-T3 proposal): a
     # deterministic ceiling on how many T1 articles can stand at once for
     # "today," independent of how generous the LLM's own tier calls run on
