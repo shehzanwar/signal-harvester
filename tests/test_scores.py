@@ -87,6 +87,13 @@ def cfg(monkeypatch: pytest.MonkeyPatch) -> ProfileConfig:
     return cfg
 
 
+def test_clipped_football_names_are_spelled_out() -> None:
+    assert footballdata.team_name({"id": 351, "shortName": "Nottingham"}) == "Nottingham Forest"
+    assert footballdata.team_name({"id": 66, "shortName": "Man United"}) == "Man United"
+    assert footballdata.team_name({"id": 1, "shortName": None, "name": "Some FC"}) == "Some FC"
+    assert footballdata.team_name({"id": None, "name": None}) == "TBD"  # a cup tie not drawn yet
+
+
 def test_nothing_is_written_when_the_switch_is_off(tmp_path: Path) -> None:
     cfg = load_profile(_REPO / "configs" / "profiles" / "daily-briefing.yaml")
     cfg.scores.enabled = False

@@ -16,6 +16,16 @@ BASE = "https://api.football-data.org/v4"
 _LIVE = {"IN_PLAY", "PAUSED", "LIVE", "EXTRA_TIME", "PENALTY_SHOOTOUT"}
 _DETAIL = {"PAUSED": "Half time", "EXTRA_TIME": "Extra time", "PENALTY_SHOOTOUT": "Penalties",
            "POSTPONED": "Postponed", "CANCELLED": "Cancelled", "SUSPENDED": "Suspended"}
+# The source's short names are used as they are, except these: clipped, or unclear alone.
+_NAMES = {
+    77: "Athletic Club", 78: "Atlético Madrid", 351: "Nottingham Forest", 397: "Brighton",
+    1887: "Shakhtar Donetsk", 1899: "AEK Athens", 5335: "Racing Santander",
+    7509: "Slovan Bratislava",
+}
+
+
+def team_name(team: dict[str, Any]) -> str:
+    return _NAMES.get(team.get("id") or 0) or team.get("shortName") or team.get("name") or "TBD"
 
 
 def status_of(raw: str) -> str:
@@ -39,8 +49,8 @@ def to_match(row: dict[str, Any], teams: dict[int, str]) -> dict[str, Any]:
         time_known=row["status"] != "SCHEDULED",
         status=status_of(row["status"]), detail=_DETAIL.get(row["status"], ""),
         competition=(row.get("competition") or {}).get("name", ""),
-        home=home.get("shortName") or home.get("name") or "TBD",
-        away=away.get("shortName") or away.get("name") or "TBD",
+        home=team_name(home),
+        away=team_name(away),
         home_score=full.get("home"), away_score=full.get("away"), sides=sides,
         team_ids=[t["id"] for t in (home, away) if t.get("id") in teams], day=kickoff[:10],
     )
