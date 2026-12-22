@@ -16,6 +16,11 @@ const parse = (hash: string): Route => {
 export const href = (screen: string, arg?: string): string =>
   screen === "home" ? "#/" : `#/${screen}${arg ? `/${encodeURIComponent(arg)}` : ""}`;
 
+// A match opens from Home and from This week; its back link returns to that one.
+let matchList: "home" | "week" = "home";
+export const openedMatchFrom = (list: "home" | "week"): void => { matchList = list; };
+export const matchListScreen = (): "home" | "week" => matchList;
+
 export const navigate = (screen: string, arg?: string): void => {
   location.hash = href(screen, arg);
 };
