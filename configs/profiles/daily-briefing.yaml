@@ -769,6 +769,11 @@ scores:
     san-francisco-49ers: {source: nfl, abbreviation: SF}
   f1_follows: [formula-1, red-bull-racing, max-verstappen]
 
+# House members' stock trades, read from the House Clerk's own filings
+# (harvester/house). Private site only.
+house_trades:
+  enabled: true
+
 # Letterboxd/Trakt taste profile for the "Screen" niche (Part 2 of the
 # niches proposal). Letterboxd uses its public diary RSS — no key needed.
 # Trakt needs a TRAKT_CLIENT_ID env var (free app registration at

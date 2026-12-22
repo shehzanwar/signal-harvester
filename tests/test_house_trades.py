@@ -303,7 +303,6 @@ def test_a_missing_index_for_a_new_year_does_not_stop_the_old_one(cfg: ProfileCo
 
 def test_nothing_is_written_when_the_switch_is_off(tmp_path: Path) -> None:
     cfg = load_profile(_REPO / "configs" / "profiles" / "daily-briefing.yaml")
-    assert cfg.house_trades.enabled is False
     cfg.house_trades.enabled = False
 
     def boom(*_: object, **__: object) -> None:
