@@ -196,6 +196,20 @@ To try the read once without touching the site or what has already been read:
 .venv\Scripts\python.exe -m harvester house-check
 ```
 
+## Senate and executive-branch trades (optional)
+
+The same list on Markets can add two sources, each with its own switch, both off by default:
+`senate_trades.enabled` reads senators' periodic transaction reports from the Senate's disclosure site, and
+`oge_trades.enabled` reads OGE Form 278-T reports that the Office of Government Ethics publishes as PDFs.
+Electronic reports are read line by line; paper and scanned ones are only linked. Reports OGE hands out only
+on request are not listed.
+
+Both sites refuse ordinary programs, so the requests are made like a browser's with `curl_cffi`
+(`pip install -e .[markets]`), at most one every 2 seconds per site, stopping for the night on a refusal.
+The Senate site asks visitors to tick that they understand the reports may not be used for an unlawful or
+commercial purpose, to set a credit rating, or to solicit money; the read ticks it for you. Publishing to
+the public site refuses both files.
+
 ## If something goes wrong
 
 - **"Sign in again" in the app:** your 30 days are up. Tap it.
