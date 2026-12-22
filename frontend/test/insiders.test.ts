@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import {
-  FRONT, latestLines, lineText, positionText, share, type InsiderLine, type InsidersFile,
+  FRONT, latestLines, lineText, positionText, quarterText, share, type InsiderLine, type InsidersFile,
 } from "../src/lib/insiders.ts";
 
 const total = (c: ReturnType<typeof share>) => c.people + c.together + c.insiders + c.funds;
@@ -49,4 +49,8 @@ test("options and debt are counted in their own units", () => {
   assert.equal(positionText({ ...p, kind: "shares" }, "added"), "+50% to 1,500 shares");
   assert.equal(positionText({ ...p, kind: "put" }, "sold"), "All of 1,000 shares under option");
   assert.equal(positionText({ ...p, kind: "debt" }, "new"), "$1,500 of face value");
+});
+
+test("a fund that stopped filing is dated with the year", () => {
+  assert.equal(quarterText("2025-09-30"), "September 2025");
 });

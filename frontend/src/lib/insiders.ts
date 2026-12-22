@@ -107,6 +107,11 @@ export function latestLines(file: InsidersFile | null | undefined, now = Date.no
 export const newFilers = (file: FundsFile | null | undefined): FundCard[] =>
   (file?.funds ?? []).filter((f) => f.status === "filed" && f.is_news);
 
+const quarter = new Intl.DateTimeFormat("en-US", { month: "long", year: "numeric", timeZone: "UTC" });
+
+/** "2025-09-30" as "September 2025": a fund that stopped filing needs the year said. */
+export const quarterText = (iso: string): string => quarter.format(new Date(`${iso}T00:00:00Z`));
+
 export function nameList(names: string[], shown = 3): string {
   return names.length > shown
     ? `${names.slice(0, shown).join(", ")} and ${names.length - shown} more`

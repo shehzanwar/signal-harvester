@@ -2,7 +2,7 @@
 import { useState } from "react";
 import { dayText } from "../lib/filings";
 import {
-  kindLabel, lineText, newFilers, nameList, positionText,
+  kindLabel, lineText, newFilers, nameList, positionText, quarterText,
   type FundCard, type FundsFile, type InsiderLine, type InsidersFile, type Move,
 } from "../lib/insiders";
 import { money } from "../lib/traders";
@@ -115,9 +115,9 @@ function Card({ card }: { card: FundCard }) {
   const [open_, setOpen] = useState(!card.compact);
   return (
     <section className="sec">
-      <h2>{card.name} <span>As of {dayText(card.as_of)}</span></h2>
+      <h2>{card.name} {card.status === "filed" && <span>As of {dayText(card.as_of)}</span>}</h2>
       {card.status === "not_filed" ? (
-        <p className="quiet">No filing for the latest quarter. The last one was for {dayText(card.as_of)}.</p>
+        <p className="quiet">Has not filed since the quarter to {quarterText(card.as_of)}.</p>
       ) : (
         <>
           {card.compact && (
