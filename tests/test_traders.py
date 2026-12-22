@@ -249,13 +249,14 @@ def test_the_president_is_listed_by_his_larger_trades_only() -> None:
     boss = {**senate_filing("1", "Boss", [
         line(amount="$1,000,001 - $5,000,000"), line(amount="$15,001 - $50,000"),
         line("One Trade Co", "ONE", amount="$1,000,001 - $5,000,000"),
-        line("Small Co", "SML"), line("Small City Bond", None, kind="CS"),
+        line("Small Co", "SML"), line("Small City Bond", None, kind="CS"), line("Some Partners", None, kind=None),
     ], member="Pat Boss"), "role": traders.PRESIDENT, "state": "", "party": "R"}
     got = built({"exec": state(boss)}, president_min=1_001_000, president_new_lines=2)
     [who] = got["people"]
     assert who["president"] and (who["trades"], who["total"]) == (4, 2_000_002 + 15_001 + 1001)
     assert [(c["ticker"], len(c["trades"])) for c in who["companies"]] == [("EXM", 2)]
-    assert who["smaller"] == 3 and who["uncounted"] == []
+    assert who["smaller"] == 3  # the bond is one of them; the unplaced line stays in sight
+    assert [(x["name"], x["why"]) for x in who["uncounted"]] == [("Some Partners", market.UNPLACED)]
     assert [(n["ticker"], n["total"], n["first"]) for n in who["new"]] == [("EXM", 1_015_002, "2027-02-10")]
     assert got["president_new_lines"] == 2
     undated = built({"exec": state({**boss, "undated": True})}, president_min=1_001_000)

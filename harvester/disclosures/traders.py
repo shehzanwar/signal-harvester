@@ -231,7 +231,8 @@ def describe(who: Person, known: Mapping[str, str], names: Mapping[str, str],
             why = market.why_not(line)
             if why:
                 # The President's reports run to hundreds of bonds: the large ones are named.
-                if president and floor_of(line["amount"]) < new_min:
+                # A line that couldn't be placed is named whatever its size.
+                if president and why != market.UNPLACED and floor_of(line["amount"]) < new_min:
                     smaller += 1
                 else:
                     uncounted.append({**_trade(line, f), "name": short_name(line["asset"]), "why": why})
