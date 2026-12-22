@@ -5,6 +5,7 @@
 export const ACTIONS = [
   "more", "less", "mute_topic", "mute_source", "wrong_tier", "follow", "unfollow",
   "unmute_topic", "unmute_source", "undo", "save", "unsave", "follow_settings",
+  "follow_story", "unfollow_story",
 ];
 const BATCH = 500;
 const ID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -12,8 +13,8 @@ const ID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const json = (body, status = 200) =>
   Response.json(body, { status, headers: { "Cache-Control": "no-store" } });
 
-// follow_settings carries a few names and sections as JSON.
-const MAX_VALUE = { follow_settings: 600 };
+// These two carry a few names and sections as JSON.
+const MAX_VALUE = { follow_settings: 600, follow_story: 600 };
 
 const optionalText = (v, max) => v == null || (typeof v === "string" && v.length <= max);
 

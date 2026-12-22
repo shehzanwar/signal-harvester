@@ -22,7 +22,7 @@ export const CORE_FILES = [
   "memories.json",
 ];
 /** Private site only. A missing one is skipped: not every export has them. */
-export const OWNER_FILES = ["personal.json", "saved.json", "names.json", "scores.json"];
+export const OWNER_FILES = ["personal.json", "saved.json", "names.json", "scores.json", "stories.json"];
 
 /** The newest `count` days that stories were fetched on, newest first. */
 export function newestDays(items: { fetched_at?: string }[], count = EDITION_DAYS): string[] {

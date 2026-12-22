@@ -17,7 +17,9 @@ export type TapAction =
   | "undo"
   | "save"
   | "unsave"
-  | "follow_settings";
+  | "follow_settings"
+  | "follow_story"
+  | "unfollow_story";
 
 interface Tap {
   id: string;
@@ -129,7 +131,7 @@ export function sendTap(
     article_id: articleId,
     action,
     // Settings are JSON, which a cut would break; the server takes up to 600.
-    value: (action === "follow_settings" ? value : value?.slice(0, 200)) ?? null,
+    value: (action === "follow_settings" || action === "follow_story" ? value : value?.slice(0, 200)) ?? null,
     created_at: new Date().toISOString(),
     story: article && { title: article.title, source: article.feed_name, tags: article.tags },
   };

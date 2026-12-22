@@ -16,6 +16,7 @@ import { ago } from "./format";
 import { Icon } from "./Icon";
 import { More, Row, useSwipe } from "./Row";
 import { href } from "./route";
+import { StoriesSection } from "./Thread";
 import type { Settings } from "./useActions";
 
 const KIND: Record<string, string> = { person: "Player", team: "Team", competition: "Competition" };
@@ -46,6 +47,7 @@ export function FollowingScreen({ id }: { id: string }) {
         Following
       </Title>
       {editable && <AddFollow />}
+      {editable && <StoriesSection />}
       <section className="sec">
         <h2>Your follows<span>{hub.follows.length}</span></h2>
         {hub.follows.map((f) => (

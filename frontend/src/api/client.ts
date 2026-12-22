@@ -1,6 +1,7 @@
 import type { HouseFile } from "../lib/house";
 import type { Personal } from "../lib/personal";
 import type { ScoresFile, Update } from "../lib/scores";
+import type { StoryItem } from "../lib/stories";
 import { IS_PRIVATE, privateFetch } from "../lib/session";
 import type {
   ArticleDetail,
@@ -107,6 +108,10 @@ export const api = {
   // The saved stories, each with its details, however old.
   saved: (): Promise<ArticlesResponse | null> =>
     owners<ArticlesResponse>("saved.json", (s) => Array.isArray(s.items)),
+
+  // The days the PC has kept for each followed story.
+  stories: (): Promise<{ stories: Record<string, { items: StoryItem[] }> } | null> =>
+    owners<{ stories: Record<string, { items: StoryItem[] }> }>("stories.json", (s) => !!s.stories),
 
   // People and places named this week, as [name, stories].
   names: (): Promise<{ names: [string, number][] } | null> =>
