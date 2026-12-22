@@ -1,4 +1,4 @@
-import type { HouseFile } from "../lib/house";
+import type { FilingsFile } from "../lib/filings";
 import type { Personal } from "../lib/personal";
 import type { ScoresFile, Update } from "../lib/scores";
 import type { StoryItem } from "../lib/stories";
@@ -122,8 +122,14 @@ export const api = {
     owners<ScoresFile>("scores.json", (s) => !!s.sources),
 
   // House members' reported trades. Not there when the switch is off.
-  houseTrades: (): Promise<HouseFile | null> =>
-    owners<HouseFile>("house_trades.json", (h) => Array.isArray(h.filings)),
+  houseTrades: (): Promise<FilingsFile | null> =>
+    owners<FilingsFile>("house_trades.json", (h) => Array.isArray(h.filings)),
+
+  // Senators' and executive-branch trades, each there only when its switch is on.
+  senateTrades: (): Promise<FilingsFile | null> =>
+    owners<FilingsFile>("senate_trades.json", (s) => Array.isArray(s.filings)),
+  ogeTrades: (): Promise<FilingsFile | null> =>
+    owners<FilingsFile>("oge_trades.json", (s) => Array.isArray(s.filings)),
 
   // Scores since the morning, from the site's own function; never kept on the phone.
   liveScores: (): Promise<{ updates: Record<string, Update> }> =>

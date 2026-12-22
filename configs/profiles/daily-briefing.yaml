@@ -774,6 +774,13 @@ scores:
 house_trades:
   enabled: true
 
+# Senators' trades and executive-branch trades (harvester/disclosures). Private site
+# only. Off until the owner turns them on.
+senate_trades:
+  enabled: false
+oge_trades:
+  enabled: false
+
 # Letterboxd/Trakt taste profile for the "Screen" niche (Part 2 of the
 # niches proposal). Letterboxd uses its public diary RSS — no key needed.
 # Trakt needs a TRAKT_CLIENT_ID env var (free app registration at

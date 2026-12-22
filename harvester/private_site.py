@@ -8,6 +8,7 @@ serves anything else gets its deployment replaced and deleted, and an alert.
 from __future__ import annotations
 
 import hashlib
+import json
 import logging
 import os
 import shutil
@@ -22,6 +23,7 @@ import httpx
 
 from harvester.cloudflare_api import Api, CloudflareError, Settings
 from harvester.config import ProfileConfig
+from harvester.disclosures import oge, senate
 from harvester.export import export_site
 from harvester.house.fetch import write_house_trades
 from harvester.notify import notify
@@ -337,6 +339,28 @@ def _add_house_trades(cfg: ProfileConfig, data: Path) -> None:
         print(f"  (no House trades this time: {exc})")
 
 
+# ── Senate and executive-branch trades ────────────────────────────────────────
+
+def _add_disclosures(cfg: ProfileConfig, data: Path) -> None:
+    """Senate and OGE trades, each behind its own switch. Neither stops the other."""
+    sources = (
+        ("Senate trades", cfg.senate_trades.enabled, senate.collect, "senate_trades.json"),
+        ("Executive-branch trades", cfg.oge_trades.enabled, oge.collect, "oge_trades.json"),
+    )
+    for label, enabled, collect, name in sources:
+        if not enabled:
+            continue
+        try:
+            found = collect(cfg)
+            (data / name).write_text(
+                json.dumps(found, ensure_ascii=False, separators=(",", ":")), encoding="utf-8")
+            typed = sum(1 for f in found["filings"] if f["typed"])
+            print(f"{label}: {len(found['filings'])} report(s), {typed} typed.")
+        except Exception as exc:  # the site goes up with or without them
+            log.warning("private_site: no %s this time: %s", label, exc)
+            print(f"  (no {label} this time: {exc})")
+
+
 # ── the daily upload ──────────────────────────────────────────────────────────
 
 def deploy(
@@ -369,6 +393,7 @@ def deploy(
             _add_scores(cfg, data)
             _add_stories(cfg, data)
             _add_house_trades(cfg, data)
+            _add_disclosures(cfg, data)
             dist = build_frontend()
         stage = assemble(s, dist, data, work)
         if not send:

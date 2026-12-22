@@ -217,6 +217,27 @@ class HouseTradesConfig(BaseModel):
     pdftotext: str | None = None
 
 
+class SenateTradesConfig(BaseModel):
+    """Senators' trades from the Senate's disclosure site, private site only.
+    Off until the trial has passed. Not part of the audit's captured settings."""
+    enabled: bool = False
+    lookback_days: int = 60
+    max_new_per_run: int = 60
+    max_seconds: int = 300
+
+
+class OgeTradesConfig(BaseModel):
+    """Executive-branch trades (OGE Form 278-T), private site only. Off until the
+    trial has passed. Not part of the audit's captured settings."""
+    enabled: bool = False
+    # OGE adds reports weeks or months after they are signed.
+    lookback_days: int = 90
+    max_new_per_run: int = 40
+    max_seconds: int = 300
+    # Path to poppler's pdftotext (22 or newer). Found automatically when empty.
+    pdftotext: str | None = None
+
+
 class TasteConfig(BaseModel):
     """Letterboxd/Trakt usernames for the "Screen" niche's taste profile
     (see harvester/taste.py). Both optional and independent — either can be
@@ -259,6 +280,8 @@ class ProfileConfig(BaseModel):
     follows: list[FollowConfig] = Field(default_factory=list)
     scores: ScoresConfig = Field(default_factory=ScoresConfig)
     house_trades: HouseTradesConfig = Field(default_factory=HouseTradesConfig)
+    senate_trades: SenateTradesConfig = Field(default_factory=SenateTradesConfig)
+    oge_trades: OgeTradesConfig = Field(default_factory=OgeTradesConfig)
     # Daily T1 budget (Part 3, Move 1 of the niches/T2-T3 proposal): a
     # deterministic ceiling on how many T1 articles can stand at once for
     # "today," independent of how generous the LLM's own tier calls run on
