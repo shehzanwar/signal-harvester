@@ -71,9 +71,11 @@ export function weekEntries(
   now: number,
   timeZone?: string,
   extra: WeekEntry[] = [],
+  /** How many calendar days, today included. */
+  days = WEEK_DAYS,
 ): WeekEntry[] {
   const first = dayKey(now, timeZone);
-  const last = addDays(first, WEEK_DAYS - 1);
+  const last = addDays(first, days - 1);
   const found: WeekEntry[] = [];
   for (const { match } of matches(file, updates, now)) {
     if (match.status === "finished" || match.status === "off") continue;

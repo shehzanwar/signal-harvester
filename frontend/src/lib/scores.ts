@@ -151,6 +151,19 @@ export function cards(
   });
 }
 
+/** A team's other results, newest first, and its next fixtures, for a match's own page. */
+export function teamMatches(
+  file: ScoresFile, updates: Record<string, Update>, team: string, except: string, now: number, limit = 4,
+): { results: Match[]; next: Match[] } {
+  const own = matches(file, updates, now).map((m) => m.match)
+    .filter((m) => m.id !== except && team in m.sides)
+    .sort((a, b) => Date.parse(a.kickoff) - Date.parse(b.kickoff));
+  return {
+    results: own.filter((m) => m.status === "finished").reverse().slice(0, limit),
+    next: own.filter((m) => m.status === "scheduled" && phase(m, now) === "before").slice(0, limit),
+  };
+}
+
 /** The race weekend to show, if F1 is still followed and there is anything to say. */
 export function weekend(file: ScoresFile, followed: ReadonlySet<string>, now: number): Weekend | null {
   const held = file.sources.f1;

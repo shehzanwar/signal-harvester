@@ -160,6 +160,11 @@ p { text-wrap: pretty; }
 .score-top { display: flex; justify-content: space-between; gap: 10px; color: var(--soft); font-size: 12px; margin-bottom: 6px; }
 .score-top span:last-child { text-align: right; }
 .score-top .on { color: var(--accent); font-weight: 700; }
+.score-open { display: block; min-height: 44px; margin: -12px -14px; padding: 12px 14px; border-radius: var(--radius); }
+.score-open:active { background: var(--line); }
+.score-open + .score-story, .score-open ~ ul, .score-open ~ h4 { margin-top: 20px; }
+.back + .score, .back + .score + .match-add { margin-left: 20px; margin-right: 20px; }
+.match-add { margin-top: 12px; }
 .side { display: flex; justify-content: space-between; gap: 12px; font: 400 17px/1.4 var(--serif); }
 .side.ours { font-weight: 700; }
 .side b { font: 700 18px var(--sans); font-variant-numeric: tabular-nums; }

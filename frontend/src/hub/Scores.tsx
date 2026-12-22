@@ -3,7 +3,7 @@ import { cards, kickoffText, matchStories, weekend, type Card, type Place, type 
 import { useScores } from "../hooks/useScores";
 import { useHub } from "./context";
 import { when } from "./format";
-import { href } from "./route";
+import { href, openedMatchFrom } from "./route";
 
 export interface ScoreData {
   matches: Card[];
@@ -27,20 +27,21 @@ function read(file: ScoresFile | null, updates: Record<string, Update>, followed
 export function ScoreCards({ matches, race, now }: ScoreData) {
   return (
     <>
-      {matches.map((card) => <MatchCard key={card.match.id} card={card} />)}
+      {matches.map((card) => <MatchCard key={card.match.id} card={card} opens />)}
       {matches.some((c) => c.match.source === "football-data") && (
         <p className="credit">Football data provided by the Football-Data.org API</p>
       )}
-      {race && <RaceCard race={race} now={now} />}
+      {race && <RaceCard race={race} now={now} opens />}
     </>
   );
 }
 
-export function MatchCard({ card }: { card: Card }) {
+/** `opens`: the card links to the match's page. Not on that page itself. */
+export function MatchCard({ card, opens }: { card: Card; opens?: boolean }) {
   const { recent } = useHub();
   const { match, follow, phase, asOf } = card;
   const scored = match.home_score !== null && match.away_score !== null;
-  const stories = phase === "after" ? matchStories(recent, card) : [];
+  const stories = opens && phase === "after" ? matchStories(recent, card) : [];
   const side = (name: string, score: number | null, ours: boolean) => (
     <div className={ours ? "side ours" : "side"}>
       <span>{name}</span>
@@ -51,12 +52,12 @@ export function MatchCard({ card }: { card: Card }) {
     : phase === "before" ? kickoffText(match.kickoff, match.time_known)
     : phase === "after" ? (match.status === "finished" ? "Full time" : "Result not in yet")
     : scored ? match.detail || "Live" : "Started, no score yet";
-  return (
-    <article className="score">
-      <p className="score-top">
+  const facts = (
+    <>
+      <div className="score-top">
         <span>{match.competition}</span>
         <span className={phase === "underway" ? "on" : undefined}>{state}</span>
-      </p>
+      </div>
       {side(match.home, match.home_score, match.sides[follow] === "home")}
       {side(match.away, match.away_score, match.sides[follow] === "away")}
       {(phase === "underway" || (match.status !== "finished" && scored)) && (
@@ -65,6 +66,13 @@ export function MatchCard({ card }: { card: Card }) {
         </p>
       )}
       {phase === "after" && <p className="small">{kickoffText(match.kickoff, match.time_known)}</p>}
+    </>
+  );
+  return (
+    <article className="score">
+      {opens
+        ? <a className="score-open" href={href("match", match.id)} onClick={() => openedMatchFrom("home")}>{facts}</a>
+        : facts}
       {stories.map((a) => <a key={a.id} className="score-story" href={href("story", a.id)}>{a.title}</a>)}
     </article>
   );
@@ -94,14 +102,23 @@ function Standings({ title, rows }: { title: string; rows: Standing[] }) {
   );
 }
 
-export function RaceCard({ race, now }: { race: Weekend; now: number }) {
+export function RaceCard({ race, now, opens }: { race: Weekend; now: number; opens?: boolean }) {
   const { next, last } = race;
+  const top = (
+    <div className="score-top"><span>Formula 1</span><span>{next ? "Race weekend" : "Last race"}</span></div>
+  );
   return (
     <article className="score race">
-      <p className="score-top"><span>Formula 1</span><span>{next ? "Race weekend" : "Last race"}</span></p>
+      {opens
+        ? (
+          <a className="score-open" href={href("match", "f1")} onClick={() => openedMatchFrom("home")}>
+            {top}
+            <h3>{next?.name ?? last?.name ?? "Standings"}</h3>
+          </a>
+        )
+        : <>{top}{next && <h3>{next.name}</h3>}</>}
       {next && (
         <>
-          <h3>{next.name}</h3>
           <ul>
             {next.sessions.map((s) => (
               <li key={s.name} className={Date.parse(s.start) < now ? "past" : undefined}>

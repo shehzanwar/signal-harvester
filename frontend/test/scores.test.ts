@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import {
-  anyOn, cards, kickoffText, matchStories, weekend,
+  anyOn, cards, kickoffText, matchStories, teamMatches, weekend,
   type Match, type ScoresFile, type Update,
 } from "../src/lib/scores.ts";
 
@@ -27,6 +27,17 @@ test("one card per team: on now, then a recent result, then the next one", () =>
   assert.deepEqual(cards(file([next, result, on]), {}, followed, NOW).length, 1);
   assert.equal(cards(file([next, result]), {}, followed, NOW)[0].phase, "after");
   assert.equal(cards(file([next]), {}, followed, NOW)[0].phase, "before");
+});
+
+test("a match's page lists the team's other results, newest first, and its next fixtures", () => {
+  const list = [
+    match("2027-01-02T20:00:00Z", done), match("2027-01-06T20:00:00Z", done), match("2027-01-16T20:00:00Z"),
+    match("2027-01-12T20:00:00Z"), match("2027-01-13T20:00:00Z", { sides: { madrid: "home" } }),
+    match("2027-01-14T20:00:00Z", { status: "off" }),
+  ];
+  const { results, next } = teamMatches(file(list), {}, "united", list[3].id, NOW);
+  assert.deepEqual(results.map((m) => m.id), [list[1].id, list[0].id]);
+  assert.deepEqual(next.map((m) => m.id), [list[2].id]); // not itself, another team's, or one called off
 });
 
 test("a result stays two days, and an unfollowed team has no card", () => {
