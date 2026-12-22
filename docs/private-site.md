@@ -184,8 +184,7 @@ the credit shown on the cards; Jolpica's data is CC BY-NC-SA 4.0 and is credited
 
 ## House trades (optional)
 
-Stock trades that House members reported, at the top of Markets on the private site only, each linked to
-the filing. Off unless `house_trades.enabled` is `true` in the profile. The source is the House Clerk's own
+Stock trades that House members reported, on the private site only, each linked to the filing. Off unless `house_trades.enabled` is `true` in the profile. The source is the House Clerk's own
 index and report PDFs; no key is needed. Reading the PDFs needs poppler's `pdftotext` 22 or newer (for
 example `winget install oschwartz10612.Poppler`); set `house_trades.pdftotext` if it isn't found. The law
 (5 U.S.C. §13107) bars commercial use of these reports, so publishing to the public site refuses them.
@@ -198,7 +197,7 @@ To try the read once without touching the site or what has already been read:
 
 ## Senate and executive-branch trades (optional)
 
-The same list on Markets can add two sources, each with its own switch, both off by default:
+The same list can add two sources, each with its own switch, both off by default:
 `senate_trades.enabled` reads senators' periodic transaction reports from the Senate's disclosure site, and
 `oge_trades.enabled` reads OGE Form 278-T reports that the Office of Government Ethics publishes as PDFs.
 Electronic reports are read line by line; paper and scanned ones are only linked. Reports OGE hands out only
@@ -209,6 +208,18 @@ Both sites refuse ordinary programs, so the requests are made like a browser's w
 The Senate site asks visitors to tick that they understand the reports may not be used for an unlawful or
 commercial purpose, to set a credit rating, or to solicit money; the read ticks it for you. Publishing to
 the public site refuses both files.
+
+## Top traders
+
+Markets opens with a short block: the latest large trades of the people who traded the most, companies that
+several members traded, and a way to the full ranking. A total is the bottom of each reported range, added up
+over House and Senate reports for the last 6 months, so it is always "at least". Government securities and
+bonds are left out; exchanges and lines with no amount add nothing. "Always show" and "Hide" on a person's
+screen reach your other devices after the next morning run. Every report stays under "All filings", with
+search. The number of people, the window and the limits are under `top_traders` in the profile.
+
+The first six months of reports are read a little each night (House and Senate `lookback_days: 184`); until
+that is done the page says how far back its totals go.
 
 ## If something goes wrong
 

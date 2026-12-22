@@ -79,6 +79,20 @@ export function entries(files: Partial<Record<Source, FilingsFile | null>>): Ent
   ).sort((a, b) => publicDate(b.filing).localeCompare(publicDate(a.filing)));
 }
 
+/**
+ * Filings by a matching name, whole; otherwise only the lines naming a matching company
+ * or ticker.
+ */
+export function search(rows: Entry[], text: string): Entry[] {
+  const q = text.trim().toLowerCase();
+  if (!q) return rows;
+  return rows.flatMap((e) => {
+    if (e.filing.member.toLowerCase().includes(q)) return [e];
+    const lines = e.filing.lines.filter((l) => l.asset.toLowerCase().includes(q) || l.ticker?.toLowerCase() === q);
+    return lines.length ? [{ ...e, filing: { ...e.filing, lines, total: lines.length } }] : [];
+  });
+}
+
 export function actionText(line: TradeLine): string {
   if (line.action === "buy") return "Bought";
   if (line.action === "exchange") return "Exchanged";

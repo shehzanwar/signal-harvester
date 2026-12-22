@@ -105,9 +105,9 @@ export function Masthead({ section, line }: { section?: string; line?: ReactNode
   );
 }
 
-export function Back({ to, label }: { to: string; label: string }) {
+export function Back({ to, label, arg }: { to: string; label: string; arg?: string }) {
   return (
-    <a className="back" href={href(to)}>
+    <a className="back" href={href(to, arg)}>
       <Icon name="back" />
       {label}
     </a>

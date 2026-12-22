@@ -107,7 +107,7 @@ def entry(row: list[str]) -> dict[str, Any] | None:
     return {
         "id": uid, "kind": kind, "first": f"{first} {given}", "last": last,
         "role": role.group(1) if role else _proper(office),
-        "member": f"{given} {_bare(last)}", "filed": filed.isoformat(),
+        "member": f"{_bare(given)} {_bare(last)}", "filed": filed.isoformat(),
         "public": filed.isoformat(), "url": f"{BASE}{path}",
         "amended": bool(amendment) or "(amend" in title.lower(),
         "seq": int(amendment.group(1) or 1) if amendment else 0,
@@ -121,7 +121,7 @@ def _proper(name: str) -> str:
 
 
 def _bare(last: str) -> str:
-    return re.sub(r",?\s+(?:Jr\.?|Sr\.?|II|III|IV)$", "", last).strip()
+    return re.sub(r",?\s+(?:Jr\.?|Sr\.?|II|III|IV)$", "", last.strip(" ,")).strip(" ,")
 
 
 # ── one report ────────────────────────────────────────────────────────────────
@@ -269,8 +269,10 @@ def collect(cfg: ProfileConfig, *, now: datetime | None = None, web: Web | None 
             if not state["filings"]:
                 raise
         _refresh_roster(state, web, now)
+        for f in state["filings"].values():
+            party, where = party_state(state.get("roster") or [], f["first"], f["last"])
+            if where:  # a senator who has left the list keeps what was known
+                f["party"], f["state"] = party, where
     finally:
         common.write_state(state_path, state)
-    for f in state["filings"].values():
-        f["party"], f["state"] = party_state(state.get("roster") or [], f["first"], f["last"])
     return common.build(state, now, "Senate eFD")

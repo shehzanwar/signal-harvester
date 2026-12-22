@@ -238,6 +238,22 @@ class OgeTradesConfig(BaseModel):
     pdftotext: str | None = None
 
 
+class TopTradersConfig(BaseModel):
+    """The short Markets page: who traded the most (harvester/disclosures/traders.py).
+    Not part of the audit's captured settings."""
+    count: int = 10
+    months: int = 6
+    # "New from top traders": reports public this recently, with at least this much in
+    # one company.
+    new_days: int = 7
+    new_min: int = 50_000
+    new_lines: int = 5
+    # "Several members, same company": how many, over how many days of trades.
+    together_members: int = 3
+    together_days: int = 30
+    together_lines: int = 2
+
+
 class TasteConfig(BaseModel):
     """Letterboxd/Trakt usernames for the "Screen" niche's taste profile
     (see harvester/taste.py). Both optional and independent — either can be
@@ -282,6 +298,7 @@ class ProfileConfig(BaseModel):
     house_trades: HouseTradesConfig = Field(default_factory=HouseTradesConfig)
     senate_trades: SenateTradesConfig = Field(default_factory=SenateTradesConfig)
     oge_trades: OgeTradesConfig = Field(default_factory=OgeTradesConfig)
+    top_traders: TopTradersConfig = Field(default_factory=TopTradersConfig)
     # Daily T1 budget (Part 3, Move 1 of the niches/T2-T3 proposal): a
     # deterministic ceiling on how many T1 articles can stand at once for
     # "today," independent of how generous the LLM's own tier calls run on

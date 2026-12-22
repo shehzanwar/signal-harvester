@@ -31,7 +31,7 @@ STATE = Path(__file__).parent.parent.parent / "output" / "house_trades" / "state
 MIN_GAP = 2.0  # seconds between requests to the Clerk's site
 _ROSTER_EVERY = timedelta(days=7)
 _MAX_TRIES = 3
-_MAX_LINES = 600
+_MAX_LINES = 6000  # six months of reports
 _SUFFIX = re.compile(r"\b(?:Jr|Sr|II|III|IV|Mr|Mrs|Ms|Dr)\.?(?=\s|$)")
 
 
@@ -93,7 +93,8 @@ def _clean_name(raw: str) -> str:
 
 def _party(roster: dict[str, Any], state_dst: str, last: str) -> str:
     known = roster.get(state_dst)
-    if known and known[0].lower() == last.lower() and known[1] in ("R", "D", "I"):
+    # The index may file "McClain Delaney" under "Delaney"; the district is the same.
+    if known and known[1] in ("R", "D", "I") and last.lower() in (known[0].lower(), *known[0].lower().split()[-1:]):
         return str(known[1])
     return ""
 
@@ -157,6 +158,7 @@ def update(cfg: ProfileConfig, state: dict[str, Any], *, now: datetime, client: 
     wanted.sort(key=lambda e: (e.filed, e.doc_id), reverse=True)
     for e in wanted:
         state["filings"].setdefault(e.doc_id, _pending(e))
+    state["horizon"] = horizon.isoformat()
     # Forget what has aged out of the window.
     state["filings"] = {k: v for k, v in state["filings"].items() if v["filed"] >= horizon.isoformat()}
 
