@@ -175,6 +175,14 @@ p { text-wrap: pretty; }
 .race .small a { text-decoration: underline; }
 .credit { color: var(--soft); font-size: 12px; margin-top: 6px; }
 
+/* ── House trades ───────────────────────────────────────────────────────── */
+.quiet { color: var(--soft); font-size: 14px; padding: 12px 0 4px; }
+.trade { display: block; min-height: 44px; padding: 12px 0; border-bottom: 1px solid var(--line); }
+.trade b { display: block; font: 600 16px/1.3 var(--serif); }
+.trade b small { font: 400 12px var(--sans); color: var(--soft); }
+.trade .note { display: block; margin-top: 4px; color: var(--soft); font-size: 13px; line-height: 1.35; }
+.trade .late { color: var(--accent); font-weight: 600; }
+
 .week-entry { padding: 4px 0 12px; border-bottom: 1px solid var(--line); }
 .week-entry .outline { min-height: 44px; font-size: 14px; }
 .heat { font-weight: 700; color: var(--accent); }
