@@ -1,5 +1,6 @@
 import type { FilingsFile } from "../lib/filings";
 import type { Personal } from "../lib/personal";
+import type { TradersFile } from "../lib/traders";
 import type { ScoresFile, Update } from "../lib/scores";
 import type { StoryItem } from "../lib/stories";
 import { IS_PRIVATE, privateFetch } from "../lib/session";
@@ -130,6 +131,10 @@ export const api = {
     owners<FilingsFile>("senate_trades.json", (s) => Array.isArray(s.filings)),
   ogeTrades: (): Promise<FilingsFile | null> =>
     owners<FilingsFile>("oge_trades.json", (s) => Array.isArray(s.filings)),
+
+  // Who traded the most, added up on the PC.
+  traders: (): Promise<TradersFile | null> =>
+    owners<TradersFile>("traders.json", (t) => Array.isArray(t.people) && !!t.pins),
 
   // Scores since the morning, from the site's own function; never kept on the phone.
   liveScores: (): Promise<{ updates: Record<string, Update> }> =>

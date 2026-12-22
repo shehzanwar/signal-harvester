@@ -1,33 +1,49 @@
-// Trades in public filings, at the top of Markets: what officials reported, grouped
-// under the filing it came from and linked to the filing itself.
+// Every filing, on its own screen: what officials reported, grouped under the filing it
+// came from and linked to the filing itself, searchable by name or company.
 import { useState } from "react";
 import { useFilings } from "../hooks/useFilings";
+import { useTraders } from "../hooks/useTraders";
 import {
   NOTICE, SOURCES, actionText, amountText, dayText, datesText, daysText, entries, kindText, overLimit,
-  ownerText, who, yesterday, type Entry, type Source, type TradeLine,
+  ownerText, search, who, yesterday, type Entry, type Source, type TradeLine,
 } from "../lib/filings";
+import { Back, Empty, Title } from "./chrome";
+import { OpenCabinet } from "./Credit";
+import { Icon } from "./Icon";
 import { More } from "./Row";
+import { href } from "./route";
 
-const FIRST = 4; // filings
+const FIRST = 10; // filings
 const STEP = 10;
 const LINES = 3; // lines shown per filing before it is opened
 const LINE_STEP = 25;
 
-export function PublicFilings() {
+export function FilingsScreen({ query }: { query: string }) {
   const files = useFilings();
+  const { file: traders } = useTraders();
   const [only, setOnly] = useState<Source | "">("");
+  const [text, setText] = useState(query);
   const [shown, setShown] = useState(FIRST);
   const here = SOURCES.filter((s) => files[s.key]);
-  if (!here.length) return null;
-  const rows = entries(files).filter((e) => !only || e.source === only);
+  const back = <Back to="s" arg="finance" label="Markets" />;
+  if (!here.length) return <>{back}<Empty title="No filings yet" /></>;
+  const rows = search(entries(files).filter((e) => !only || e.source === only), text);
+  const person = new Map(traders?.people.flatMap((p) => p.reports.map((key) => [key, p.id] as const)));
   const { count, stale, made } = yesterday(files);
   const pick = (source: Source | "") => {
     setOnly(source);
     setShown(FIRST);
   };
   return (
+    <>
+      {back}
+      <Title note="Every report read, newest first.">All filings</Title>
+      <form className="field" onSubmit={(e) => e.preventDefault()}>
+        <Icon name="search" size={20} />
+        <input type="search" value={text} maxLength={60} aria-label="Search by name or company"
+          placeholder="Name or company" onChange={(e) => { setText(e.target.value); setShown(FIRST); }} />
+      </form>
     <section className="sec" id="filings">
-      <h2>Trades in filings <span>Reported by officials</span></h2>
       {here.length > 1 && (
         <div className="chips" role="group" aria-label="Source">
           {[{ key: "" as const, label: "All" }, ...here].map((s) => (
@@ -37,25 +53,28 @@ export function PublicFilings() {
           ))}
         </div>
       )}
-      {count === 0 && (
+      {text.trim() && !rows.length && <p className="quiet">Nothing matches that.</p>}
+      {!text.trim() && count === 0 && (
         <p className="quiet">
           {stale && made ? `Nothing filed since ${dayText(made)}` : "Nothing notable filed yesterday"}
         </p>
       )}
-      {rows.slice(0, shown).map((e) => <Report key={e.key} entry={e} />)}
+      {rows.slice(0, shown).map((e) => <Report key={e.key} entry={e} person={person.get(e.key)} />)}
       {rows.length > shown && (
         <More onClick={() => setShown((n) => n + STEP)}>
           {rows.length - shown} more {rows.length - shown === 1 ? "filing" : "filings"}
         </More>
       )}
       <p className="credit">{NOTICE} Sources: {here.map((s) => s.credit).join(", ")}.</p>
+      {files.exec && <OpenCabinet asOf={files.exec.as_of} />}
     </section>
+    </>
   );
 }
 
 const open = (href: string) => ({ href, target: "_blank", rel: "noopener noreferrer" });
 
-function Report({ entry: { filing, source } }: { entry: Entry }) {
+function Report({ entry: { filing, source }, person }: { entry: Entry; person?: string }) {
   const [shown, setShown] = useState(LINES);
   const { name, role } = who(filing);
   const label = SOURCES.find((s) => s.key === source)!.label;
@@ -64,12 +83,12 @@ function Report({ entry: { filing, source } }: { entry: Entry }) {
   const cut = filing.total - filing.lines.length;
   return (
     <div className="filing">
-      <a className="filer" {...open(filing.url)}>
+      <a className="filer" {...(person ? { href: href("trader", person) } : open(filing.url))}>
         <b>{name}</b>
         <span className="meta">
           <span>{label}</span>
           {role && role !== "Senator" && <span>{role}</span>}
-          <span>{datesText(filing)}</span>
+          <span>{datesText(filing, source)}</span>
           {read && <span>{filing.total} {filing.total === 1 ? "trade" : "trades"}</span>}
           {filing.amended && <span>Amended</span>}
         </span>

@@ -5,9 +5,9 @@ import { EditionLine } from "./Briefing";
 import { Masthead, Empty } from "./chrome";
 import { useHub } from "./context";
 import { when } from "./format";
-import { PublicFilings } from "./Filings";
 import { Icon } from "./Icon";
 import { More, Row } from "./Row";
+import { MarketsTrades } from "./Traders";
 import { ScoreCards, useScoreCards } from "./Scores";
 import { href } from "./route";
 import { IS_PRIVATE } from "../lib/session";
@@ -149,7 +149,7 @@ export function SectionScreen({ name }: { name: string }) {
   return (
     <>
       <Masthead section={known.key} />
-      {known.key === "finance" && <PublicFilings />}
+      {known.key === "finance" && <MarketsTrades />}
       {!top.length && !latest.length && (
         <Empty title={`No ${known.label.toLowerCase()} stories today`}>
           <p>Nothing in today's edition is filed here.</p>

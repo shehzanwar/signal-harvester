@@ -16,9 +16,8 @@ import pytest
 
 from harvester import private_site
 from harvester.config import ProfileConfig, load_profile
-from harvester.disclosures import common, oge, senate, web
+from harvester.disclosures import cabinet, common, senate, web
 from harvester.publish import PublishError, publish_data
-from tests.test_house_trades import TOOL, make_pdf, needs_tool
 
 _REPO = Path(__file__).parent.parent
 NOW = datetime(2027, 1, 12, 14, 0, tzinfo=UTC)
@@ -30,7 +29,6 @@ def cfg() -> ProfileConfig:
     conf = load_profile(_REPO / "configs" / "profiles" / "daily-briefing.yaml")
     conf.senate_trades.enabled = True
     conf.oge_trades.enabled = True
-    conf.oge_trades.pdftotext = TOOL
     return conf
 
 
@@ -268,120 +266,10 @@ def test_an_amendment_without_its_original_claims_no_delay() -> None:
 
 
 def test_long_filings_are_cut_but_still_counted() -> None:
-    state = {"filings": {"a": filing("a", "2027-01-05", [line("A", "2027-01-02")] * 250)}}
+    state = {"filings": {"a": filing("a", "2027-01-05", [line("A", "2027-01-02")] * 1600)}}
     shown = common.build(state, NOW, "x")["filings"][0]
-    assert (len(shown["lines"]), shown["total"]) == (200, 250)
+    assert (len(shown["lines"]), shown["total"]) == (1500, 1600)
 
-
-# ── OGE ───────────────────────────────────────────────────────────────────────
-
-PDF_URL = "https://extapps2.oge.gov/201/Presiden.nsf/PAS+Index/ABC123/$FILE/Pat-Example-278T.pdf"
-
-
-def listed_278(added: str = "2027-01-06", *, url: str = PDF_URL, tail: str = "",
-               amended: str = "") -> dict[str, str]:
-    return {"type": f"<a href='{url}'>278 Transaction</a>{tail}", "name": "Example, Pat Q",
-            "title": "Secretary", "agency": "Department of Testing", "level": "Level I",
-            "docDate": f"{added}T10:00:00", "amended": amended}
-
-
-def test_only_reports_with_a_public_pdf_are_listed() -> None:
-    got = oge.entry(listed_278(), date(2027, 1, 6))
-    assert got is not None
-    assert (got["member"], got["role"]) == ("Pat Q Example", "Secretary, Department of Testing")
-    assert got["url"] == PDF_URL
-    request = listed_278(url="https://extapps2.oge.gov/201/Presiden.nsf/201%20Request?OpenForm")
-    assert oge.entry(request, date(2027, 1, 6)) is None
-    assert oge.entry(listed_278(url="https://elsewhere.example/x.pdf"), date(2027, 1, 6)) is None
-    amended = oge.entry(listed_278(amended="2027-01-05T00:00:00"), date(2027, 1, 6))
-    assert amended is not None and amended["amended"]
-
-
-def report_278(rows: int = 2, *, signature: bool = True, numbers: list[str] | None = None,
-               kind: str = "Sale") -> bytes:
-    items: list[tuple[float, float, str]] = []
-
-    def say(top: float, x: float, text: str) -> None:
-        items.append((x, top, text))
-
-    say(40, 40, "Periodic Transaction Report")
-    if signature:
-        say(60, 40, "[electronically signed on 12/20/2026 by")
-        say(70, 40, "Example in Integrity.gov]")
-    for x, word in [(30, "#"), (70, "DESCRIPTION"), (300, "TYPE"), (350, "DATE"),
-                    (400, "NOTIFICATION"), (490, "AMOUNT")]:
-        items.append((x, 100, word))
-    say(110, 400, "RECEIVED OVER")
-    for i, number in enumerate(numbers or [str(n + 1) for n in range(rows)]):
-        top = 130 + 30 * i
-        items.append((30, top, number))
-        say(top, 70, "Example Widgets (EXW)")
-        say(top, 200, "See Endnote")
-        items += [(300, top, kind), (350, top, "12/01/2026"), (400, top, "No")]
-        if i == 0:
-            items += [(490, top, "$15,001"), (527, top, "-"), (490, top + 10, "$50,000")]
-    say(400, 30, "Endnotes")
-    return make_pdf(items)
-
-
-@needs_tool
-def test_a_typed_278t_is_read_line_by_line() -> None:
-    assert TOOL
-    found = oge.read_pages(oge.pdf.words(TOOL, report_278()))
-    assert found
-    signed, rows = found
-    lines = oge.lines_from(rows, signed, date(2027, 1, 6))
-    assert signed == date(2026, 12, 20) and lines is not None
-    assert lines[0] == {
-        "asset": "Example Widgets", "ticker": "EXW", "kind": None, "action": "sell",
-        "partial": False, "amount": "$15,001 - $50,000", "traded": "2026-12-01", "days": 36,
-        "late": False, "owner": "", "note": "",
-    }
-    assert lines[1]["amount"] == ""  # left empty in the filing, so left empty here
-
-
-@needs_tool
-@pytest.mark.parametrize("bad", [
-    {"signature": False},        # a scan with recognised text has no Integrity signature
-    {"numbers": ["1", "3"]},     # a row is missing
-])
-def test_a_278t_that_is_not_whole_and_typed_gives_nothing(bad: dict[str, Any]) -> None:
-    assert TOOL
-    assert oge.read_pages(oge.pdf.words(TOOL, report_278(**bad))) is None
-
-
-@needs_tool
-def test_an_unknown_transaction_type_gives_nothing() -> None:
-    assert TOOL
-    found = oge.read_pages(oge.pdf.words(TOOL, report_278(kind="Gift")))
-    assert found and oge.lines_from(found[1], found[0], date(2027, 1, 6)) is None
-
-
-def oge_site(rows: list[dict[str, str]], pdf_bytes: Any) -> Site:
-    return Site({
-        ("GET", urlsplit(oge.API).path): {"data": rows},
-        ("GET", "/201/Presiden.nsf/PAS+Index/ABC123/$FILE/Pat-Example-278T.pdf"): pdf_bytes,
-    })
-
-
-@needs_tool
-def test_an_oge_night_reads_within_the_window(cfg: ProfileConfig, tmp_path: Path) -> None:
-    site = oge_site([listed_278(), listed_278("2026-01-01")], report_278())
-    found = oge.collect(cfg, now=NOW, web=quick(site), state_path=tmp_path / "s.json")
-    (got,) = found["filings"]
-    assert (got["filed"], got["public"], got["total"]) == ("2026-12-20", "2027-01-06", 2)
-
-
-@needs_tool
-def test_a_warning_page_instead_of_a_pdf_stops_oge(cfg: ProfileConfig, tmp_path: Path) -> None:
-    site = oge_site([listed_278()], "<html>Please slow down</html>")
-    with_state = tmp_path / "s.json"
-    found = oge.collect(cfg, now=NOW, web=quick(site), state_path=with_state)
-    assert [f["typed"] for f in found["filings"]] == [False]  # still pending: tried another night
-    assert json.loads(with_state.read_text(encoding="utf-8"))["filings"]
-
-
-# ── the upload and the public demo ────────────────────────────────────────────
 
 def test_nothing_is_read_when_the_switches_are_off(cfg: ProfileConfig, tmp_path: Path,
                                                    monkeypatch: pytest.MonkeyPatch) -> None:
@@ -391,13 +279,13 @@ def test_nothing_is_read_when_the_switches_are_off(cfg: ProfileConfig, tmp_path:
         raise AssertionError("asked for")
 
     monkeypatch.setattr(senate, "collect", boom)
-    monkeypatch.setattr(oge, "collect", boom)
+    monkeypatch.setattr(cabinet, "collect", boom)
     private_site._add_disclosures(cfg, tmp_path)
     assert not list(tmp_path.iterdir())
 
 
 @pytest.mark.parametrize("broken,working,name", [
-    (senate, oge, "oge_trades.json"), (oge, senate, "senate_trades.json"),
+    (senate, cabinet, "oge_trades.json"), (cabinet, senate, "senate_trades.json"),
 ])
 def test_one_source_failing_stops_neither_the_upload_nor_the_other(
         cfg: ProfileConfig, tmp_path: Path, monkeypatch: pytest.MonkeyPatch,

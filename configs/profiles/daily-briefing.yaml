@@ -773,13 +773,26 @@ scores:
 # (harvester/house). Private site only.
 house_trades:
   enabled: true
+  # Six months (at most 184 days), for the top traders' totals. Read in parts, a little each night.
+  lookback_days: 184
 
 # Senators' trades and executive-branch trades (harvester/disclosures). Private site
-# only. Off until the owner turns them on.
+# only. The executive branch comes from Open Cabinet's files of OGE filings.
 senate_trades:
-  enabled: false
+  enabled: true
+  lookback_days: 184
 oge_trades:
-  enabled: false
+  enabled: true
+  lookback_days: 184
+
+# The short Markets page. A total is the bottom of each reported range, House and
+# Senate together, counting shares, options and funds bought on a market.
+top_traders:
+  count: 10
+  months: 6
+  # The President is pinned above the ten; only his larger trades are listed.
+  # A single $1,000,001 trade is not enough on its own.
+  president_min: 1001000
 
 # Letterboxd/Trakt taste profile for the "Screen" niche (Part 2 of the
 # niches proposal). Letterboxd uses its public diary RSS — no key needed.

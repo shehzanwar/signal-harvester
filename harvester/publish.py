@@ -52,7 +52,7 @@ def _check_export(data_dir: Path) -> int:
     """Refuse to replace the live data with a private, missing or empty export."""
     for name in ("personal.json", "saved.json", "names.json", "scores.json",
                  "stories.json", "house_trades.json",
-                 "senate_trades.json", "oge_trades.json"):
+                 "senate_trades.json", "oge_trades.json", "traders.json"):
         if any(data_dir.rglob(name)):
             raise PublishError(f"{data_dir} holds {name}; it must never go to GitHub.")
     try:
