@@ -100,10 +100,14 @@ def entry(row: list[str]) -> dict[str, Any] | None:
     amendment = _AMENDMENT.search(title)
     role = re.search(r"\(([^()]*)\)\s*$", office)
     first, last = _proper(first), _proper(last)
+    # The office column has the name a senator goes by ("Cruz, Ted (Senator)"), where
+    # the name columns have the legal one ("Rafael E"). Paper reports have neither.
+    goes_by = re.match(r"[^,(]+(?:,\s*(?:Jr|Sr)\.?)?,\s*([^(]+?)\s*\(", office)
+    given = _bare(goes_by.group(1).strip()) if goes_by else first
     return {
-        "id": uid, "kind": kind, "first": first, "last": last,
+        "id": uid, "kind": kind, "first": f"{first} {given}", "last": last,
         "role": role.group(1) if role else _proper(office),
-        "member": f"{first} {_bare(last)}", "filed": filed.isoformat(),
+        "member": f"{given} {_bare(last)}", "filed": filed.isoformat(),
         "public": filed.isoformat(), "url": f"{BASE}{path}",
         "amended": bool(amendment) or "(amend" in title.lower(),
         "seq": int(amendment.group(1) or 1) if amendment else 0,

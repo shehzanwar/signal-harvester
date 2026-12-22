@@ -147,9 +147,20 @@ def listed(uid: str = UID, *, kind: str = "ptr", title: str = "Periodic Transact
 def test_the_list_row_says_who_when_and_whether_it_amends() -> None:
     got = senate.entry(listed(title="Periodic Transaction Report for 12/08/2026 (Amendment 2)"))
     assert got is not None
-    assert (got["member"], got["role"], got["filed"]) == ("Pat Q Example", "Senator", "2027-01-11")
+    assert (got["member"], got["role"], got["filed"]) == ("Pat Example", "Senator", "2027-01-11")
     assert got["amended"] and got["seq"] == 2 and got["report_date"] == "12/08/2026"
     assert got["url"] == f"https://efdsearch.senate.gov/search/view/ptr/{UID}/"
+
+
+def test_a_senator_is_named_and_matched_by_the_name_they_go_by() -> None:
+    got = senate.entry(listed(first="Patrick E", last="Example", office="Example, Pat (Senator)"))
+    assert got is not None
+    assert got["member"] == "Pat Example"
+    assert senate.party_state(senate.parse_roster(ROSTER), got["first"], got["last"]) == ("R", "TX")
+    junior = senate.entry(listed(last="Example, Jr.", office="Example, A. Pat Jr. (Senator)"))
+    paper = senate.entry(listed(first="PAT", last="EXAMPLE", office="Senator", kind="paper"))
+    assert junior is not None and junior["member"] == "A. Pat Example"
+    assert paper is not None and paper["member"] == "Pat Example"
 
 
 ROSTER = b"""<contact_information>
