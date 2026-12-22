@@ -203,6 +203,20 @@ class ScoresConfig(BaseModel):
     f1_follows: list[str] = Field(default_factory=list)
 
 
+class HouseTradesConfig(BaseModel):
+    """House members' stock trades from the House Clerk's filings, private site only.
+    Off until the trial has passed. Not part of the audit's captured settings."""
+    enabled: bool = False
+    # How far back the Markets tab looks, in days (the legal reporting limit is 45).
+    lookback_days: int = 60
+    # At most this many new reports are read per night, and for at most this long;
+    # the rest wait for the next night.
+    max_new_per_run: int = 60
+    max_seconds: int = 300
+    # Path to poppler's pdftotext (22 or newer). Found automatically when empty.
+    pdftotext: str | None = None
+
+
 class TasteConfig(BaseModel):
     """Letterboxd/Trakt usernames for the "Screen" niche's taste profile
     (see harvester/taste.py). Both optional and independent — either can be
@@ -244,6 +258,7 @@ class ProfileConfig(BaseModel):
     taste: TasteConfig = Field(default_factory=TasteConfig)
     follows: list[FollowConfig] = Field(default_factory=list)
     scores: ScoresConfig = Field(default_factory=ScoresConfig)
+    house_trades: HouseTradesConfig = Field(default_factory=HouseTradesConfig)
     # Daily T1 budget (Part 3, Move 1 of the niches/T2-T3 proposal): a
     # deterministic ceiling on how many T1 articles can stand at once for
     # "today," independent of how generous the LLM's own tier calls run on

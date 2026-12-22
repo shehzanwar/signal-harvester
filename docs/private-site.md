@@ -182,6 +182,20 @@ Terms: all three are for personal, non-commercial use here, and the scores stay 
 the private site. football-data.org's free scores are delayed and its terms require
 the credit shown on the cards; Jolpica's data is CC BY-NC-SA 4.0 and is credited.
 
+## House trades (optional)
+
+Stock trades that House members reported, at the top of Markets on the private site only, each linked to
+the filing. Off unless `house_trades.enabled` is `true` in the profile. The source is the House Clerk's own
+index and report PDFs; no key is needed. Reading the PDFs needs poppler's `pdftotext` 22 or newer (for
+example `winget install oschwartz10612.Poppler`); set `house_trades.pdftotext` if it isn't found. The law
+(5 U.S.C. §13107) bars commercial use of these reports, so publishing to the public site refuses them.
+
+To try the read once without touching the site or what has already been read:
+
+```powershell
+.venv\Scripts\python.exe -m harvester house-check
+```
+
 ## If something goes wrong
 
 - **"Sign in again" in the app:** your 30 days are up. Tap it.

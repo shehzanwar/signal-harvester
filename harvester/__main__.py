@@ -152,6 +152,7 @@ def main() -> None:
         help="Pull the latest main (fast-forward only, clean tree on main) before the daily run",
     )
     sub.add_parser("scores-check", help="Ask each score source once and list what it returns")
+    sub.add_parser("house-check", help="Read the House trade reports once into a scratch state and list them")
     sub.add_parser("pull-taps", help="Save feedback and follow taps from the private site")
     sub.add_parser(
         "golden-candidates",
@@ -436,6 +437,12 @@ def main() -> None:
         from harvester.scores.fetch import check
 
         sys.exit(check(load_profile(args.profile)))
+
+    if args.command == "house-check":
+        from harvester.config import load_profile
+        from harvester.house.fetch import check as house_check
+
+        sys.exit(house_check(load_profile(args.profile)))
 
     if args.command == "update-code":
         from harvester.selfupdate import update_code
