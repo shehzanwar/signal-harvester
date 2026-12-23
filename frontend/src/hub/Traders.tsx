@@ -3,6 +3,7 @@
 import { useState } from "react";
 import { useInsiders } from "../hooks/useInsiders";
 import { pinOf, useTraders } from "../hooks/useTraders";
+import { useWide } from "../lib/hooks";
 import { NOTICE, actionText, amountText, dayText, daysText, ownerText, type TradeLine } from "../lib/filings";
 import { latestLines, newFilers, share } from "../lib/insiders";
 import {
@@ -103,6 +104,47 @@ function PersonRow({ person, always }: { person: Trader; always: boolean }) {
   );
 }
 
+/** What stands beside a name: why this person is where they are. */
+const standing = (person: Trader, always: boolean): string =>
+  person.president ? "President, not ranked"
+    : [person.chamber === "exec" && "Executive", always && "Always shown"].filter(Boolean).join(" · ");
+
+/** The same people in the same order as the rows, as a table for a wide screen. */
+function TraderTable({ label, people, always }: {
+  label: string; people: Trader[]; always: (person: Trader) => boolean;
+}) {
+  return (
+    <table className="data traders" aria-label={label}>
+      <thead>
+        <tr>
+          <th scope="col">Name</th>
+          <th scope="col" className="num">Amount traded</th>
+          <th scope="col" className="num">Trades</th>
+          <th scope="col">Largest trade</th>
+          <th scope="col" className="num">Latest filing</th>
+        </tr>
+      </thead>
+      <tbody>
+        {people.map((person) => (
+          <tr key={person.id}>
+            <th scope="row">
+              <a href={href("trader", person.id)}>{traderName(person)}</a>
+              {standing(person, always(person)) && <small>{standing(person, always(person))}</small>}
+            </th>
+            {/* The executive branch's sales and purchases are not summed. */}
+            <td className="num">{person.total === null ? "Not summed" : `at least ${money(person.total)}`}</td>
+            <td className="num">{person.trades.toLocaleString("en-US")}</td>
+            <td>
+              {person.largest && `${amountText(person.largest.amount)}, ${person.largest.ticker ?? person.largest.name}`}
+            </td>
+            <td className="num">{dayText(person.latest)}</td>
+          </tr>
+        ))}
+      </tbody>
+    </table>
+  );
+}
+
 const TABS = [
   { arg: "", label: "Congress" },
   { arg: "insiders", label: "Insiders" },
@@ -138,20 +180,25 @@ export function TradersScreen({ tab }: { tab: string }) {
 
 function Congress() {
   const { file, pins } = useTraders();
+  const wide = useWide();
   if (!file) return <Loading file={file} />;
   const { president, top, extra, hidden } = shown(file, pins);
+  const pinned = (p: Trader) => pinOf(p, pins) === "show";
+  const listed = (label: string, people: Trader[], always: (p: Trader) => boolean) =>
+    wide ? <TraderTable label={label} people={people} always={always} />
+      : people.map((p) => <PersonRow key={p.id} person={p} always={always(p)} />);
   return (
     <>
       <Title note={`By how much they traded, House and Senate together. ${sinceText(file, dayText)}`}>Top traders</Title>
       {president && (
         <section className="sec">
           <h2>President</h2>
-          <PersonRow person={president} always={false} />
+          {listed("President", [president], () => false)}
         </section>
       )}
       <section className="sec">
         {president && <h2>Congress</h2>}
-        {[...top, ...extra].map((p) => <PersonRow key={p.id} person={p} always={pinOf(p, pins) === "show"} />)}
+        {listed("Top traders", [...top, ...extra], pinned)}
         <p className="credit">
           Each total is the bottom of the reported ranges, so the real figure is higher. Only shares, options and
           funds bought on a market are counted: not property, private holdings, government securities or bonds.{" "}
@@ -162,7 +209,7 @@ function Congress() {
       {hidden.length > 0 && (
         <section className="sec">
           <h2>Hidden</h2>
-          {hidden.map((p) => <PersonRow key={p.id} person={p} always={false} />)}
+          {listed("Hidden", hidden, () => false)}
         </section>
       )}
       <section className="sec"><More href={href("filings")}>All filings</More></section>

@@ -1,9 +1,10 @@
-import { useRef, useState, type PointerEvent, type ReactNode } from "react";
+import { useContext, useRef, useState, type PointerEvent, type ReactNode } from "react";
 import { TAP_SLOP } from "../lib/gestures";
+import { WIDE } from "../lib/layout";
 import type { Story } from "../lib/home";
 import { IS_PRIVATE } from "../lib/session";
 import type { Article } from "../types";
-import { useHub } from "./context";
+import { OpenStory, useHub } from "./context";
 import { ago, filmMark, when } from "./format";
 import { Icon } from "./Icon";
 import { href } from "./route";
@@ -29,7 +30,8 @@ export function useSwipe(onLeft: () => void, onRight: () => void) {
     offset,
     handlers: {
       onPointerDown: (e: PointerEvent) => {
-        if (e.pointerType === "mouse" && e.button !== 0) return;
+        // Swipes are for touch: a mouse in the wide layout has none.
+        if (e.pointerType === "mouse" && (e.button !== 0 || window.matchMedia(WIDE).matches)) return;
         swiped.current = false;
         start.current = { x: e.clientX, y: e.clientY, id: e.pointerId };
       },
@@ -79,6 +81,7 @@ interface Props {
 
 export function Row({ article, story: given, variant = "slim", label, tier, trend, observe }: Props) {
   const hub = useHub();
+  const beside = useContext(OpenStory) === article.id;
   const story = given ?? hub.storyOf(article.id); // the same outlet count on every screen
   const read = hub.readIds.has(article.id);
   const saved = hub.savedIds.has(article.id);
@@ -117,6 +120,7 @@ export function Row({ article, story: given, variant = "slim", label, tier, tren
         className={`item ${variant}${read ? " is-read" : ""}`}
         href={href("story", article.id)}
         data-article-id={article.id}
+        aria-current={beside ? "true" : undefined}
         style={offset ? { transform: `translateX(${offset}px)` } : undefined}
         {...handlers}
       >

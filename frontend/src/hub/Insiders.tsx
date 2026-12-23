@@ -1,8 +1,9 @@
 // The Insiders and Funds tabs beside Congress: what was filed, with the filing to open.
 import { useState } from "react";
 import { dayText } from "../lib/filings";
+import { useWide } from "../lib/hooks";
 import {
-  kindLabel, lineText, newFilers, nameList, positionText, quarterText,
+  amountUsd, didText, kindLabel, lineText, newFilers, nameList, positionText, quarterText, whoText,
   type FundCard, type FundsFile, type InsiderLine, type InsidersFile, type Move,
 } from "../lib/insiders";
 import { More } from "./Row";
@@ -30,6 +31,44 @@ export function InsiderRow({ line, label }: { line: InsiderLine; label?: boolean
   );
 }
 
+/** One day's filings as a table for a wide screen, in the order they are listed. */
+function InsiderTable({ label, lines }: { label: string; lines: InsiderLine[] }) {
+  return (
+    <table className="data insiders" aria-label={label}>
+      <thead>
+        <tr>
+          <th scope="col">Who</th>
+          <th scope="col">Trade</th>
+          <th scope="col">Company</th>
+          <th scope="col" className="num">Amount</th>
+          <th scope="col" className="num">Traded</th>
+          <th scope="col" className="num">Filed</th>
+        </tr>
+      </thead>
+      <tbody>
+        {lines.map((line, i) => (
+          <tr key={i}>
+            <th scope="row">
+              <a {...open(line.url)}>{whoText(line)}</a>
+              {line.role && <small>{line.role}</small>}
+              {line.names && <small>{nameList(line.names)}</small>}
+              {!!line.also?.length && <small>Reported jointly with {nameList(line.also, 2)}</small>}
+            </th>
+            <td>
+              {didText(line)}
+              {line.type === "sale" && line.plan_checked && <small>No advance plan</small>}
+            </td>
+            <td>{line.company} ({line.ticker})</td>
+            <td className="num">{amountUsd(line.value)}</td>
+            <td className="num">{span(line)}</td>
+            <td className="num">{dayText(line.filed)}</td>
+          </tr>
+        ))}
+      </tbody>
+    </table>
+  );
+}
+
 export const InsiderCredit = ({ asOf }: { asOf: string }) => (
   <p className="credit">
     Insider trades from SEC Form 4 filings up to {dayText(asOf)}, by {link("Form4API", "https://www.form4api.com")};
@@ -42,13 +81,16 @@ export const FundCredit = () => (
 );
 
 export function InsidersTab({ file }: { file: InsidersFile }) {
+  const wide = useWide();
   return (
     <>
       {file.days.map((day) => (
         <section className="sec" key={day.date}>
           <h2>Filed {dayText(day.date)}</h2>
           {!day.lines.length && <p className="quiet">No trade this large.</p>}
-          {day.lines.map((line, i) => <InsiderRow key={i} line={line} />)}
+          {wide && day.lines.length
+            ? <InsiderTable label={`Filed ${dayText(day.date)}`} lines={day.lines} />
+            : day.lines.map((line, i) => <InsiderRow key={i} line={line} />)}
           {day.total > day.lines.length && (
             <p className="quiet">{day.total - day.lines.length} more passed the limits and are not listed.</p>
           )}
@@ -90,13 +132,31 @@ function Moves({ card, move, label }: {
   card: FundCard & { status: "filed" }; move: Move; label: string;
 }) {
   const [all, setAll] = useState(false);
+  const wide = useWide();
   const total = card.totals[move];
   if (!total) return null;
   const list = card[move].slice(0, all ? undefined : SHOWN);
   return (
     <>
       <h3 className="team">{label} <small>{total.toLocaleString("en-US")}</small></h3>
-      {list.map((p, i) => (
+      {wide ? (
+        <table className="data funds" aria-label={`${card.name}: ${label}`}>
+          <thead>
+            <tr><th scope="col">Company</th><th scope="col" className="num">Holding</th></tr>
+          </thead>
+          <tbody>
+            {list.map((p, i) => (
+              <tr key={i}>
+                <th scope="row">
+                  {p.company}{p.ticker ? ` (${p.ticker})` : ""}
+                  {kindLabel(p.kind) && <small>{kindLabel(p.kind)}</small>}
+                </th>
+                <td className="num">{positionText(p, move)}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      ) : list.map((p, i) => (
         <div className="trade" key={i}>
           <b>{p.company}{p.ticker ? ` (${p.ticker})` : ""}{kindLabel(p.kind) && <small> {kindLabel(p.kind)}</small>}</b>
           <span className="meta"><span>{positionText(p, move)}</span></span>

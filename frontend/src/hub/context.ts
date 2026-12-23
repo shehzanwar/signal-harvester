@@ -88,3 +88,6 @@ export function useHub(): Hub {
   if (!hub) throw new Error("no hub");
   return hub;
 }
+
+/** The story standing beside the list on a wide screen, to mark its row. */
+export const OpenStory = createContext<string | null>(null);

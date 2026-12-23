@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { recordEngagement } from "./affinity";
+import { WIDE } from "./layout";
 import { withAll } from "./reading";
 import type { Article } from "../types";
 
@@ -20,6 +21,8 @@ export function useMediaQuery(query: string): boolean {
 
 // Tailwind's `sm` breakpoint is 640px, so <640px is our "mobile" layout.
 export const useIsMobile = () => useMediaQuery("(max-width: 639px)");
+// The desktop layout: columns, and a story beside its list.
+export const useWide = () => useMediaQuery(WIDE);
 
 const IMPRESSION_MS = 2000;
 const IMPRESSION_THRESHOLD = 0.7;

@@ -129,14 +129,18 @@ export function amountUsd(value: number): string {
   return `$${Math.round(value)}`;
 }
 
+/** Who traded: one person and how many with them, or a group of officers. */
+export function whoText(line: InsiderLine): string {
+  if (line.type === "group") return `${line.people} officers and directors`;
+  const others = line.people > 1 ? ` and ${line.people - 1} ${line.people === 2 ? "other" : "others"}` : "";
+  return `${line.who}${others}`;
+}
+
+export const didText = (line: InsiderLine): "Bought" | "Sold" => (line.type === "sale" ? "Sold" : "Bought");
+
 /** "Jane Doe bought Acme (ACME), $1.2M". */
 export function lineText(line: InsiderLine): string {
-  const company = `${line.company} (${line.ticker})`;
-  if (line.type === "group") {
-    return `${line.people} officers and directors bought ${company}, ${amountUsd(line.value)}`;
-  }
-  const others = line.people > 1 ? ` and ${line.people - 1} ${line.people === 2 ? "other" : "others"}` : "";
-  return `${line.who}${others} ${line.type === "buy" ? "bought" : "sold"} ${company}, ${amountUsd(line.value)}`;
+  return `${whoText(line)} ${didText(line).toLowerCase()} ${line.company} (${line.ticker}), ${amountUsd(line.value)}`;
 }
 
 const KINDS: Record<Position["kind"], string> = {

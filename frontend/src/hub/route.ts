@@ -2,6 +2,7 @@
 // behind the login, and the phone's back gesture closes a story instead of
 // leaving the app.
 import { useCallback, useEffect, useRef, useState } from "react";
+import { WIDE, listAfterPick } from "../lib/layout.ts";
 import { listOrder } from "../lib/reading.ts";
 
 export interface Route {
@@ -39,17 +40,18 @@ export const nextStory = (id: string): void => location.replace(href("story", id
 // The story links of a list, and a muted story folded to one line.
 const ROWS = "main .item[data-article-id], main .folded[data-article-id], main .days a[href^='#/story/']";
 
+const rowId = (el: HTMLElement): string => el.dataset.articleId ?? parse(el.getAttribute("href") ?? "").arg;
+
 const onScreen = (): string[] =>
   listOrder([...document.querySelectorAll<HTMLElement>(ROWS)].map((el) => ({
-    id: el.dataset.articleId ?? parse(el.getAttribute("href") ?? "").arg,
+    id: rowId(el),
     folded: el.classList.contains("folded"),
     extra: !!el.closest(".after"),
   })));
 
 /** Back on the list after Next: the last story read is brought into view. */
 function showRow(id: string) {
-  const row = [...document.querySelectorAll<HTMLElement>(ROWS)].find((el) =>
-    (el.dataset.articleId ?? parse(el.getAttribute("href") ?? "").arg) === id && !el.closest(".after"));
+  const row = [...document.querySelectorAll<HTMLElement>(ROWS)].find((el) => rowId(el) === id && !el.closest(".after"));
   if (!row) return;
   row.focus({ preventScroll: true });
   const { top, bottom } = row.getBoundingClientRect();
@@ -57,22 +59,68 @@ function showRow(id: string) {
   if (top < 100 || bottom > window.innerHeight - 80) row.scrollIntoView({ block: "center" });
 }
 
+// ── beside the list, on a wide screen ───────────────────────────────────────
+
+const isWide = (): boolean => window.matchMedia(WIDE).matches;
+
+/** A story's link in the list, one above Today's finish line first. */
+function rowOf(id: string): HTMLElement | undefined {
+  const rows = [...document.querySelectorAll<HTMLElement>(ROWS)].filter((el) => rowId(el) === id);
+  return rows.find((el) => !el.closest(".after")) ?? rows[0];
+}
+
+const inView = (el: HTMLElement): boolean => {
+  const { top, bottom } = el.getBoundingClientRect();
+  return top >= 0 && bottom <= window.innerHeight;
+};
+
+/** After a story closes: its row has the focus, without the list moving. */
+function focusRow(id: string, first: string) {
+  const last = rowOf(id);
+  ((last && inView(last) ? last : rowOf(first)) ?? last)?.focus({ preventScroll: true });
+}
+
+/**
+ * The list has just narrowed, or widened under an open story: its row is put back
+ * at the height it was clicked at, or else brought into view.
+ */
+export function keepInView(id: string, top: number | null) {
+  const row = rowOf(id);
+  const list = row?.closest("main");
+  if (!row || !list) return;
+  if (top !== null) list.scrollTop += row.getBoundingClientRect().top - top;
+  const box = row.getBoundingClientRect();
+  if (box.top < 100 || box.bottom > window.innerHeight - 20) row.scrollIntoView({ block: "center" });
+}
+
+/** Twice: after the story has gone and focus has been handed back. */
+const later = (run: () => void) => requestAnimationFrame(() => requestAnimationFrame(run));
+
 /**
  * `page` is the screen underneath; `story` is the id of the open story, which
  * lies over it so the list keeps its place.
  */
-export function useRoute(): { page: Route; story: string | null; list: StoryList | null; closeStory: () => void } {
+export function useRoute(): {
+  page: Route;
+  story: string | null;
+  list: StoryList | null;
+  closeStory: () => void;
+  /** Another story picked from the list beside the open one. */
+  openBeside: (id: string) => void;
+  /** The height the open story was clicked at, if it was opened from this list. */
+  openedAt: (id: string) => number | null;
+} {
   const [route, setRoute] = useState(() => parse(location.hash));
   const page = useRef<Route>(route.screen === "story" ? { screen: "home", arg: "" } : route);
   // Whether the app itself opened the story, so back is safe to use to close it.
   const opened = useRef(false);
   const places = useRef(new Map<string, number>());
   const [list, setList] = useState<StoryList | null>(null);
+  // The list's address, the story first opened from it, and where the list stood.
+  const origin = useRef({ hash: "", id: "", y: 0, top: null as number | null, wide: false });
 
   useEffect(() => {
     let previous = location.hash;
-    // The list's address and the story first opened from it.
-    let origin = { hash: "", id: "" };
     const onChange = () => {
       const next = parse(location.hash);
       const from = parse(previous);
@@ -81,13 +129,30 @@ export function useRoute(): { page: Route; story: string | null; list: StoryList
           opened.current = true;
           // The list is still on screen under the story that is about to show.
           const ids = onScreen();
-          origin = { hash: previous || "#/", id: next.arg };
+          origin.current = {
+            hash: previous || "#/", id: next.arg, y: window.scrollY, wide: isWide(),
+            top: rowOf(next.arg)?.getBoundingClientRect().top ?? null,
+          };
           setList(ids.includes(next.arg) ? { ids, today: from.screen === "home" } : null);
         }
       } else if (from.screen === "story") {
-        const back = (location.hash || "#/") === origin.hash && from.arg !== origin.id;
-        // Twice: after the story has gone and focus has been handed back.
-        if (back) requestAnimationFrame(() => requestAnimationFrame(() => showRow(from.arg)));
+        const there = location.hash || "#/";
+        const { hash, id, y, wide } = origin.current;
+        const back = there === hash && from.arg !== id;
+        if (!isWide()) {
+          if (back) later(() => showRow(from.arg));
+        } else if (there === (hash || href(page.current.screen, page.current.arg))) {
+          // The list returns to where it was, however many stories were read.
+          later(() => {
+            if (hash && wide) window.scrollTo(0, y);
+            else showRow(from.arg);
+            focusRow(from.arg, id);
+          });
+        } else {
+          // Left for another screen from beside the list.
+          if (hash) places.current.set(hash, y);
+          later(() => window.scrollTo(0, places.current.get(there) ?? 0));
+        }
         setList(null);
       } else {
         places.current.set(previous || "#/", window.scrollY);
@@ -111,7 +176,17 @@ export function useRoute(): { page: Route; story: string | null; list: StoryList
     }
   }, []);
 
+  const openBeside = useCallback((id: string) => {
+    const onPage = { ids: onScreen(), today: page.current.screen === "home" };
+    setList((kept) => listAfterPick(kept, id, onPage));
+    nextStory(id);
+  }, []);
+
+  const openedAt = useCallback((id: string) => (origin.current.id === id ? origin.current.top : null), []);
+
   return {
+    openBeside,
+    openedAt,
     page: route.screen === "story" ? page.current : route,
     story: route.screen === "story" ? route.arg : null,
     list,

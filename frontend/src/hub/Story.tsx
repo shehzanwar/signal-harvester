@@ -21,12 +21,15 @@ import { useReadOnLeave } from "./useReadOnLeave";
 
 const TIER_NAME: Record<Tier, string> = { T1: "Critical", T2: "Notable", T3: "Background", NOISE: "Noise" };
 
-export function Story({ id, list, onClose }: { id: string; list: StoryList | null; onClose: () => void }) {
+/** `beside`: it stands next to the list on a wide screen, so it is no pop-up. */
+export function Story({ id, list, beside, onClose }: {
+  id: string; list: StoryList | null; beside: boolean; onClose: () => void;
+}) {
   const hub = useHub();
   const card = hub.find(id) ?? null;
   const { article, textPending } = useArticleWithText(card);
   const { panelRef, dragY, dragging, handlers } = usePanelSwipeDismiss(onClose, id);
-  useFocusTrap(true, panelRef);
+  useFocusTrap(!beside, panelRef);
   const opening = useReadOnLeave(article?.id ?? null);
   const place = list ? placeIn(list.ids, id) : null;
   const upNext = place?.next ?? null;
@@ -44,6 +47,11 @@ export function Story({ id, list, onClose }: { id: string; list: StoryList | nul
     panelRef.current?.querySelector<HTMLElement>(".story h1, .empty h2")?.focus({ preventScroll: true });
   }, [id, panelRef]);
 
+  // Beside the list, the headline takes the focus as each story opens.
+  useEffect(() => {
+    if (beside) panelRef.current?.querySelector<HTMLElement>(".story h1, .empty h2")?.focus({ preventScroll: true });
+  }, [beside, id, article?.id, panelRef]);
+
   const goNext = () => {
     if (!upNext) return;
     opening.next();
@@ -55,8 +63,8 @@ export function Story({ id, list, onClose }: { id: string; list: StoryList | nul
     <div
       ref={panelRef as React.RefObject<HTMLDivElement>}
       className={place ? "story-page has-next" : "story-page"}
-      role="dialog"
-      aria-modal="true"
+      role={beside ? "region" : "dialog"}
+      aria-modal={beside ? undefined : true}
       aria-label="Story"
       style={{ transform: dragY ? `translateY(${Math.min(dragY, MAX_DRAG)}px)` : undefined, transition: dragging ? "none" : "transform 0.25s ease-out" }}
       {...handlers}
