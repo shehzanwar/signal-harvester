@@ -37,7 +37,7 @@ def cfg(tmp_path: Path) -> ProfileConfig:
     # Every source read from the internet is off here, whatever the profile says: an
     # upload in a test must not reach a live site or the real output folder.
     for source in (cfg.scores, cfg.house_trades, cfg.senate_trades, cfg.oge_trades,
-                   cfg.company_insiders, cfg.big_funds, cfg.story_trades):
+                   cfg.company_insiders, cfg.big_funds, cfg.story_trades, cfg.related):
         source.enabled = False
     cfg.libraries = {"x": LibraryConfig(name="L", links={"nytimes.com": "https://lib.example.org"})}
     db = Database.from_config(cfg)

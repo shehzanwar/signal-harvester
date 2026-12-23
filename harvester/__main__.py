@@ -148,6 +148,10 @@ def main() -> None:
     priv.add_argument("--no-upload", action="store_true", help="Build the folder but upload nothing")
     sub.add_parser("private-check", help="Check that every private address asks for a login")
     sub.add_parser(
+        "related-fill",
+        help="Embed the week's stories for related stories (the first time; safe to run again)",
+    )
+    sub.add_parser(
         "update-code",
         help="Pull the latest main (fast-forward only, clean tree on main) before the daily run",
     )
@@ -431,6 +435,12 @@ def main() -> None:
         if args.command == "private-check":
             sys.exit(private_site.check())
         sys.exit(private_site.deploy(cfg, placeholder=args.placeholder, send=not args.no_upload))
+
+    if args.command == "related-fill":
+        from harvester import related
+        from harvester.config import load_profile
+
+        sys.exit(related.fill(load_profile(args.profile)))
 
     if args.command == "scores-check":
         from harvester.config import load_profile

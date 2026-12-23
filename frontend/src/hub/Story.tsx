@@ -7,6 +7,7 @@ import { useFocusTrap } from "../lib/hooks";
 import { at, reasons } from "../lib/home";
 import { isFollowed } from "../lib/personal";
 import { minutesFor, placeIn, readingMinutes } from "../lib/reading";
+import { noteRead } from "../lib/readList";
 import { IS_PRIVATE } from "../lib/session";
 import { followedLabels, type TapAction } from "../lib/taps";
 import type { Article, Coverage, Tier } from "../types";
@@ -14,6 +15,7 @@ import { followable } from "./CardMenu";
 import { useHub } from "./context";
 import { filmMark, when } from "./format";
 import { Icon } from "./Icon";
+import { RelatedStories } from "./Related";
 import { nextStory, type StoryList } from "./route";
 import { StoryTrades } from "./StoryTrades";
 import { FollowStory } from "./Thread";
@@ -147,7 +149,14 @@ function Body({ article, textPending }: { article: Article; textPending: boolean
     { follows: hub.follows, interestLabel: hub.interestLabel, learned: hub.learned(article) },
   );
   const film = filmMark(article);
-  const open = () => recordEngagement(article, "open");
+  // Spending time on a story counts for "Because you read", kept on this device.
+  const note = () => {
+    if (IS_PRIVATE) noteRead(article);
+  };
+  const open = () => {
+    recordEngagement(article, "open");
+    note();
+  };
   // Offered on the word count alone: the text itself may still be on its way.
   const minutes = article.reader_text ? readingMinutes(article.reader_text) : minutesFor(article.words ?? 0);
 
@@ -165,7 +174,10 @@ function Body({ article, textPending }: { article: Article; textPending: boolean
 
       <div className="actions">
         {minutes > 0 && (
-          <button type="button" className="primary" aria-expanded={reading} onClick={() => setReading((v) => !v)}>
+          <button type="button" className="primary" aria-expanded={reading} onClick={() => {
+            if (!reading) note();
+            setReading(!reading);
+          }}>
             <Icon name="read" size={20} />
             {reading ? "Hide the article" : `Read here · ${minutes} min`}
           </button>
@@ -180,7 +192,7 @@ function Body({ article, textPending }: { article: Article; textPending: boolean
           </a>
         )}
         {library && (
-          <a className="outline" href={library.url} target="_blank" rel="noopener noreferrer" title={library.name}>
+          <a className="outline" href={library.url} target="_blank" rel="noopener noreferrer" title={library.name} onClick={note}>
             Open via library
           </a>
         )}
@@ -198,7 +210,7 @@ function Body({ article, textPending }: { article: Article; textPending: boolean
         <>
           <h2>Also covered by</h2>
           {coverage.map((c) => (
-            <a key={c.outlet} className="alt" href={c.url} target="_blank" rel="noopener noreferrer">
+            <a key={c.outlet} className="alt" href={c.url} target="_blank" rel="noopener noreferrer" onClick={note}>
               <span className="who">
                 {c.outlet}
                 {c.access && <span className="access">{c.access}</span>}
@@ -210,6 +222,8 @@ function Body({ article, textPending }: { article: Article; textPending: boolean
           {unlinked.length > 0 && <p className="small">Also: {unlinked.join(", ")}</p>}
         </>
       )}
+
+      {IS_PRIVATE && <RelatedStories id={article.id} />}
 
       {IS_PRIVATE && <StoryTrades id={article.id} />}
 

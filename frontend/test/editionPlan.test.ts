@@ -156,7 +156,7 @@ test("the trade pages' files are the owner's, and each may be absent", async () 
   files["traders.json"] = "{}";
   const owner = await world(files);
   await collectEdition(meta, owner.source, { owner: true });
-  for (const f of ["traders.json", "insiders.json", "funds.json"]) assert.ok(owner.asked.includes(f), f);
+  for (const f of ["traders.json", "insiders.json", "funds.json", "related.json"]) assert.ok(owner.asked.includes(f), f);
   assert.ok(owner.kept.has("traders.json"));
   const demo = await world(files);
   await collectEdition(meta, demo.source);
@@ -168,4 +168,17 @@ test("an edition over the size limit is abandoned", async () => {
   files["stats.json"] = "x".repeat(EDITION_MAX_BYTES + 1);
   const { source } = await world(files);
   await assert.rejects(collectEdition(meta, source), /too large/);
+});
+
+test("Rising and Sources are saved on both sites, and an older export without them still saves", async () => {
+  const { files, meta } = await server(both);
+  const without = await world(files);
+  await collectEdition(meta, without.source);
+  assert.ok(!without.kept.has("rising.json"));
+  files["rising.json"] = '{"names":[]}';
+  files["sources.json"] = '{"outlets":[]}';
+  const withThem = await world(files);
+  await collectEdition(meta, withThem.source);
+  assert.equal(withThem.kept.get("rising.json"), '{"names":[]}');
+  assert.equal(withThem.kept.get("sources.json"), '{"outlets":[]}');
 });

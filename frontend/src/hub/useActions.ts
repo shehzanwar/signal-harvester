@@ -4,6 +4,7 @@
 import { useMemo } from "react";
 import { keepWeights, recordEngagement } from "../lib/affinity";
 import { normalise } from "../lib/follows";
+import { forgetRead } from "../lib/readList";
 import type { StoryDef } from "../lib/stories";
 import type { Prefs } from "../lib/prefs";
 import { noteFollow, sendTap, undoTaps } from "../lib/taps";
@@ -61,8 +62,11 @@ export function useActions(
     };
 
     return {
-      tune: (a, how) =>
-        done(how === "more" ? "More like this" : "Less like this", [sendTap(how, a.id, null, a)]),
+      tune: (a, how) => {
+        // "Less" also takes the story out of "Because you read".
+        const back = how === "less" ? forgetRead(a.id) : undefined;
+        done(how === "more" ? "More like this" : "Less like this", [sendTap(how, a.id, null, a)], back);
+      },
       wrongTier: (a, tier) =>
         done(`Noted: should be ${TIER_WORD[tier]}`, [sendTap("wrong_tier", a.id, tier, a)]),
       muteTopic: (a, tag) => {

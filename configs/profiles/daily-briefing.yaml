@@ -824,6 +824,12 @@ top_traders:
 story_trades:
   enabled: true
 
+# Related stories by meaning on the story page and "Because you read" in For You
+# (harvester/related.py). Private site only; runs on the processor inside the upload.
+# Run `python -m harvester related-fill` once before the first upload.
+related:
+  enabled: true
+
 # Company insiders' large open-market trades (harvester/insiders) and what the named
 # funds changed last quarter (harvester/funds). Private site only. Both need keys in .env:
 # FORM4API_KEY and EQUIBLES_API_KEY.

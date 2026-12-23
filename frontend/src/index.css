@@ -114,6 +114,7 @@ p { text-wrap: pretty; }
 .slim h3 { font-size: calc(16.5px * var(--text)); }
 .is-read h3, .is-read p { color: var(--soft); }
 .has-menu .item .meta { padding-right: 44px; min-height: 18px; }
+.item .because { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; color: var(--soft); font: italic 13px/1.35 var(--serif); margin-top: 6px; }
 .dots { position: absolute; right: 0; bottom: 2px; width: 44px; height: 44px; display: flex; align-items: center;
   justify-content: center; color: var(--soft); }
 .folded { width: 100%; min-height: 52px; text-align: left; color: var(--soft); font-size: 14px; }

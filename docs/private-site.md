@@ -262,6 +262,24 @@ one line in the week a new quarter arrives.
 
 `publish` refuses `insiders.json` and `funds.json`, so neither reaches the public site.
 
+## Related stories (optional)
+
+With `related.enabled: true`, `private-deploy` matches stories by meaning with the CPU
+embedding model in `embeddings` and writes `data/related.json`: up to 5 related stories
+on each story page, and the "Because you read" line in For You. It runs on the processor,
+keeps its vectors in `output/related/vectors.db`, and stops after 100 seconds; if it
+can't finish, the site uploads without the lists and the next run carries on.
+
+Fill it once by hand before the first upload (a few minutes; safe to stop and run again):
+
+```powershell
+.venv\Scripts\python.exe -m harvester related-fill
+```
+
+What you read stays on each device, in the browser's storage. "Less like this" removes a
+story from it and "Reset learning" in Settings clears it. To switch the whole thing off,
+set `related.enabled: false` and upload again.
+
 ## If something goes wrong
 
 - **"Sign in again" in the app:** your 30 days are up. Tap it.

@@ -120,7 +120,9 @@ export function ForYouScreen() {
       </div>
       <section className="sec">
         <h2>Next up</h2>
-        {list.slice(0, limit).map(({ story, label }) => <Row key={story.id} article={story.lead} story={story} label={label} />)}
+        {list.slice(0, limit).map(({ story, label, because }) => (
+          <Row key={story.id} article={story.lead} story={story} label={label} because={because} />
+        ))}
         {list.length > limit && <More onClick={() => setLimit((n) => n + 30)}>{list.length - limit} more</More>}
       </section>
       <div className="end"><a className="outline" href={href("home")}>Back to Today</a></div>

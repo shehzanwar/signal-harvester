@@ -486,6 +486,7 @@ export function SettingsScreen() {
       <section className="group">
         <h2>What you've been opening</h2>
         <p className="small">Learned on this device. It only orders stories of equal relevance under For you.</p>
+        {IS_PRIVATE && <p className="small">Stories you spent time on in the last week are kept here too, for “Because you read”. Reset learning clears them.</p>}
         {[...learned.liked, ...learned.disliked].filter((r) => !r.feature.startsWith("tier:")).map((r) => (
           <div key={r.feature} className="link">
             <span><b>{r.label}</b></span>

@@ -90,8 +90,8 @@ export function Home() {
     forYou: forYou.top.length > 0 && (
       <section className="sec" id="sec-3">
         <h2>For you</h2>
-        {forYou.top.filter((x) => !allMust || !must.rest.includes(x.story)).map(({ story, label }) => (
-          <Row trend key={story.id} article={story.lead} story={story} label={label} />
+        {forYou.top.filter((x) => !allMust || !must.rest.includes(x.story)).map(({ story, label, because }) => (
+          <Row trend key={story.id} article={story.lead} story={story} label={label} because={because} />
         ))}
         {forYou.rest.length > 0 && <More href={href("foryou")}>{forYou.rest.length} more for you</More>}
       </section>
