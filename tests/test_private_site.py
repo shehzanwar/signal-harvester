@@ -76,8 +76,9 @@ def test_private_export(cfg: ProfileConfig, tmp_path: Path) -> None:
     assert cards["free"]["taste_match"] == {"title": "Film"}
 
     day = _read(data, "detail/2026-12-10.json")
-    assert day["free"]["reader_text"].startswith("BODY free")
-    assert "reader_text" not in day["paid"]
+    text = _read(data, "text/2026-12-10.json")
+    assert text["free"]["reader_text"].startswith("BODY free")
+    assert "reader_text" not in day["free"] and "paid" not in text
     # Older days share one file per month, so the file count stays flat.
     assert "old" in _read(data, "detail/2026-10.json")
     meta = _read(data, "meta.json")
