@@ -1,6 +1,6 @@
 // Private site: what related.json says, and which stories on this device are close
 // to one the owner spent time on. No screen code here; tested in test/related.test.ts.
-import type { ReadEntry } from "./readList.ts";
+import type { ReadEntry } from "./readLog.ts";
 
 export interface RelatedFile {
   /** {article id: close stories from other events, newest first}. */

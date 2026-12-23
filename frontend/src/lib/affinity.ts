@@ -3,7 +3,7 @@
 // 14-day half-life so interests drift rather than accumulate forever. Mute
 // weights decay much slower (90 days) — an explicit mute should last. This is
 // the "For You" learning layer; it is deliberately inspectable (see topWeights).
-import { clearReadList } from "./readList.ts";
+import { clearReadList } from "./readLog.ts";
 import type { Article } from "../types";
 
 const KEY = "signal-affinity";

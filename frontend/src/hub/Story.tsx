@@ -7,7 +7,7 @@ import { useFocusTrap } from "../lib/hooks";
 import { at, reasons } from "../lib/home";
 import { isFollowed } from "../lib/personal";
 import { minutesFor, placeIn, readingMinutes } from "../lib/reading";
-import { noteRead } from "../lib/readList";
+import { noteOpened, noteRead } from "../lib/readLog";
 import { IS_PRIVATE } from "../lib/session";
 import { followedLabels, type TapAction } from "../lib/taps";
 import type { Article, Coverage, Tier } from "../types";
@@ -33,6 +33,11 @@ export function Story({ id, list, beside, onClose }: {
   const { panelRef, dragY, dragging, handlers } = usePanelSwipeDismiss(onClose, id);
   useFocusTrap(!beside, panelRef);
   const opening = useReadOnLeave(article?.id ?? null);
+  const shownId = article?.id;
+  useEffect(() => {
+    if (IS_PRIVATE && article) noteOpened(article);
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- once per story shown
+  }, [shownId]);
   const place = list ? placeIn(list.ids, id) : null;
   const upNext = place?.next ?? null;
 

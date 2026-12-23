@@ -1,7 +1,7 @@
 import { useCallback, useMemo, useRef, type RefObject } from "react";
 import { recordEngagement } from "../lib/affinity";
 import { useLocalSet } from "../lib/hooks";
-import { forgetRead, noteRead } from "../lib/readList";
+import { forgetRead, noteRead } from "../lib/readLog";
 import { IS_PRIVATE } from "../lib/session";
 import { sendTap, undoTaps } from "../lib/taps";
 import type { Article } from "../types";

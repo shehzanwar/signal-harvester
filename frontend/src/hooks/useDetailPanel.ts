@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { recordEngagement } from "../lib/affinity";
-import { noteRead } from "../lib/readList";
+import { noteRead } from "../lib/readLog";
 import { IS_PRIVATE } from "../lib/session";
 import type { Article } from "../types";
 
