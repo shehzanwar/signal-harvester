@@ -87,7 +87,8 @@ export function MoreScreen() {
       <section className="group">
         <h2>Look closer</h2>
         <Link to="blindspots" icon="eye" name="Only one outlet" note="Important stories no other outlet has reported" count={blindspots(hub.recent).length} />
-        <Link to="trends" icon="chart" name="Trends" note="What is rising, volume and tone by day" />
+        <Link to="rising" icon="chart" name="Rising" note="Names in the news much more than usual" />
+        <Link to="sources" icon="filter" name="Sources" note="What each outlet brings" />
         <Link to="stats" icon="stats" name="Reading stats" note="Your week, streak and the pipeline's numbers" />
       </section>
       <section className="group">

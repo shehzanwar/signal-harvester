@@ -24,8 +24,8 @@ const LISTS = new Set([
 /** How wide a screen's column may be on a computer. Settings and forms keep the usual one. */
 export function widthClass({ screen, arg }: { screen: string; arg: string }): string {
   if (screen === "home") return "w-front";
-  if (screen === "traders") return "w-table";
-  return LISTS.has(screen) || (screen === "following" && arg) ? "w-list" : "";
+  if (screen === "traders" || (screen === "sources" && !arg)) return "w-table";
+  return LISTS.has(screen) || ((screen === "following" || screen === "rising") && arg) ? "w-list" : "";
 }
 
 /**

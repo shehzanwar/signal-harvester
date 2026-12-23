@@ -19,6 +19,8 @@ export interface Actions {
   wrongTier: (a: Article, tier: Tier) => void;
   muteTopic: (a: Article, tag: string) => void;
   muteSource: (a: Article) => void;
+  /** The same, from the Sources screen, where there is no story. */
+  muteOutlet: (name: string) => void;
   muteTag: (tag: string) => void;
   unmuteTag: (tag: string) => void;
   unmuteSource: (name: string) => void;
@@ -74,6 +76,7 @@ export function useActions(
         });
       },
       muteSource: (a) => done(`Muted ${a.feed_name}`, [sendTap("mute_source", a.id, a.feed_name, a)]),
+      muteOutlet: (name) => done(`Muted ${name}`, [sendTap("mute_source", null, name)]),
       muteTag: (tag) => {
         const back = keepTag(tag, true);
         done(`Muted ${plain(tag)}`, [sendTap("mute_topic", null, tag)], back);
