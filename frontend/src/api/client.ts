@@ -12,7 +12,9 @@ import type {
   ArticleDetail,
   ArticlesResponse,
   ProfileInfo,
+  RisingFile,
   Run,
+  SourcesFile,
   StaticMeta,
   Stats,
   TrendsResponse,
@@ -46,7 +48,7 @@ async function getStatic<T>(file: string): Promise<T> {
   return res.json() as Promise<T>;
 }
 
-// Private site only. A plain fetch: some servers answer a missing file with the
+// A file that may not be there (most are the private site's). A plain fetch: some servers answer a missing file with the
 // app's own page, which must not read as an expired login. The other data files
 // notice that.
 const owners = <T>(file: string, valid: (data: T) => boolean): Promise<T | null> =>
@@ -90,6 +92,10 @@ export const api = {
   // Static only: the details of one day's stories (or one month's), keyed by id.
   detailFile: (name: string): Promise<Record<string, ArticleDetail>> =>
     getStatic<Record<string, ArticleDetail>>(`detail/${name}.json`),
+
+  // Worked out during the export. Not there when that failed, or on a local run.
+  rising: (): Promise<RisingFile | null> => owners<RisingFile>("rising.json", (r) => Array.isArray(r.names)),
+  sources: (): Promise<SourcesFile | null> => owners<SourcesFile>("sources.json", (s) => Array.isArray(s.outlets)),
 
   // Private site: the article text beside a detail file.
   textFile: (name: string): Promise<Record<string, Pick<Article, "reader_text">>> =>

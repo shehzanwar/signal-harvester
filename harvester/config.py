@@ -353,6 +353,9 @@ class ProfileConfig(BaseModel):
     # framing (see prompts/enrichment.md rule 2) is a soft target the model
     # can still miss on volatile days; this is the hard backstop.
     t1_daily_cap: int = 15
+    # Ways of writing one name, for Rising and the daily totals (harvester/names.py):
+    # {the name shown: [other spellings]}.
+    joined_names: dict[str, list[str]] = Field(default_factory=dict)
     # Outlets whose text the private site must not show, whatever feed linked them.
     paywalled_domains: list[str] = Field(default_factory=list)
     # Usually set in the git-ignored configs/library.local.yaml (see load_profile).

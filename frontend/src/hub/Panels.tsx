@@ -1,17 +1,24 @@
-// Only one outlet (blindspots), On This Day, weekend catch-up, Trends, Reading stats and Settings.
+// Only one outlet (blindspots), On This Day, weekend catch-up, Rising, Sources, Reading stats
+// and Settings.
+import { useQuery } from "@tanstack/react-query";
 import { useEffect, useState } from "react";
+import { api } from "../api/client";
 import { useWikipediaOnThisDay } from "../hooks/useWikipediaOnThisDay";
 import { getWeights, importWeights, resetWeights, topWeights } from "../lib/affinity";
 import { SECTIONS } from "../lib/home";
+import { useWide } from "../lib/hooks";
 import { blindspots, catchUp, onThisDay } from "../lib/lookback";
-import { IS_PRIVATE } from "../lib/session";
+import { isFollowed } from "../lib/personal";
 import { parsePrefs, tabOrder, TEXT_SIZES } from "../lib/prefsData";
+import { IS_PRIVATE } from "../lib/session";
 import { WEEKLY_GOAL } from "../lib/streak";
 import { Back, Empty, Title } from "./chrome";
 import { useHub } from "./context";
 import { when } from "./format";
 import { Icon } from "./Icon";
+import { href } from "./route";
 import { Row } from "./Row";
+import type { RisingName, SourceLine, SourcesFile } from "../types";
 
 const more = <Back to="more" label="More" />;
 
@@ -96,48 +103,192 @@ function Meter({ label, value, max, shown }: { label: string; value: number; max
   );
 }
 
-export function TrendsScreen() {
+const shortDay = (d: string) => new Date(`${d}T12:00:00`).toLocaleDateString("en-US", { month: "short", day: "numeric" });
+
+const usually = (n: number) => (n < 0.05 ? "usually none" : n < 0.75 ? "usually under 1" : `usually ${Math.round(n)}`);
+const risingNote = (r: RisingName) => `${r.events} events today, ${usually(r.usual)}`;
+
+/** Follow, or a mark that it is followed. Only the owner's site can follow. */
+function FollowName({ name }: { name: string }) {
   const hub = useHub();
+  if (!IS_PRIVATE || !hub.personal) return null;
+  if (isFollowed(hub.personal, name)) {
+    return <span className="followed"><Icon name="check" size={16} />Following</span>;
+  }
+  return (
+    <button type="button" className="outline" aria-label={`Follow ${name}`} onClick={() => hub.actions.follow(name)}>
+      Follow
+    </button>
+  );
+}
+
+function RisingStories({ found }: { found: RisingName }) {
+  const hub = useHub();
+  const list = found.ids.flatMap((id) => hub.find(id) ?? []);
+  return (
+    <>
+      <Back to="rising" label="Rising" />
+      <Title note={`${risingNote(found)} · ${found.outlets.join(", ")}`}>{found.name}</Title>
+      {list.length ? (
+        <section className="sec">{list.map((a) => <Row key={a.id} article={a} tier />)}</section>
+      ) : (
+        <Empty title={hub.weekLoaded ? "These stories aren't here yet" : "Loading"}>
+          {hub.weekLoaded && <p>They come with the newest edition.</p>}
+        </Empty>
+      )}
+    </>
+  );
+}
+
+export function RisingScreen({ name }: { name?: string }) {
+  const hub = useHub();
+  const { data, isLoading } = useQuery({ queryKey: ["rising"], queryFn: api.rising, staleTime: Infinity });
+  const found = name ? data?.names.find((r) => r.name === name) : undefined;
+  if (found) return <RisingStories found={found} />;
   const days = hub.trends?.daily.slice(-14) ?? [];
   const volume = Math.max(1, ...days.map((d) => d.T1 + d.T2 + d.T3));
-  const trending = hub.trends?.trending ?? [];
-  const tags = hub.trends?.top_tags.slice(0, 10) ?? [];
-  const date = (d: string) => new Date(`${d}T12:00:00`).toLocaleDateString("en-US", { month: "short", day: "numeric" });
   return (
     <>
       {more}
-      <Title>Trends</Title>
-      {!days.length && <Empty title="No trend data yet" />}
-      {trending.length > 0 && (
-        <section className="sec">
-          <h2>Rising today</h2>
-          {trending.map((t) => (
-            <Meter key={t.tag} label={t.tag.replace(/_/g, " ")} value={t.today} max={Math.max(...trending.map((x) => x.today))}
-              shown={t.ratio == null ? "new" : `${t.ratio}x`} />
-          ))}
-        </section>
-      )}
-      {days.length > 0 && (
-        <>
+      <Title note="People, teams, companies and places in the news much more than in the week before.">Rising</Title>
+      {isLoading ? <Empty title="Loading" />
+        : !data ? <Empty title="No list this time"><p>It is made when the site is built.</p></Empty>
+        : !data.days_before ? <Empty title="Not enough days to compare yet" />
+        : !data.names.length ? <Empty title="A quiet day"><p>No name is in the news much more than usual.</p></Empty>
+        : (
           <section className="sec">
-            <h2>Stories a day</h2>
-            {days.map((d) => <Meter key={d.date} label={date(d.date)} value={d.T1 + d.T2 + d.T3} max={volume} />)}
-          </section>
-          <section className="sec">
-            <h2>Tone a day<span>below zero is negative</span></h2>
-            {days.map((d) => (
-              <Meter key={d.date} label={date(d.date)} value={Math.abs(d.avg_sentiment ?? 0)}
-                max={Math.max(0.01, ...days.map((x) => Math.abs(x.avg_sentiment ?? 0)))} shown={(d.avg_sentiment ?? 0).toFixed(2)} />
+            <h2>{shortDay(data.day)}</h2>
+            {data.names.map((r) => (
+              <div key={r.name} className="rise">
+                <a className="link" href={href("rising", r.name)}>
+                  <span><b>{r.name}</b><small>{risingNote(r)}</small><small>{r.outlets.join(", ")}</small></span>
+                </a>
+                <FollowName name={r.name} />
+              </div>
             ))}
           </section>
-        </>
-      )}
-      {tags.length > 0 && (
+        )}
+      {days.length > 0 && (
         <section className="sec">
-          <h2>Top tags<span>30 days</span></h2>
-          {tags.map((t) => <Meter key={t.tag} label={t.tag.replace(/_/g, " ")} value={t.count} max={tags[0].count} />)}
+          <h2>Stories a day</h2>
+          {days.map((d) => <Meter key={d.date} label={shortDay(d.date)} value={d.T1 + d.T2 + d.T3} max={volume} />)}
         </section>
       )}
+    </>
+  );
+}
+
+const stories = (n: number) => `${n.toLocaleString("en-US")} ${n === 1 ? "story" : "stories"}`;
+const wasFirst = (line: SourceLine) => (line.first === undefined ? null : `${line.first} of ${line.shared}`);
+
+function SourceTable({ lines, owner, first, muted }: {
+  lines: SourceLine[]; owner: boolean; first: boolean; muted: (name: string) => boolean;
+}) {
+  return (
+    <table className="data sources" aria-label="Sources">
+      <thead>
+        <tr>
+          <th scope="col">Outlet</th>
+          <th scope="col" className="num">Stories</th>
+          <th scope="col" className="num">Notable or Critical</th>
+          {owner && <th scope="col" className="num">Your follows</th>}
+          {owner && <th scope="col" className="num">Your interests</th>}
+          {first && <th scope="col" className="num">Had it first</th>}
+        </tr>
+      </thead>
+      <tbody>
+        {lines.map((l) => (
+          <tr key={l.name}>
+            <th scope="row">
+              <a href={href("sources", l.name)}>{l.name}</a>
+              {muted(l.name) && <small>Muted</small>}
+            </th>
+            <td className="num">{l.count.toLocaleString("en-US")}</td>
+            <td className="num">{l.notable}</td>
+            {owner && <td className="num">{l.follows}</td>}
+            {owner && <td className="num">{l.interests}</td>}
+            {first && <td className="num">{wasFirst(l)}</td>}
+          </tr>
+        ))}
+      </tbody>
+    </table>
+  );
+}
+
+function SourceDetail({ line, data }: { line: SourceLine; data: SourcesFile }) {
+  const hub = useHub();
+  const muted = !!hub.personal?.mutes.sources.includes(line.name);
+  const rows: [string, string | number][] = [
+    ["Stories", line.count.toLocaleString("en-US")],
+    ["Notable or Critical", line.notable],
+  ];
+  if (line.follows !== undefined) rows.push(["Matched your follows", line.follows]);
+  if (line.interests !== undefined) rows.push(["Matched your interests", line.interests]);
+  if (line.first !== undefined) rows.push(["Had an event first", `${line.first} of ${line.shared} shared`]);
+  return (
+    <>
+      <Back to="sources" label="Sources" />
+      <Title note={`Since ${shortDay(data.from)}, up to ${shortDay(data.to)}`}>{line.name}</Title>
+      <section className="sec">
+        {rows.map(([label, value]) => (
+          <div key={label} className="link"><span><b>{label}</b></span><span className="end-n">{value}</span></div>
+        ))}
+        {line.shared !== undefined && line.first === undefined && (
+          <p className="quiet">
+            {line.shared} {line.shared === 1 ? "event" : "events"} shared with another outlet: too few to say who was first.
+          </p>
+        )}
+      </section>
+      {IS_PRIVATE && hub.personal && (
+        <div className="tools">
+          <button type="button"
+            onClick={() => (muted ? hub.actions.unmuteSource(line.name) : hub.actions.muteOutlet(line.name))}>
+            <Icon name="mute" size={20} />{muted ? "Unmute source" : "Mute source"}
+          </button>
+        </div>
+      )}
+    </>
+  );
+}
+
+export function SourcesScreen({ name }: { name?: string }) {
+  const hub = useHub();
+  const wide = useWide();
+  const { data, isLoading } = useQuery({ queryKey: ["sources"], queryFn: api.sources, staleTime: Infinity });
+  const line = name ? data?.outlets.find((l) => l.name === name) : undefined;
+  if (data && line) return <SourceDetail line={line} data={data} />;
+  const muted = (outlet: string) => !!hub.personal?.mutes.sources.includes(outlet);
+  const owner = !!data?.outlets.some((l) => l.follows !== undefined);
+  const first = !!data?.outlets.some((l) => l.first !== undefined);
+  return (
+    <>
+      {more}
+      <Title note={data && `Since ${shortDay(data.from)}. Noise is not counted.${first
+        ? ` "First": at least 10 minutes ahead of other outlets, for outlets with ${data.min_shared} or more shared events.` : ""}`}>
+        Sources
+      </Title>
+      {isLoading ? <Empty title="Loading" />
+        : !data ? <Empty title="No list this time"><p>It is made when the site is built.</p></Empty>
+        : wide ? <div className="sec"><SourceTable lines={data.outlets} owner={owner} first={first} muted={muted} /></div>
+        : (
+          <section className="sec">
+            <h2 className="sr-only">Outlets</h2>
+            {data.outlets.map((l) => (
+              <a key={l.name} className="link" href={href("sources", l.name)}>
+                <span>
+                  <b>{l.name}</b>
+                  <small>
+                    {stories(l.count)} · {l.notable} Notable or Critical
+                    {l.follows !== undefined && ` · follows ${l.follows}, interests ${l.interests}`}
+                    {wasFirst(l) && ` · first ${wasFirst(l)}`}
+                    {muted(l.name) && " · Muted"}
+                  </small>
+                </span>
+                <span className="end-n"><Icon name="chev" size={16} /></span>
+              </a>
+            ))}
+          </section>
+        )}
     </>
   );
 }

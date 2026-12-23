@@ -26,13 +26,14 @@ import { linkMove, widthClass } from "./lib/layout";
 import { useQueryClient } from "@tanstack/react-query";
 
 const AllScreen = lazy(() => import("./hub/All").then((m) => ({ default: m.AllScreen })));
-const panel = (name: "BlindspotsScreen" | "CatchUpScreen" | "OnThisDayScreen" | "TrendsScreen" | "StatsScreen" | "SettingsScreen") =>
+const panel = (name: "BlindspotsScreen" | "CatchUpScreen" | "OnThisDayScreen" | "StatsScreen" | "SettingsScreen") =>
   lazy(() => import("./hub/Panels").then((m) => ({ default: m[name] })));
 const PANELS = {
+  rising: lazy(() => import("./hub/Panels").then((m) => ({ default: m.RisingScreen }))),
+  sources: lazy(() => import("./hub/Panels").then((m) => ({ default: m.SourcesScreen }))),
   blindspots: panel("BlindspotsScreen"),
   catchup: panel("CatchUpScreen"),
   onthisday: panel("OnThisDayScreen"),
-  trends: panel("TrendsScreen"),
   stats: panel("StatsScreen"),
   settings: panel("SettingsScreen"),
 };
@@ -54,6 +55,8 @@ function Screen({ page }: { page: Route }) {
     case "traders": return <TradersScreen tab={page.arg} />;
     case "trader": return <TraderScreen key={page.arg} id={page.arg} />;
     case "filings": return <FilingsScreen key={page.arg} query={page.arg} />;
+    case "rising": return <PANELS.rising key={page.arg} name={page.arg} />;
+    case "sources": return <PANELS.sources key={page.arg} name={page.arg} />;
   }
   const Panel = PANELS[page.screen as keyof typeof PANELS];
   return Panel ? <Panel /> : <Home />;

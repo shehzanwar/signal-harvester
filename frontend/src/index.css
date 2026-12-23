@@ -229,6 +229,12 @@ p { text-wrap: pretty; }
 .link small { display: block; font-size: 13px; color: var(--soft); }
 .link .end-n { margin-left: auto; display: flex; align-items: center; gap: 6px; color: var(--soft); font-size: 13px; white-space: nowrap; }
 
+/* ── Rising ─────────────────────────────────────────────────────────────── */
+.rise { display: flex; align-items: center; gap: 12px; border-bottom: 1px solid var(--line); }
+.rise .link { flex: 1; min-width: 0; border-bottom: 0; }
+.rise .outline { flex: none; min-height: 44px; padding: 0 14px; font-size: 14px; }
+.followed { flex: none; display: flex; align-items: center; gap: 4px; color: var(--accent); font-size: 13px; font-weight: 600; }
+
 /* ── controls ───────────────────────────────────────────────────────────── */
 .field { display: flex; align-items: center; gap: 10px; margin: 10px 20px 0; min-height: 48px; padding: 0 14px;
   border: 1px solid var(--line); border-radius: var(--radius); background: var(--panel); color: var(--soft); }
@@ -399,6 +405,7 @@ details > p, details > div { padding-bottom: 12px; font-size: 13px; }
   .data small { display: block; font: 400 13px/1.35 var(--sans); color: var(--soft); margin-top: 3px; }
   .data .num { text-align: right; font-variant-numeric: tabular-nums; }
   .traders th:first-child { width: 30%; }
+  .sources th:first-child { width: 28%; }
   .traders th:nth-child(2) { width: 19%; }
   .traders th:nth-child(3) { width: 9%; }
   .traders th:nth-child(5) { width: 15%; }
