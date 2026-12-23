@@ -58,3 +58,10 @@ test("the list is kept from pick to pick, and re-read only for a story it lacks"
   assert.equal(listAfterPick(null, "a", page), page);
   assert.equal(listAfterPick(kept, "elsewhere", page), kept);
 });
+
+test("Sources is a table, and Rising's stories are a list", () => {
+  assert.equal(widthClass({ screen: "sources", arg: "" }), "w-table");
+  assert.equal(widthClass({ screen: "sources", arg: "Axios" }), "");
+  assert.equal(widthClass({ screen: "rising", arg: "" }), "");
+  assert.equal(widthClass({ screen: "rising", arg: "Anthropic" }), "w-list");
+});

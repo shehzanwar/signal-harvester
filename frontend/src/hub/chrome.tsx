@@ -14,7 +14,7 @@ const BAR: { screen: string; label: string; icon: IconName }[] = [
   { screen: "saved", label: "Saved", icon: "bookmark" },
   { screen: "more", label: "More", icon: "more" },
 ];
-const UNDER_MORE = ["more", "all", "search", "blindspots", "trends", "stats", "onthisday", "catchup", "settings", "week", "match"];
+const UNDER_MORE = ["more", "all", "search", "blindspots", "rising", "sources", "stats", "onthisday", "catchup", "settings", "week", "match"];
 
 export function BottomBar({ screen }: { screen: string }) {
   const current = UNDER_MORE.includes(screen) ? "more" : screen === "following" || screen === "saved" ? screen : screen === "thread" ? "following" : "home";

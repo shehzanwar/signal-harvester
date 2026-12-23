@@ -169,3 +169,16 @@ test("an edition over the size limit is abandoned", async () => {
   const { source } = await world(files);
   await assert.rejects(collectEdition(meta, source), /too large/);
 });
+
+test("Rising and Sources are saved on both sites, and an older export without them still saves", async () => {
+  const { files, meta } = await server(both);
+  const without = await world(files);
+  await collectEdition(meta, without.source);
+  assert.ok(!without.kept.has("rising.json"));
+  files["rising.json"] = '{"names":[]}';
+  files["sources.json"] = '{"outlets":[]}';
+  const withThem = await world(files);
+  await collectEdition(meta, withThem.source);
+  assert.equal(withThem.kept.get("rising.json"), '{"names":[]}');
+  assert.equal(withThem.kept.get("sources.json"), '{"outlets":[]}');
+});

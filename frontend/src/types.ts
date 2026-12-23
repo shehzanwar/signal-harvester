@@ -176,6 +176,43 @@ export interface TrendsResponse {
   trending: TrendingTag[];
 }
 
+/** rising.json: names in the news much more than the week before. */
+export interface RisingName {
+  name: string;
+  events: number;
+  /** Its daily average over the days before. */
+  usual: number;
+  outlets: string[];
+  /** One story for each of the day's events. */
+  ids: string[];
+}
+export interface RisingFile {
+  day: string;
+  /** How many of the seven days before had stories. 0: nothing to compare with. */
+  days_before: number;
+  names: RisingName[];
+}
+/** sources.json: one line per outlet for the last 30 days. */
+export interface SourceLine {
+  name: string;
+  category: string;
+  /** Stories, noise not counted. */
+  count: number;
+  /** Notable or Critical. */
+  notable: number;
+  /** Events another outlet reported too; `first` only with enough of them. */
+  shared?: number;
+  first?: number;
+  /** Private site only. */
+  follows?: number;
+  interests?: number;
+}
+export interface SourcesFile {
+  from: string;
+  to: string;
+  min_shared: number;
+  outlets: SourceLine[];
+}
 export interface StaticMeta {
   exported_at: string;
   prompt_version: string;

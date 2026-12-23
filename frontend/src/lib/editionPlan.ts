@@ -23,6 +23,8 @@ export const CORE_FILES = [
   "index-7d.json",
   "memories.json",
 ];
+/** On both sites. A missing one is skipped: an older export does not have them. */
+export const EXTRA_FILES = ["rising.json", "sources.json"];
 /** Private site only. A missing one is skipped: not every export has them. */
 export const OWNER_FILES = [
   "personal.json", "saved.json", "names.json", "scores.json", "stories.json", "story_trades.json",
@@ -121,6 +123,7 @@ export async function collectEdition(
   await many(detailFiles(days, meta), (f) => keep(f, true));
   // A text file the edition names must be there.
   await many(textFiles(days, meta), (t) => reuse(t.file, t.fingerprint));
+  await many(EXTRA_FILES, (f) => keep(f, true));
   if (owner) await many(OWNER_FILES, (f) => keep(f, true));
 }
 

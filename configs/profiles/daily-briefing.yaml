@@ -669,6 +669,31 @@ niches:
       - la-lakers
       - lakers
 
+# Ways of writing one name, for the Rising screen and the daily totals
+# (harvester/names.py). The name on the left is the one shown. Titles ("President")
+# and capitals are handled without being listed.
+joined_names:
+  Donald Trump: ["Trump"]
+  Manchester United: ["Man United", "Man Utd"]
+  United States: ["U.S.", "US", "USA", "U.S.A.", "United States of America"]
+  United Kingdom: ["UK", "U.K."]
+  European Union: ["EU"]
+  United Nations: ["UN"]
+  Volodymyr Zelenskyy: ["Volodymyr Zelensky", "Zelensky", "Zelenskyy"]
+  Manchester City: ["Man City"]
+  Tottenham Hotspur: ["Tottenham"]
+  Newcastle United: ["Newcastle"]
+  Chelsea: ["Chelsea FC"]
+  San Francisco 49ers: ["49ers", "San Francisco Niners", "Niners"]
+  Los Angeles Lakers: ["Lakers", "LA Lakers"]
+  Department of Justice: ["Justice Department", "DOJ"]
+  Centers for Disease Control and Prevention: ["CDC"]
+  House of Representatives: ["House", "US House", "U.S. House"]
+  Senate: ["US Senate", "U.S. Senate"]
+  Congress: ["US Congress", "U.S. Congress"]
+  United Nations Security Council: ["UN Security Council"]
+  Grand Theft Auto VI: ["GTA 6", "GTA VI", "Grand Theft Auto 6"]
+
 # Teams, competitions and people the reader follows. A story that names one is marked
 # and scored (harvester/follows.py). `names` always match; `guarded` names only count
 # when one of `needs` is in the same story; `not` phrases are ignored. Team follows use

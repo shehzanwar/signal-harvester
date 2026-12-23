@@ -65,6 +65,8 @@ export function usePullToRefresh(isMobile: boolean, queryClient: QueryClient): P
           checkEdition({ show: true }),
           queryClient.invalidateQueries({ queryKey: ["articles"] }),
           queryClient.invalidateQueries({ queryKey: ["trends"] }),
+          queryClient.invalidateQueries({ queryKey: ["rising"] }),
+          queryClient.invalidateQueries({ queryKey: ["sources"] }),
         ]);
       } finally {
         setRefreshing(false);
