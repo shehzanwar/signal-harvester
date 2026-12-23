@@ -53,7 +53,7 @@ def _check_export(data_dir: Path) -> int:
     for name in ("personal.json", "saved.json", "names.json", "scores.json",
                  "stories.json", "house_trades.json",
                  "senate_trades.json", "oge_trades.json", "traders.json",
-                 "insiders.json", "funds.json", "story_trades.json"):
+                 "insiders.json", "funds.json", "story_trades.json", "related.json"):
         if any(data_dir.rglob(name)):
             raise PublishError(f"{data_dir} holds {name}; it must never go to GitHub.")
     try:
