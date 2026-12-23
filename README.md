@@ -57,7 +57,7 @@ The app is one React codebase with three builds: a public demo, a private site b
 3. **For you:** ten stories matching your interests, at most three from any one.
 4. **You're caught up.**
 
-Around it are section tabs, a 5-minute briefing, search, trends, On This Day, and a list of important stories only one outlet has reported. Each story page shows the summary, who else covered it, a free link when the original is paywalled, and why it ranked where it did.
+Around it are section tabs, a 5-minute briefing, search, trends, On This Day, and a list of important stories only one outlet has reported. Each story page shows the summary, who else covered it, a free link when the original is paywalled, and why it ranked where it did. A bar at the bottom opens the next story in the list, stories mark themselves read, and the text size is adjustable.
 
 **The private site adds:**
 
