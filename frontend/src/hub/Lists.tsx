@@ -89,7 +89,8 @@ export function MoreScreen() {
         <Link to="blindspots" icon="eye" name="Only one outlet" note="Important stories no other outlet has reported" count={blindspots(hub.recent).length} />
         <Link to="rising" icon="chart" name="Rising" note="Names in the news much more than usual" />
         <Link to="sources" icon="filter" name="Sources" note="What each outlet brings" />
-        <Link to="stats" icon="stats" name="Reading stats" note="Your week, streak and the pipeline's numbers" />
+        <Link to="stats" icon="stats" name={IS_PRIVATE ? "Your reading" : "Reading stats"}
+          note={IS_PRIVATE ? "What you read in the last 4 weeks" : "Your week, streak and the pipeline's numbers"} />
       </section>
       <section className="group">
         <h2>App</h2>

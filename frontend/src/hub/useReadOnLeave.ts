@@ -1,12 +1,20 @@
 // An opened story marks itself read on Next, or when it is left after 10 seconds.
 import { useEffect, useRef } from "react";
+import { noteFinished } from "../lib/readLog";
 import { marksRead } from "../lib/reading";
+import { IS_PRIVATE } from "../lib/session";
 import { useHub } from "./context";
 
 export function useReadOnLeave(id: string | null): { next: () => void } {
   const hub = useHub();
-  const mark = useRef(hub.markRead);
-  mark.current = hub.markRead;
+  // Read on the private site is also noted in the log on this device.
+  const readIt = (story: string) => {
+    hub.markRead(story);
+    const article = IS_PRIVATE ? hub.find(story) : undefined;
+    if (article) noteFinished(article);
+  };
+  const mark = useRef(readIt);
+  mark.current = readIt;
   const opening = useRef({ at: 0, off: false, done: false });
   const read = !!id && hub.readIds.has(id);
   const seen = useRef({ id, read });

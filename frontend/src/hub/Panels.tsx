@@ -1,7 +1,7 @@
 // Only one outlet (blindspots), On This Day, weekend catch-up, Rising, Sources, Reading stats
-// and Settings.
+// ("Your reading" on the private site) and Settings.
 import { useQuery } from "@tanstack/react-query";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { api } from "../api/client";
 import { useWikipediaOnThisDay } from "../hooks/useWikipediaOnThisDay";
 import { getWeights, importWeights, resetWeights, topWeights } from "../lib/affinity";
@@ -16,8 +16,10 @@ import { Back, Empty, Title } from "./chrome";
 import { useHub } from "./context";
 import { when } from "./format";
 import { Icon } from "./Icon";
+import { Meter } from "./Meter";
 import { href } from "./route";
 import { Row } from "./Row";
+import { YourReading } from "./YourReading";
 import type { RisingName, SourceLine, SourcesFile } from "../types";
 
 const more = <Back to="more" label="More" />;
@@ -90,16 +92,6 @@ export function OnThisDayScreen() {
       )}
       {!past.length && !events.length && <Empty title="Nothing for today" />}
     </>
-  );
-}
-
-function Meter({ label, value, max, shown }: { label: string; value: number; max: number; shown?: string }) {
-  return (
-    <div className="meter">
-      <span>{label}</span>
-      <span><i style={{ width: `${max ? Math.max(0, (value / max) * 100) : 0}%` }} /></span>
-      <b>{shown ?? value}</b>
-    </div>
   );
 }
 
@@ -293,17 +285,8 @@ export function SourcesScreen({ name }: { name?: string }) {
   );
 }
 
-export function StatsScreen() {
+function Pipeline() {
   const hub = useHub();
-  const weekAgo = Date.now() - 7 * 86_400_000;
-  const reps = hub.recent.filter((a) => a.tier !== "NOISE");
-  const week = reps.filter((a) => a.published_at && Date.parse(a.published_at) >= weekAgo);
-  const read = week.filter((a) => hub.readIds.has(a.id));
-  const savedUnread = [...hub.savedIds].filter((id) => !hub.readIds.has(id)).length;
-  const sources = new Map<string, number>();
-  for (const a of reps) if (hub.readIds.has(a.id)) sources.set(a.feed_name, (sources.get(a.feed_name) ?? 0) + 1);
-  const top = [...sources].sort((a, b) => b[1] - a[1]).slice(0, 6);
-  const readToday = hub.today.filter((s) => hub.readIds.has(s.lead.id)).length;
   const s = hub.stats;
   const rows: [string, string | number][] = [
     ["New in the last run", s?.today_new ?? 0],
@@ -314,8 +297,38 @@ export function StatsScreen() {
     ["Data built", hub.meta ? when(hub.meta.exported_at) : when(s?.last_run?.finished_at)],
   ];
   return (
+    <section className="sec">
+      <h2>The pipeline</h2>
+      {rows.map(([label, value]) => (
+        <div key={label} className="link"><span><b>{label}</b></span><span className="end-n">{value}</span></div>
+      ))}
+    </section>
+  );
+}
+
+export function StatsScreen() {
+  return (
     <>
       {more}
+      {IS_PRIVATE ? <YourReading><Pipeline /></YourReading> : <ReadingStats />}
+    </>
+  );
+}
+
+/** The public demo's page: the visitor's own reading on this device. */
+function ReadingStats() {
+  const hub = useHub();
+  const weekAgo = Date.now() - 7 * 86_400_000;
+  const reps = hub.recent.filter((a) => a.tier !== "NOISE");
+  const week = reps.filter((a) => a.published_at && Date.parse(a.published_at) >= weekAgo);
+  const read = week.filter((a) => hub.readIds.has(a.id));
+  const savedUnread = [...hub.savedIds].filter((id) => !hub.readIds.has(id)).length;
+  const sources = new Map<string, number>();
+  for (const a of reps) if (hub.readIds.has(a.id)) sources.set(a.feed_name, (sources.get(a.feed_name) ?? 0) + 1);
+  const top = [...sources].sort((a, b) => b[1] - a[1]).slice(0, 6);
+  const readToday = hub.today.filter((s) => hub.readIds.has(s.lead.id)).length;
+  return (
+    <>
       <Title note={`${hub.streak.current}-day streak · ${hub.streak.weeklyRead} of ${WEEKLY_GOAL} this week`}>Reading stats</Title>
       <section className="sec">
         <h2>Today</h2>
@@ -338,12 +351,7 @@ export function StatsScreen() {
           {top.map(([name, n]) => <Meter key={name} label={name} value={n} max={top[0][1]} />)}
         </section>
       )}
-      <section className="sec">
-        <h2>The pipeline</h2>
-        {rows.map(([label, value]) => (
-          <div key={label} className="link"><span><b>{label}</b></span><span className="end-n">{value}</span></div>
-        ))}
-      </section>
+      <Pipeline />
     </>
   );
 }
@@ -373,6 +381,37 @@ function Editable({ items, add, remove, placeholder }: {
           <button type="button" style={{ flex: "none", padding: "0 20px" }} onClick={submit}>Add</button>
         </div>
       )}
+    </>
+  );
+}
+
+/** On the private site it asks first: the reading log goes too, and no backup holds it. */
+function ResetLearning() {
+  const [asking, setAsking] = useState(false);
+  const [done, setDone] = useState(false);
+  // The same button throughout, so the focus stays on it.
+  const main = useRef<HTMLButtonElement>(null);
+  const press = () => {
+    if (IS_PRIVATE && !asking) {
+      setAsking(true);
+      setDone(false);
+      return;
+    }
+    resetWeights();
+    setAsking(false);
+    setDone(IS_PRIVATE);
+  };
+  return (
+    <>
+      <div className="tools">
+        <button type="button" ref={main} onClick={press}>{asking ? "Erase reading history too?" : "Reset learning"}</button>
+        {asking && (
+          <button type="button" onClick={() => { setAsking(false); main.current?.focus(); }}>Cancel</button>
+        )}
+      </div>
+      <p className="sr-only" role="status">
+        {asking ? "Erase reading history too? Press again to reset, or Cancel." : done ? "Reset." : ""}
+      </p>
     </>
   );
 }
@@ -486,7 +525,7 @@ export function SettingsScreen() {
       <section className="group">
         <h2>What you've been opening</h2>
         <p className="small">Learned on this device. It only orders stories of equal relevance under For you.</p>
-        {IS_PRIVATE && <p className="small">Stories you spent time on in the last week are kept here too, for “Because you read”. Reset learning clears them.</p>}
+        {IS_PRIVATE && <p className="small">A log of what you open and read is kept here for 90 days, for Your reading and “Because you read”. It is never sent. Reset learning clears it.</p>}
         {[...learned.liked, ...learned.disliked].filter((r) => !r.feature.startsWith("tier:")).map((r) => (
           <div key={r.feature} className="link">
             <span><b>{r.label}</b></span>
@@ -494,7 +533,7 @@ export function SettingsScreen() {
           </div>
         ))}
         {!learned.liked.length && !learned.disliked.length && <p className="small">Nothing yet.</p>}
-        <div className="tools"><button type="button" onClick={resetWeights}>Reset learning</button></div>
+        <ResetLearning />
       </section>
       <section className="group">
         <h2>Backup and restore</h2>

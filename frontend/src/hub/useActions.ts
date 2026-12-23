@@ -4,7 +4,7 @@
 import { useMemo } from "react";
 import { keepWeights, recordEngagement } from "../lib/affinity";
 import { normalise } from "../lib/follows";
-import { forgetRead } from "../lib/readList";
+import { forgetRead } from "../lib/readLog";
 import type { StoryDef } from "../lib/stories";
 import type { Prefs } from "../lib/prefs";
 import { noteFollow, sendTap, undoTaps } from "../lib/taps";

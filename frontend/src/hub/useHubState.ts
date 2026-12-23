@@ -14,7 +14,7 @@ import { buildStories, forYou, isNew, mustKnow, yourTeams, type FollowInfo, type
 import { momentum, type Momentum } from "../lib/momentum";
 import { muteReason } from "../lib/personal";
 import { notYet } from "../lib/reading";
-import { loadReadList, onRemoved, removalCount } from "../lib/readList";
+import { loadReadList, onRemoved, removalCount, syncLog } from "../lib/readLog";
 import { becauseOf, closeToRead } from "../lib/related";
 import { usePrefs } from "../lib/prefs";
 import type { OlderSearch } from "../lib/search";
@@ -86,6 +86,13 @@ export function useHubState(showToast: (message: string, undo: () => void) => vo
   const { readIds, savedIds, markRead, setReadMany, saveMany, toggleReadTracked, toggleSaveTracked } =
     useReadSaveTracking(lookup, showToast, recordRead, personal?.saved);
   const week = useMemo(() => lastWeek(recent), [recent]);
+
+  // Private site: the reading log on this device notes what each follow had.
+  useEffect(() => {
+    if (IS_PRIVATE && data.weekLoaded && personal) {
+      syncLog(week.filter((a) => !muteReason(a, personal, prefs)), personal, find);
+    }
+  }, [data.weekLoaded, week, personal, prefs, find]);
 
   const follows = useMemo(() => {
     const byId = new Map<string, FollowInfo>((profile?.follows ?? []).map((f) => [f.id, f]));

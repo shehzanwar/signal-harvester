@@ -2,7 +2,7 @@
 // page by itself; the rest act on the focused story.
 import { useEffect } from "react";
 import { recordEngagement } from "../lib/affinity";
-import { noteRead } from "../lib/readList";
+import { noteRead } from "../lib/readLog";
 import { IS_PRIVATE } from "../lib/session";
 import type { Hub } from "./context";
 import { href, navigate, replaceStory } from "./route";

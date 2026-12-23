@@ -4,8 +4,8 @@ import assert from "node:assert/strict";
 import { beforeEach, test } from "node:test";
 import { forYou, type FollowInfo, type Story } from "../src/lib/home.ts";
 import {
-  clearReadList, current, forgetRead, loadReadList, noteRead, READ_MAX, withEntry, type ReadEntry,
-} from "../src/lib/readList.ts";
+  clearReadList, forgetRead, loadReadList, noteOpened, noteRead, READ_MAX, type ReadEntry,
+} from "../src/lib/readLog.ts";
 import { becauseOf, closeToRead, type RelatedFile } from "../src/lib/related.ts";
 import type { Article } from "../src/types.ts";
 
@@ -18,9 +18,7 @@ globalThis.localStorage = {
 beforeEach(() => kept.clear());
 
 const DAY = 86_400_000;
-const entry = (id: string, at: number, saveOnly?: boolean): ReadEntry => ({
-  id, title: `Read ${id}`, at, ...(saveOnly && { saveOnly }),
-});
+const entry = (id: string, at: number): ReadEntry => ({ id, title: `Read ${id}`, at, spentAt: at });
 
 const story = (id: string, relevance = 0, outlets = 1, interests: string[] = []): Story => {
   const lead = {
@@ -42,22 +40,30 @@ const pick = (stories: Story[], because: Record<string, string>) =>
   });
 
 test("the list keeps a week and at most fifty, newest first", () => {
-  const now = 100 * DAY;
+  const now = Date.now();
   const many = Array.from({ length: 60 }, (_, i) => entry(`s${i}`, now - i * 1000));
-  const list = current([...many, entry("old", now - 8 * DAY)], now);
+  kept.set("signal-read-log", JSON.stringify({ since: now, entries: [...many, entry("old", now - 8 * DAY)], offered: {} }));
+  const list = loadReadList(now);
   assert.equal(list.length, READ_MAX);
   assert.equal(list[0].id, "s0");
   assert.ok(!list.some((e) => e.id === "old"));
 });
 
+test("a story only opened is not on the list", () => {
+  noteOpened({ id: "a", title: "A" });
+  assert.deepEqual(loadReadList(), []);
+});
+
 test("unsaving takes off only what was there for the save", () => {
-  assert.equal(withEntry([entry("a", 1)], entry("a", 2, true))[0].saveOnly, undefined);
-  assert.equal(withEntry([entry("a", 1, true)], entry("a", 2))[0].saveOnly, undefined);
   noteRead({ id: "a", title: "A" }, "save");
   noteRead({ id: "b", title: "B" });
+  noteRead({ id: "b", title: "B" }, "save");
+  noteRead({ id: "c", title: "C" }, "save");
+  noteRead({ id: "c", title: "C" });
   forgetRead("a", { saveOnly: true });
   forgetRead("b", { saveOnly: true });
-  assert.deepEqual(loadReadList().map((e) => e.id), ["b"]);
+  forgetRead("c", { saveOnly: true });
+  assert.deepEqual(loadReadList().map((e) => e.id).sort(), ["b", "c"]);
 });
 
 test("Less takes a story off, its Undo puts it back, and a reset clears all", () => {
