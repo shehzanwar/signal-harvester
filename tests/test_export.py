@@ -199,3 +199,23 @@ def test_a_passing_name_is_marked_without_changing_the_score() -> None:
     assert beaten["follow_places"] == {"san-francisco-49ers": "passing"}
     assert own["follow_places"]["lionel-messi"] == "title"
     assert records["relevance"] == 3 and beaten["relevance"] == 2
+
+
+def test_text_fetched_by_the_browser_fallback_stays_off_the_public_demo(tmp_path: Path) -> None:
+    # A browser_like feed (Axios) stores full text like any other; the demo must not carry it.
+    cfg = load_profile(_PROFILE)
+    cfg.output.root = str(tmp_path / "db")
+    db = Database.from_config(cfg)
+    db.init_schema()
+    _add(db, "axios1", 0)
+    with db._conn() as con:
+        con.execute(
+            "UPDATE articles SET feed_name='Axios', extracted_text=? WHERE id='axios1'",
+            ("PAID BROWSER TEXT " * 40,),
+        )
+    out = tmp_path / "out"
+    export_site(cfg, out_dir=str(out))
+    files = list((out / "data").rglob("*.json"))
+    assert files
+    assert all("PAID BROWSER TEXT" not in p.read_text(encoding="utf-8") for p in files)
+    assert "AI summary axios1" in (out / "data" / "index-today.json").read_text(encoding="utf-8")

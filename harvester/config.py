@@ -25,6 +25,11 @@ class FeedConfig(BaseModel):
     max_articles: int | None = None  # per-feed override; falls back to ProfileConfig.max_articles_per_feed
     # What a reader can see without paying. Only "free" feeds get a reader view.
     access: Literal["free", "metered", "paywalled"] = "free"
+    # How to fetch article text. "plain" is the normal fetch. "browser_like" tries a Chrome-like
+    # fetch (harvester/browser_fetch.py) only when the plain fetch gave no full text.
+    extract: Literal["plain", "browser_like"] = "plain"
+    # Links containing any of these (e.g. "/video/") are not articles; never try the fallback.
+    extract_skip: list[str] = []
 
 
 class RetiredFeed(BaseModel):
