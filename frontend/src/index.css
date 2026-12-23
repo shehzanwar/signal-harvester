@@ -365,21 +365,41 @@ details > p, details > div { padding-bottom: 12px; font-size: 13px; }
   .wrap.w-table { max-width: 1000px; }
 
   /* Today: the main column and, beside it, teams and what comes after. */
-  .front { display: grid; grid-template-columns: minmax(0, 1fr) 360px; column-gap: 24px; align-items: start; }
-  .front.alone { grid-template-columns: minmax(0, 800px); }
+  .w-front .front { display: grid; grid-template-columns: minmax(0, 1fr) 360px; column-gap: 24px; align-items: start; }
+  .w-front .front.alone { grid-template-columns: minmax(0, 800px); }
   .w-front .mast h1 { font-size: 28px; }
-  .front-main > .sec:first-child, .front-side > .sec:first-child { padding-top: 16px; }
-  .front-side > .after:first-child > :first-child > h2, .front-side > .after:first-child > h2 { padding-top: 16px; }
-  .front-main > .sec { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); column-gap: 24px; align-content: start; }
-  .front-main > .sec > h2, .front-main > .sec > .more, .front-main > .sec > .row:has(.lead) { grid-column: 1 / -1; }
-  .front .lead h3 { font-size: calc(30px * var(--text)); }
+  .w-front .front-main > .sec:first-child, .w-front .front-side > .sec:first-child { padding-top: 16px; }
+  .w-front .front-side > .after:first-child > :first-child > h2, .w-front .front-side > .after:first-child > h2 { padding-top: 16px; }
+  .w-front .front-main > .sec { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); column-gap: 24px; align-content: start; }
+  .w-front .front-main > .sec > h2, .w-front .front-main > .sec > .more, .w-front .front-main > .sec > .row:has(.lead) { grid-column: 1 / -1; }
+  .w-front .front .lead h3 { font-size: calc(30px * var(--text)); }
   /* Two to a row: the small lines stay level with each other. */
-  .front-main .row, .w-list .sec.top > .row { display: flex; flex-direction: column; }
-  .front-main .row .item, .w-list .sec.top > .row .item { flex: 1; display: flex; flex-direction: column; }
-  .front-main .row .item .meta, .w-list .sec.top > .row .item .meta { margin-top: auto; padding-top: 6px; }
-  .front-main .item p, .w-list .sec.top .item p { flex: none; }
+  .w-front .front-main .row, .w-list .sec.top > .row { display: flex; flex-direction: column; }
+  .w-front .front-main .row .item, .w-list .sec.top > .row .item { flex: 1; display: flex; flex-direction: column; }
+  .w-front .front-main .row .item .meta, .w-list .sec.top > .row .item .meta { margin-top: auto; padding-top: 6px; }
+  .w-front .front-main .item p, .w-list .sec.top .item p { flex: none; }
   /* Team stories on the right are headlines only. */
-  .front-side #sec-2 .item .meta, .front-side #sec-2 .dots { display: none; }
+  .w-front #sec-2 .item .meta, .w-front #sec-2 .dots { display: none; }
+
+  /* A story beside the list. Each scrolls on its own. */
+  .split { --list: clamp(400px, 32vw, 460px); }
+  .split .wrap { position: fixed; top: 0; bottom: 0; left: 200px; width: var(--list); max-width: none; margin: 0;
+    overflow-y: auto; overscroll-behavior: contain; border-right: 1px solid var(--line); }
+  .split .story-page { left: calc(200px + var(--list)); }
+  .split .story-page > * { margin-left: min(max(0px, (100% - 640px) / 2), 80px); }
+  .split .story-page > .next-bar { max-width: none; margin-left: 0; }
+  /* "Read here" and "Open" side by side. */
+  .split .actions { grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); }
+  /* Today's two columns become one, main column first: the order Next walks. */
+  .split .front { display: flex; flex-direction: column; }
+  .split .front-main, .split .front-side { display: contents; }
+  .split #sec-2 { order: 1; }
+  .split .front .end { order: 2; }
+  .split .front .after { order: 3; }
+  .split main [data-article-id] { scroll-margin-block: 64px 12px; }
+  .split .row:has(> .item[aria-current]) { margin: 0 -12px; padding: 0 12px; background: var(--panel); }
+  .split .row > .item[aria-current] { background: var(--panel); }
+  .split .row:has(> .item[aria-current]) > .dots { right: 12px; }
 }
 
 @media (prefers-reduced-motion: reduce) {

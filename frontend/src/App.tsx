@@ -1,4 +1,4 @@
-import { lazy, Suspense, useEffect } from "react";
+import { lazy, Suspense, useEffect, useLayoutEffect, useRef, type MouseEvent } from "react";
 import { PullIndicator } from "./components/PullIndicator";
 import { EditionBanner } from "./components/EditionBanner";
 import { SignInAgain } from "./components/SignInAgain";
@@ -6,11 +6,11 @@ import { Toast } from "./components/Toast";
 import { BriefingScreen, ListScreen } from "./hub/Briefing";
 import { CardMenu } from "./hub/CardMenu";
 import { BottomBar } from "./hub/chrome";
-import { HubContext, type Hub } from "./hub/context";
+import { HubContext, OpenStory, type Hub } from "./hub/context";
 import { Home, SectionScreen } from "./hub/Home";
 import { FollowingScreen } from "./hub/Following";
 import { ForYouScreen, MoreScreen, SavedScreen, SearchScreen } from "./hub/Lists";
-import { useRoute, type Route } from "./hub/route";
+import { keepInView, useRoute, type Route } from "./hub/route";
 import { Story } from "./hub/Story";
 import { ThreadScreen } from "./hub/Thread";
 import { FilingsScreen } from "./hub/Filings";
@@ -22,7 +22,7 @@ import { useDetailPanel } from "./hooks/useDetailPanel";
 import { usePullToRefresh } from "./hooks/usePullToRefresh";
 import { useToast } from "./hooks/useToast";
 import { useIsMobile, useWide } from "./lib/hooks";
-import { widthClass } from "./lib/layout";
+import { linkMove, widthClass } from "./lib/layout";
 import { useQueryClient } from "@tanstack/react-query";
 
 const AllScreen = lazy(() => import("./hub/All").then((m) => ({ default: m.AllScreen })));
@@ -73,9 +73,11 @@ function useDwell(hub: Hub, id: string | null) {
 export default function App() {
   const { toast, showToast, dismissToast } = useToast();
   const hub = useHubState(showToast);
-  const { page, story, list, closeStory } = useRoute();
+  const { page, story, list, closeStory, openBeside, openedAt } = useRoute();
   const queryClient = useQueryClient();
   const wide = useWide();
+  // On a wide screen an open story stands beside its list, which stays usable.
+  const split = wide && !!story;
   const pull = usePullToRefresh(useIsMobile(), queryClient);
   useKeys(hub);
   useDwell(hub, story);
@@ -86,17 +88,44 @@ export default function App() {
     if (page.screen !== "search") setSearch("");
   }, [page.screen, setSearch]);
 
+  // The list narrows when a story opens beside it, and widens when the window
+  // does: either way the story's row stays where it can be seen.
+  const wasSplit = useRef(split);
+  useLayoutEffect(() => {
+    if (wasSplit.current === split) return;
+    wasSplit.current = split;
+    if (story) keepInView(story, split ? openedAt(story) : null);
+  }, [split, story, openedAt]);
+
+  const onLink = (e: MouseEvent) => {
+    const link = (e.target as Element).closest("a[href]");
+    if (!link) return;
+    const to = link.getAttribute("href")!;
+    const move = linkMove({
+      split, href: to, button: e.button, handled: e.defaultPrevented, inStory: !!link.closest(".story-page"),
+      modified: e.metaKey || e.ctrlKey || e.shiftKey || e.altKey,
+    });
+    if (move === "native") return;
+    e.preventDefault();
+    if (move === "leave") location.replace(to);
+    else openBeside(decodeURIComponent(to.slice("#/story/".length)));
+  };
+
   useEffect(() => {
     if (!story) return;
-    const onKey = (e: KeyboardEvent) => e.key === "Escape" && closeStory();
+    // Escape in a search box only empties it.
+    const onKey = (e: KeyboardEvent) =>
+      e.key === "Escape" && !(e.target as Element).matches?.('input[type="search"]') && closeStory();
     document.addEventListener("keydown", onKey);
     return () => document.removeEventListener("keydown", onKey);
   }, [story, closeStory]);
 
   return (
     <HubContext.Provider value={hub}>
+      <OpenStory.Provider value={split ? story : null}>
       <div
-        className="shell"
+        className={split ? "shell split" : "shell"}
+        onClick={onLink}
         onPointerDown={pull.onPullPointerDown}
         onPointerMove={pull.onPullPointerMove}
         onPointerUp={pull.endPull}
@@ -108,17 +137,18 @@ export default function App() {
         {pull.pullDistance > 0 && (
           <PullIndicator pullDistance={pull.pullDistance} threshold={pull.PULL_THRESHOLD} refreshing={pull.refreshing} />
         )}
-        <main className={wide ? `wrap ${widthClass(page)}` : "wrap"} {...(story ? ({ inert: "" } as object) : {})}>
+        <main className={wide && !split ? `wrap ${widthClass(page)}` : "wrap"} {...(story && !wide ? ({ inert: "" } as object) : {})}>
           <Suspense fallback={null}>
             <Screen page={page} />
           </Suspense>
         </main>
-        {story && <Story id={story} list={list} onClose={closeStory} />}
+        {story && <Story id={story} list={list} beside={wide} onClose={closeStory} />}
         {hub.menu && <CardMenu key={hub.menu.id} article={hub.menu} />}
         <BottomBar screen={page.screen} />
         {toast && <Toast key={toast.key} message={toast.message} onUndo={toast.undo} onDismiss={dismissToast} />}
         <div aria-live="polite" role="status" className="sr-only">{toast?.message ?? ""}</div>
       </div>
+      </OpenStory.Provider>
     </HubContext.Provider>
   );
 }

@@ -3,27 +3,34 @@
 import { useEffect } from "react";
 import { recordEngagement } from "../lib/affinity";
 import type { Hub } from "./context";
-import { navigate } from "./route";
+import { href, navigate } from "./route";
 
 export function useKeys(hub: Hub) {
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       const at = document.activeElement as HTMLElement | null;
       if (e.metaKey || e.ctrlKey || e.altKey || at?.matches("input, textarea, select")) return;
+      // A story beside its list: j and k move through the list, and going
+      // elsewhere takes the story's place in history.
+      const beside = !!document.querySelector(".shell.split");
+      const go = (screen: string, arg?: string) =>
+        (beside ? location.replace(href(screen, arg)) : navigate(screen, arg));
       if (e.key === "/") {
         e.preventDefault();
-        navigate("search");
+        go("search");
         return;
       }
       if (e.key === "n") {
         document.querySelector<HTMLButtonElement>(".next-bar .next")?.click();
         return;
       }
-      const scope = document.querySelector(".story-page") ?? document;
+      const scope = (beside ? document.querySelector("main") : document.querySelector(".story-page")) ?? document;
       if (e.key === "j" || e.key === "k") {
         e.preventDefault();
         const rows = [...scope.querySelectorAll<HTMLElement>("[data-article-id]")];
-        const i = rows.indexOf(at as HTMLElement);
+        let i = rows.indexOf(at as HTMLElement);
+        // From the story, the next row is counted from the story's own.
+        if (i < 0 && beside) i = rows.findIndex((row) => row.getAttribute("aria-current") === "true");
         const next = rows[i < 0 ? 0 : Math.max(0, Math.min(rows.length - 1, i + (e.key === "j" ? 1 : -1)))];
         next?.focus();
         next?.scrollIntoView({ block: "nearest" });
@@ -42,7 +49,7 @@ export function useKeys(hub: Hub) {
         window.open(article.url, "_blank", "noopener,noreferrer");
       } else if (e.key === "s") hub.toggleSave(article.id);
       else if (e.key === "r") hub.toggleRead(article.id);
-      else if (e.key === "d") navigate("story", article.id);
+      else if (e.key === "d") go("story", article.id);
     };
     document.addEventListener("keydown", onKey);
     return () => document.removeEventListener("keydown", onKey);

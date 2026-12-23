@@ -1,7 +1,7 @@
 // The desktop layout: where Today's blocks stand, and so the order Next walks.
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { todayColumns, widthClass, type TodayBlock } from "../src/lib/layout.ts";
+import { linkMove, listAfterPick, todayColumns, widthClass, type TodayBlock } from "../src/lib/layout.ts";
 import { listOrder, type ListRow } from "../src/lib/reading.ts";
 
 // Today's story links by block, as they would stand on the page.
@@ -33,4 +33,28 @@ test("each screen has its width, and settings and forms keep the usual one", () 
   assert.equal(widthClass({ screen: "following", arg: "" }), "");
   assert.equal(widthClass({ screen: "following", arg: "luka" }), "w-list");
   assert.equal(widthClass({ screen: "settings", arg: "" }), "");
+});
+
+const click = { split: true, inStory: false, href: "#/story/b", button: 0, modified: false, handled: false };
+
+test("beside a story, the list swaps stories and the menu leaves, both without a history step", () => {
+  assert.equal(linkMove(click), "swap");
+  assert.equal(linkMove({ ...click, href: "#/s/world" }), "leave");
+  assert.equal(linkMove({ ...click, href: "#/" }), "leave");
+});
+
+test("a narrow window, links in the story, new tabs and other sites are the browser's", () => {
+  for (const other of [
+    { split: false }, { inStory: true }, { modified: true }, { button: 1 }, { handled: true },
+    { href: "https://example.com/a" },
+  ]) assert.equal(linkMove({ ...click, ...other }), "native", JSON.stringify(other));
+});
+
+test("the list is kept from pick to pick, and re-read only for a story it lacks", () => {
+  const kept = { ids: ["a", "b"] };
+  const page = { ids: ["a", "b", "c"] };
+  assert.equal(listAfterPick(kept, "b", page), kept);
+  assert.equal(listAfterPick(kept, "c", page), page);
+  assert.equal(listAfterPick(null, "a", page), page);
+  assert.equal(listAfterPick(kept, "elsewhere", page), kept);
 });

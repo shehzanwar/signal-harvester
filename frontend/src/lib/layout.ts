@@ -27,3 +27,28 @@ export function widthClass({ screen, arg }: { screen: string; arg: string }): st
   if (screen === "traders") return "w-table";
   return LISTS.has(screen) || (screen === "following" && arg) ? "w-list" : "";
 }
+
+/**
+ * What a click on a link does while a story stands beside its list. From the
+ * list or the menu it takes the story's place in history ("swap" to another
+ * story, "leave" for another screen), so one step back still returns to where
+ * the first story was opened. A link inside the story, a new tab and anything
+ * off this site are left to the browser.
+ */
+export function linkMove(click: {
+  split: boolean; inStory: boolean; href: string; button: number; modified: boolean; handled: boolean;
+}): "native" | "swap" | "leave" {
+  const { split, inStory, href, button, modified, handled } = click;
+  if (!split || inStory || handled || modified || button !== 0 || !href.startsWith("#/")) return "native";
+  return href.startsWith("#/story/") ? "swap" : "leave";
+}
+
+/**
+ * The list Next walks after another story is picked beside the open one. It is
+ * kept, unless the pick wasn't in it (rows opened out since, or a new search):
+ * then the list on the page takes over, if the pick is in that.
+ */
+export function listAfterPick<T extends { ids: string[] }>(kept: T | null, id: string, onPage: T): T | null {
+  if (kept?.ids.includes(id)) return kept;
+  return onPage.ids.includes(id) ? onPage : kept;
+}
