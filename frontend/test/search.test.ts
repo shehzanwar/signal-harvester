@@ -151,3 +151,30 @@ test("the size on the button", () => {
   assert.equal(olderMegabytes(12_839), 3);
   assert.equal(olderMegabytes(0), 1);
 });
+
+test("dotted initials are one word, the same as without dots", () => {
+  const items = [story("dotted", "U.S. strikes kill five"), story("plain", "US strikes resume")];
+  assert.deepEqual(find(items, "US strikes").sort(), ["dotted", "plain"]);
+  assert.deepEqual(find(items, "U.S. strikes"), find(items, "US strikes"));
+  assert.deepEqual(find(items, "u.s strikes"), find(items, "US strikes"));
+  assert.deepEqual(find(items, '"U.S. strikes"').sort(), ["dotted", "plain"]);
+  assert.deepEqual(find(items, '"US strikes"').sort(), ["dotted", "plain"]);
+});
+
+test("a sentence ending in initials still splits from the next", () => {
+  for (const title of ["Held in the U.S. The bill passed", "Held in the U.S.The bill passed"]) {
+    const items = [story("s", title)];
+    assert.deepEqual(find(items, '"in the US the bill"'), ["s"], title);
+    assert.deepEqual(find(items, "U.S. bill"), ["s"], title);
+  }
+});
+
+test("names written with initials work both ways", () => {
+  const items = [story("dotted", "J.D. Vance speaks"), story("plain", "JD Vance travels")];
+  assert.deepEqual(find(items, "JD Vance").sort(), ["dotted", "plain"]);
+  assert.deepEqual(find(items, "J.D. Vance"), find(items, "JD Vance"));
+});
+
+test("a web address is not initials", () => {
+  assert.deepEqual(find([story("w", "Posted on x.com today")], "com"), ["w"]);
+});

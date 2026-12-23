@@ -50,6 +50,15 @@ function forms(word: string): string[] {
   return [...all];
 }
 
+// Single letters with dots between them: U.S., E.U, J.D. A space follows, so a
+// sentence that runs straight on stays a word of its own.
+const INITIALS = /(?<![\p{L}\p{N}])\p{L}(?:\.\p{L})+(?![\p{L}\p{N}])\.?/gu;
+
+const joinInitials = (text: string): string => text.replace(INITIALS, (found) => `${found.replace(/\./g, "")} `);
+
+/** `normalise`, with dotted initials as one word, so "U.S." and "US" are the same. */
+const plain = (text: string): string => normalise(joinInitials(text));
+
 function term(word: string): Term {
   const all = forms(word);
   let shared = word;
@@ -61,7 +70,8 @@ function term(word: string): Term {
 export function parseQuery(text: string): Query | null {
   const phrases: string[] = [];
   // Phones type curly quotes. An unclosed one is still being typed: its last word may go on.
-  const rest = text.replace(/["“”„]([^"“”„]*)(["“”„]|$)/g, (_, inside: string, close: string) => {
+  const typed = joinInitials(text);
+  const rest = typed.replace(/["“”„]([^"“”„]*)(["“”„]|$)/g, (_, inside: string, close: string) => {
     const phrase = normalise(inside);
     if (phrase) phrases.push(close ? ` ${phrase} ` : ` ${phrase}`);
     return " ";
@@ -70,7 +80,7 @@ export function parseQuery(text: string): Query | null {
   const words = found.map(term);
   if (!words.length && !phrases.length) return null;
   if (!phrases.length && words.length === 1 && found[0].length < 2) return null;
-  const whole = normalise(text);
+  const whole = normalise(typed);
   return { words, phrases, exact: whole.includes(" ") ? ` ${whole} ` : "" };
 }
 
@@ -90,7 +100,7 @@ const prepared = new WeakMap<Article, Prepared>();
 function prepare(a: Article): Prepared {
   let p = prepared.get(a);
   if (!p) {
-    const spaced = (text: string) => ` ${normalise(text)} `;
+    const spaced = (text: string) => ` ${plain(text)} `;
     const title = spaced(a.title);
     const tags = (a.tags ?? []).map(spaced).join("|");
     const rest = `${spaced(a.enrich_summary ?? "")}|${spaced(a.feed_name ?? "")}`;
