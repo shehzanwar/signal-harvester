@@ -296,6 +296,12 @@ class RelatedConfig(BaseModel):
     budget_secs: int = Field(default=100, ge=0)
 
 
+class BackupConfig(BaseModel):
+    """Nightly zip to a Google Drive folder (harvester/backup.py). The folder is set by
+    SH_BACKUP_DIR, never here. Not part of the audit's captured settings."""
+    enabled: bool = False
+
+
 class TasteConfig(BaseModel):
     """Letterboxd/Trakt usernames for the "Screen" niche's taste profile
     (see harvester/taste.py). Both optional and independent — either can be
@@ -345,6 +351,7 @@ class ProfileConfig(BaseModel):
     big_funds: BigFundsConfig = Field(default_factory=BigFundsConfig)
     story_trades: StoryTradesConfig = Field(default_factory=StoryTradesConfig)
     related: RelatedConfig = Field(default_factory=RelatedConfig)
+    backup: BackupConfig = Field(default_factory=BackupConfig)
     # Daily T1 budget (Part 3, Move 1 of the niches/T2-T3 proposal): a
     # deterministic ceiling on how many T1 articles can stand at once for
     # "today," independent of how generous the LLM's own tier calls run on

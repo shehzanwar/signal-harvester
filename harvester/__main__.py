@@ -147,6 +147,12 @@ def main() -> None:
     )
     priv.add_argument("--no-upload", action="store_true", help="Build the folder but upload nothing")
     sub.add_parser("private-check", help="Check that every private address asks for a login")
+    bak = sub.add_parser("backup", help="Zip the database and private files into the backup folder")
+    bak.add_argument("--check", action="store_true", help="Say what the last good copy holds")
+    bak.add_argument(
+        "--accept", action="store_true",
+        help="The story count really is lower: compare from today and prune old copies again",
+    )
     sub.add_parser(
         "related-fill",
         help="Embed the week's stories for related stories (the first time; safe to run again)",
@@ -435,6 +441,13 @@ def main() -> None:
         if args.command == "private-check":
             sys.exit(private_site.check())
         sys.exit(private_site.deploy(cfg, placeholder=args.placeholder, send=not args.no_upload))
+
+    if args.command == "backup":
+        from harvester import backup
+        from harvester.config import load_profile
+
+        cfg = load_profile(args.profile)
+        sys.exit(backup.check(cfg) if args.check else backup.run(cfg, accept=args.accept))
 
     if args.command == "related-fill":
         from harvester import related
