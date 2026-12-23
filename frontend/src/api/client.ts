@@ -7,6 +7,7 @@ import type { StoryItem } from "../lib/stories";
 import type { StoryTradesFile } from "../lib/storyTrades";
 import { IS_PRIVATE, privateFetch } from "../lib/session";
 import type {
+  Article,
   ArticleDetail,
   ArticlesResponse,
   ProfileInfo,
@@ -88,6 +89,10 @@ export const api = {
   // Static only: the details of one day's stories (or one month's), keyed by id.
   detailFile: (name: string): Promise<Record<string, ArticleDetail>> =>
     getStatic<Record<string, ArticleDetail>>(`detail/${name}.json`),
+
+  // Private site: the article text beside a detail file.
+  textFile: (name: string): Promise<Record<string, Pick<Article, "reader_text">>> =>
+    getStatic<Record<string, Pick<Article, "reader_text">>>(`text/${name}.json`),
 
   stats: (): Promise<Stats> =>
     IS_STATIC ? getStatic<Stats>("stats.json") : get<Stats>("/stats"),

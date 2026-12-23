@@ -70,6 +70,8 @@ export interface Article {
   // Private site only; never present in the public demo's data.
   library?: { name: string; url: string };
   reader_text?: string;
+  /** Private site: how long that text is, while it is still in its own file. */
+  words?: number;
   /** Other outlets covering the story (in the detail file). */
   also?: Coverage[];
 }
@@ -91,6 +93,7 @@ export type ArticleDetail = Pick<
   | "entities"
   | "enriched_at"
   | "reader_text"
+  | "words"
   | "also"
 >;
 

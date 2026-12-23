@@ -7,16 +7,7 @@
 // interrupted download or an expired login leaves the saved edition working.
 import { useSyncExternalStore } from "react";
 import { IS_STATIC_MODE } from "../api/client";
-import {
-  CORE_FILES,
-  EDITION_MAX_BYTES,
-  OWNER_FILES,
-  detailFiles,
-  editionId,
-  isNewerEdition,
-  newestDays,
-  type EditionMeta,
-} from "./editionPlan";
+import { collectEdition, editionId, isNewerEdition, type EditionMeta } from "./editionPlan";
 import { IS_PRIVATE, markSessionExpired } from "./session";
 import { flushTaps } from "./taps";
 
@@ -51,7 +42,6 @@ const COMPLETE = "__complete";
 export const CHECK_MS = 3000;
 const FILE_MS = 30_000;
 let cleared = false;
-const CONCURRENCY = 4;
 
 const scope = () => new URL(import.meta.env.BASE_URL, location.origin).href;
 const pointerKey = () => `${scope()}__active`;
@@ -149,43 +139,29 @@ async function download(meta: EditionMeta, id: string): Promise<void> {
   set({ waiting: null });
   await dropEditions(state.held?.id);
   const cache = await caches.open(`edition-${id}`);
-  let bytes = 0;
-  const keep = async (file: string, optional: boolean, blob?: Blob | null): Promise<Blob | null> => {
-    let body = blob;
-    try {
-      body ??= await fromNetwork(file, FILE_MS);
-    } catch (error) {
-      // Not there, or the host's own page in its place: fine for a file that may be absent.
-      if (error instanceof Missing && optional) return null;
-      throw error;
-    }
-    if (!body) {
-      if (optional) return null;
-      throw new Error(`Missing ${file}`);
-    }
-    bytes += body.size;
-    if (bytes > EDITION_MAX_BYTES) throw new Error("Edition is too large");
-    await cache.put(
-      dataUrl(file).href,
-      new Response(body, { headers: { "content-type": "application/json" } }),
-    );
-    return body;
-  };
-  const many = async (files: string[], optional: boolean) => {
-    const queue = [...files];
-    await Promise.all(
-      Array.from({ length: CONCURRENCY }, async () => {
-        for (let file = queue.shift(); file; file = queue.shift()) await keep(file, optional);
-      }),
-    );
-  };
-
-  const week = (await keep("index-7d.json", false)) as Blob;
-  const items = (JSON.parse(await week.text()) as { items?: { fetched_at?: string }[] }).items ?? [];
-  await many(CORE_FILES.filter((f) => f !== "index-7d.json"), false);
-  // A day in the cards without a file of its own is left out rather than failing the lot.
-  await many(detailFiles(newestDays(items), meta), true);
-  if (IS_PRIVATE) await many(OWNER_FILES, true);
+  const old = state.held ? `edition-${state.held.id}` : null;
+  await collectEdition(
+    meta,
+    {
+      network: async (file) => {
+        try {
+          return await fromNetwork(file, FILE_MS);
+        } catch (error) {
+          // The host's own page in a file's place is a missing file.
+          if (error instanceof Missing) return null;
+          throw error;
+        }
+      },
+      held: async (file) => {
+        if (!old || !(await caches.has(old))) return undefined;
+        const hit = await (await caches.open(old)).match(dataUrl(file).href);
+        return hit?.blob();
+      },
+      keep: (file, body) =>
+        cache.put(dataUrl(file).href, new Response(body, { headers: { "content-type": "application/json" } })),
+    },
+    { owner: IS_PRIVATE },
+  );
   // Last of all: an edition without this was interrupted and is never used.
   await cache.put(`${scope()}${COMPLETE}`, new Response("ok"));
 }

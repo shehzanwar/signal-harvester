@@ -8,14 +8,19 @@ taste-profile matches and anything else not on a list never leaves the machine.
 
 The private export (private=True) is for the owner's site behind a login. It adds
 taste matches, library links and the text of free articles, and bundles the
-detail of older days into one file per month so the file count stays flat.
+detail of older days into one file per month so the file count stays flat. The
+text has files of its own, so a phone can keep the ones it already holds.
 
 Layout (all under data/):
   meta.json, profile.json, stats.json, trends.json
   index-today.json    cards fetched on the latest run day
   index-7d.json       cards fetched in the 7 days up to that day
   archive/YYYY-MM.json  older cards by month, loaded on scroll or search
-  detail/YYYY-MM-DD.json  {id: rationales, entities}, loaded when a story is opened
+  detail/YYYY-MM-DD.json  {id: rationales, entities}, loaded when a story is opened.
+                      Private export: also `words`, the length of the article text
+  text/YYYY-MM-DD.json    private export only: {id: {"reader_text": ...}}, one file
+                      beside each detail file that has any; meta.json gives each
+                      file a fingerprint
   memories.json       older T1 cards for the "On This Day" panel
   personal.json       private export only: follows, mutes, saves and weights
                       (harvester/personal.py)
@@ -29,6 +34,7 @@ Each card says which follows its story names and how relevant it is, 0 to 3
 from __future__ import annotations
 
 import gzip
+import hashlib
 import json
 import shutil
 from collections import Counter
@@ -64,6 +70,8 @@ PRIVATE_CARD_FIELDS = ("taste_match", "library")
 # working when the PC has been off for a few days since the last export.
 _MEMORY_AGES = (range(6, 11), range(29, 35))
 _MAX_NAMES = 3000
+# Longer "articles" are comment pages and the like: offer only the original.
+_MAX_TEXT_WORDS = 20_000
 
 
 def _card(article: dict[str, Any], private: bool) -> dict[str, Any]:
@@ -172,6 +180,8 @@ def export_site(cfg: ProfileConfig, out_dir: str = DEFAULT_OUT, private: bool = 
         shutil.rmtree(data_dir)
     (data_dir / "archive").mkdir(parents=True)
     (data_dir / "detail").mkdir()
+    if private:
+        (data_dir / "text").mkdir()
 
     db = Database.from_config(cfg)
     articles = db.get_enriched_articles()
@@ -209,6 +219,7 @@ def export_site(cfg: ProfileConfig, out_dir: str = DEFAULT_OUT, private: bool = 
     week: list[dict[str, Any]] = []
     months: dict[str, list[dict[str, Any]]] = {}
     details: dict[str, dict[str, Any]] = {}
+    texts: dict[str, dict[str, dict[str, str]]] = {}
     memories: list[dict[str, Any]] = []
     saved: list[dict[str, Any]] = []
     names: Counter[str] = Counter()
@@ -221,14 +232,20 @@ def export_site(cfg: ProfileConfig, out_dir: str = DEFAULT_OUT, private: bool = 
         else:
             months.setdefault(day[:7] or "unknown", []).append(card)
         detail = _detail(a)
-        # Text is only kept for retention.raw_data_days, so only recent days have it.
-        if private and (text := reader_text(a, cfg)):
-            detail["reader_text"] = text
         # Private: one file per day for the last week, one per month before that.
-        key = day if not private or day >= week_start else day[:7]
-        details.setdefault(key or "unknown", {})[a["id"]] = detail
+        key = (day if not private or day >= week_start else day[:7]) or "unknown"
+        details.setdefault(key, {})[a["id"]] = detail
+        # Text is only kept for retention.raw_data_days, so only recent days have it.
+        text = reader_text(a, cfg) if private else None
+        words = len(text.split()) if text else 0
+        if text and words <= _MAX_TEXT_WORDS:
+            detail["words"] = words
+            texts.setdefault(key, {})[a["id"]] = {"reader_text": text}
+        else:
+            text = None
         if state and a["id"] in state.saved:
-            saved.append({**card, **detail})
+            # A saved story carries its text with it, however old it gets.
+            saved.append({**card, **detail, **({"reader_text": text} if text else {})})
         if private and day >= week_start and a.get("tier") != "NOISE":
             names.update({n.strip() for n in a.get("entities") or [] if n.strip()})
         if a.get("tier") == "T1" and (a.get("published_at") or "")[:10] in memory_days:
@@ -257,10 +274,11 @@ def export_site(cfg: ProfileConfig, out_dir: str = DEFAULT_OUT, private: bool = 
 
     sizes: dict[str, tuple[int, int]] = {}
 
-    def write(name: str, obj: Any) -> None:
+    def write(name: str, obj: Any) -> bytes:
         raw = json.dumps(obj, ensure_ascii=False, default=str, separators=(",", ":")).encode("utf-8")
         (data_dir / name).write_bytes(raw)
         sizes[name] = (len(raw), len(gzip.compress(raw, 6)))
+        return raw
 
     write("index-today.json", {"total": len(today), "items": today})
     write("index-7d.json", {"total": len(week), "items": week})
@@ -268,6 +286,12 @@ def export_site(cfg: ProfileConfig, out_dir: str = DEFAULT_OUT, private: bool = 
         write(f"archive/{month}.json", {"total": len(items), "items": items})
     for day, entries in details.items():
         write(f"detail/{day}.json", entries)
+    if private:
+        # Sorted, so a day nothing has happened to is the same file, byte for byte.
+        meta["text_files"] = {
+            key: hashlib.sha256(write(f"text/{key}.json", dict(sorted(entries.items())))).hexdigest()[:16]
+            for key, entries in sorted(texts.items())
+        }
     write("memories.json", {"total": len(memories), "items": memories})
     write("stats.json", db.get_stats())
     write("trends.json", db.get_trends(days=30))
@@ -288,6 +312,8 @@ def export_site(cfg: ProfileConfig, out_dir: str = DEFAULT_OUT, private: bool = 
         report(name, [name])
     report(f"archive/ ({len(months)} files)", [n for n in sizes if n.startswith("archive/")])
     report(f"detail/ ({len(details)} files)", [n for n in sizes if n.startswith("detail/")])
+    if private:
+        report(f"text/ ({len(texts)} files)", [n for n in sizes if n.startswith("text/")])
     report("first paint (today + small)", [
         "index-today.json", "meta.json", "profile.json", "stats.json", "trends.json",
     ])
