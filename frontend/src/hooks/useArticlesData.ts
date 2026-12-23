@@ -1,6 +1,7 @@
 import { useQueries, useQuery, useQueryClient, type QueryClient, type UseQueryResult } from "@tanstack/react-query";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { IS_STATIC_MODE, api } from "../api/client";
+import { prepareAll } from "../lib/search";
 import type { Article, ArticlesResponse, ProfileInfo, StaticMeta, Stats, TrendsResponse } from "../types";
 
 // Outside the hook so react-query only re-runs it when a month's data changes.
@@ -8,8 +9,19 @@ function combineArchive(results: UseQueryResult<ArticlesResponse>[]) {
   return {
     items: results.flatMap((r) => r.data?.items ?? []),
     pending: results.some((r) => r.isLoading),
+    // Not fetched, for lack of signal or anything else.
+    failed: results.some((r) => r.isError || (r.fetchStatus === "paused" && !r.data)),
   };
 }
+
+const monthQuery = (month: string) => ({
+  queryKey: ["archive", month],
+  queryFn: () => api.archive(month).then((data) => (prepareAll(data.items), data)),
+  staleTime: Infinity,
+  // Kept while the app is open, so a search for older stories stays on.
+  gcTime: Infinity,
+  retry: 1,
+});
 
 export interface ArticlesDataResult {
   profile: ProfileInfo | undefined;
@@ -35,6 +47,10 @@ export interface ArticlesDataResult {
   memories: Article[];
   /** The last 7 days have arrived, not just today's cards. */
   weekLoaded: boolean;
+  /** The last 7 days alone, which a search always covers. */
+  weekArticles: Article[];
+  /** Static mode only: every older month, for a search that asked for them, and how they are doing. */
+  older: { items: Article[]; pending: boolean; failed: boolean };
 }
 
 /**
@@ -42,9 +58,9 @@ export interface ArticlesDataResult {
  * and the articles. The static demo is split into files: today's cards, the
  * last 7 days (prefetched after first paint, so turning "Today only" off is
  * instant and the look-back panels have data), and one file per older month,
- * loaded on scroll or when searching.
+ * loaded on scroll, or for a search that asks for older stories.
  */
-export function useArticlesData(todayOnly: boolean, debouncedSearch: string): ArticlesDataResult {
+export function useArticlesData(todayOnly: boolean, debouncedSearch: string, searchOlder = false): ArticlesDataResult {
   const { data: profile } = useQuery({
     queryKey: ["profile"],
     queryFn: api.profile,
@@ -71,7 +87,7 @@ export function useArticlesData(todayOnly: boolean, debouncedSearch: string): Ar
   // debouncedSearch is in the queryKey when live: FTS5 search runs server-side.
   // Static mode ignores search params (no server), so the key stays stable.
   const isServerSearch = !IS_STATIC_MODE && debouncedSearch.length > 0;
-  // The demo has no search server, so a search needs every month on the client.
+  // The static sites have no search server: a search covers at least the last 7 days.
   const isStaticSearch = IS_STATIC_MODE && debouncedSearch.length > 0;
   const scopeTodayOnly = todayOnly && !isStaticSearch;
   const queryClient = useQueryClient();
@@ -105,16 +121,14 @@ export function useArticlesData(todayOnly: boolean, debouncedSearch: string): Ar
     queryFn: () => api.articles({ today_only: false, limit: 2000 }),
     enabled: false,
   });
-  // Older months, newest first: none until asked for, all of them when searching.
+  // Older months, newest first: none until asked for.
   const [olderMonths, setOlderMonths] = useState(0);
   const months = useMemo(() => meta?.archive ?? [], [meta]);
-  const wanted = isStaticSearch ? months : scopeTodayOnly ? [] : months.slice(0, olderMonths);
-  const archive = useQueries({
-    queries: wanted.map((month) => ({
-      queryKey: ["archive", month],
-      queryFn: () => api.archive(month),
-      staleTime: Infinity,
-    })),
+  const wanted = scopeTodayOnly ? [] : months.slice(0, olderMonths);
+  const archive = useQueries({ queries: wanted.map(monthQuery), combine: combineArchive });
+  // Kept apart from the lists, so older stories asked for by a search change no other screen.
+  const searched = useQueries({
+    queries: (IS_STATIC_MODE && searchOlder ? months : []).map(monthQuery),
     combine: combineArchive,
   });
   const loadOlder = useCallback(
@@ -167,5 +181,7 @@ export function useArticlesData(todayOnly: boolean, debouncedSearch: string): Ar
     loadOlder,
     memories: memoriesData?.items ?? [],
     weekLoaded: !IS_STATIC_MODE || !!fullArticlesData || (!scopeTodayOnly && !!articlesData),
+    weekArticles: fullArticlesData?.items ?? base ?? [],
+    older: searched,
   };
 }

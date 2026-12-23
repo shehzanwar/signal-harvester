@@ -1,7 +1,9 @@
 """Tests for the public demo's data export: layout, and what must never be in it."""
 from __future__ import annotations
 
+import hashlib
 import json
+import re
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 
@@ -199,3 +201,77 @@ def test_a_passing_name_is_marked_without_changing_the_score() -> None:
     assert beaten["follow_places"] == {"san-francisco-49ers": "passing"}
     assert own["follow_places"]["lionel-messi"] == "title"
     assert records["relevance"] == 3 and beaten["relevance"] == 2
+
+
+def _export_with_text(tmp_path: Path, private: bool, texts: dict[str, tuple[int, str]]) -> Path:
+    """Export stories given as {id: (days ago, article text)}; returns the data folder."""
+    cfg = load_profile(_PROFILE)
+    cfg.output.root = str(tmp_path / "db")
+    db = Database.from_config(cfg)
+    db.init_schema()
+    for aid, (days_ago, text) in texts.items():
+        _add(db, aid, days_ago)
+        with db._conn() as con:
+            con.execute("UPDATE articles SET extracted_text=? WHERE id=?", (text, aid))
+    export_site(cfg, out_dir=str(tmp_path / "out"), private=private)
+    return tmp_path / "out" / "data"
+
+
+_BODY = "word " * 500
+
+
+def test_article_text_has_its_own_file_only_on_the_private_site(tmp_path: Path) -> None:
+    data = _export_with_text(tmp_path, True, {"today": (0, _BODY), "old": (45, _BODY)})
+    detail = _read(data, "detail/2026-12-10.json")["today"]
+    assert detail["words"] == 500 and "reader_text" not in detail
+    assert _read(data, "text/2026-12-10.json") == {"today": {"reader_text": _BODY.strip()}}
+    # An older day is in its month's files, text included.
+    assert _read(data, "detail/2026-10.json")["old"]["words"] == 500
+    assert set(_read(data, "text/2026-10.json")) == {"old"}
+    for path in (data / "detail").glob("*.json"):
+        assert "reader_text" not in path.read_text(encoding="utf-8"), path
+
+
+def test_the_public_export_has_no_text_word_count_or_fingerprint(tmp_path: Path) -> None:
+    data = _export_with_text(tmp_path, False, {"today": (0, _BODY)})
+    assert not (data / "text").exists()
+    assert "text_files" not in _read(data, "meta.json")
+    assert set(_read(data, "detail/2026-12-10.json")["today"]) <= set(DETAIL_FIELDS)
+
+
+def test_an_article_over_the_word_limit_has_no_text(tmp_path: Path) -> None:
+    data = _export_with_text(
+        tmp_path, True, {"today": (0, "word " * 20_000), "midweek": (0, "word " * 20_001)}
+    )
+    detail = _read(data, "detail/2026-12-10.json")
+    assert detail["today"]["words"] == 20_000
+    assert "words" not in detail["midweek"]
+    assert set(_read(data, "text/2026-12-10.json")) == {"today"}
+
+
+def test_each_text_file_has_a_fingerprint_of_its_bytes(tmp_path: Path) -> None:
+    texts = {"today": (0, _BODY), "midweek": (3, _BODY)}
+    data = _export_with_text(tmp_path, True, texts)
+    prints = _read(data, "meta.json")["text_files"]
+    assert set(prints) == {"2026-12-10", "2026-12-07"}
+    for key, value in prints.items():
+        raw = (data / f"text/{key}.json").read_bytes()
+        assert value == hashlib.sha256(raw).hexdigest()[:16]
+    # Exported again with one day's text changed: only that day's fingerprint moves.
+    cfg = load_profile(_PROFILE)
+    cfg.output.root = str(tmp_path / "db")
+    with Database.from_config(cfg)._conn() as con:
+        con.execute("UPDATE articles SET extracted_text=? WHERE id='today'", (_BODY + "more",))
+    export_site(cfg, out_dir=str(tmp_path / "out"), private=True)
+    again = _read(data, "meta.json")["text_files"]
+    assert again["2026-12-07"] == prints["2026-12-07"]
+    assert again["2026-12-10"] != prints["2026-12-10"]
+
+
+def test_the_deploy_check_catches_a_text_file(tmp_path: Path) -> None:
+    workflow = Path(__file__).parent.parent / ".github" / "workflows" / "deploy.yml"
+    found = re.search(r"grep -rlE '([^']+)'", workflow.read_text(encoding="utf-8"))
+    assert found
+    data = _export_with_text(tmp_path, True, {"today": (0, _BODY)})
+    text = (data / "text" / "2026-12-10.json").read_text(encoding="utf-8")
+    assert re.search(found.group(1), text)

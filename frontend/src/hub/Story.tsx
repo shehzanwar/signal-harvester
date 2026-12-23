@@ -1,12 +1,12 @@
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
-import { useArticleDetail } from "../hooks/useArticleDetail";
+import { useArticleWithText } from "../hooks/useArticleDetail";
 import { useStoryTaps } from "../hooks/usePersonal";
 import { MAX_DRAG, usePanelSwipeDismiss } from "../hooks/usePanelSwipeDismiss";
 import { recordEngagement } from "../lib/affinity";
 import { useFocusTrap } from "../lib/hooks";
 import { at, reasons } from "../lib/home";
 import { isFollowed } from "../lib/personal";
-import { placeIn, readingMinutes } from "../lib/reading";
+import { minutesFor, placeIn, readingMinutes } from "../lib/reading";
 import { IS_PRIVATE } from "../lib/session";
 import { followedLabels, type TapAction } from "../lib/taps";
 import type { Article, Coverage, Tier } from "../types";
@@ -24,7 +24,7 @@ const TIER_NAME: Record<Tier, string> = { T1: "Critical", T2: "Notable", T3: "Ba
 export function Story({ id, list, onClose }: { id: string; list: StoryList | null; onClose: () => void }) {
   const hub = useHub();
   const card = hub.find(id) ?? null;
-  const article = useArticleDetail(card);
+  const { article, textPending } = useArticleWithText(card);
   const { panelRef, dragY, dragging, handlers } = usePanelSwipeDismiss(onClose, id);
   useFocusTrap(true, panelRef);
   const opening = useReadOnLeave(article?.id ?? null);
@@ -80,7 +80,7 @@ export function Story({ id, list, onClose }: { id: string; list: StoryList | nul
         )}
       </div>
       {article ? (
-        <Body key={article.id} article={article} />
+        <Body key={article.id} article={article} textPending={textPending} />
       ) : (
         <div className="empty">
           <h2 tabIndex={-1}>{hub.loading ? "Loading the story" : "This story is no longer in the archive"}</h2>
@@ -108,7 +108,7 @@ export function Story({ id, list, onClose }: { id: string; list: StoryList | nul
   );
 }
 
-function Body({ article }: { article: Article }) {
+function Body({ article, textPending }: { article: Article; textPending: boolean }) {
   const hub = useHub();
   const story = hub.storyOf(article.id);
   const [reading, setReading] = useState(false);
@@ -140,6 +140,8 @@ function Body({ article }: { article: Article }) {
   );
   const film = filmMark(article);
   const open = () => recordEngagement(article, "open");
+  // Offered on the word count alone: the text itself may still be on its way.
+  const minutes = article.reader_text ? readingMinutes(article.reader_text) : minutesFor(article.words ?? 0);
 
   return (
     <article className="story">
@@ -154,13 +156,13 @@ function Body({ article }: { article: Article }) {
       {article.enrich_summary && <p className="lede">{article.enrich_summary}</p>}
 
       <div className="actions">
-        {article.reader_text && (
+        {minutes > 0 && (
           <button type="button" className="primary" aria-expanded={reading} onClick={() => setReading((v) => !v)}>
             <Icon name="read" size={20} />
-            {reading ? "Hide the article" : `Read here · ${readingMinutes(article.reader_text)} min`}
+            {reading ? "Hide the article" : `Read here · ${minutes} min`}
           </button>
         )}
-        <a className={article.reader_text ? "outline" : "primary"} href={main.url} target="_blank" rel="noopener noreferrer" onClick={open}>
+        <a className={minutes > 0 ? "outline" : "primary"} href={main.url} target="_blank" rel="noopener noreferrer" onClick={open}>
           <Icon name="out" size={20} />
           Open {main.outlet}{free ? ", free" : ""}
         </a>
@@ -176,9 +178,11 @@ function Body({ article }: { article: Article }) {
         )}
       </div>
 
-      {reading && article.reader_text && (
+      {reading && (
         <div className="reader">
-          {article.reader_text.split(/\n+/).filter(Boolean).map((p, i) => <p key={i}>{p}</p>)}
+          {article.reader_text
+            ? article.reader_text.split(/\n+/).filter(Boolean).map((p, i) => <p key={i}>{p}</p>)
+            : <p role="status">{textPending ? "Loading the article\u2026" : "The article could not be loaded. It may need a signal."}</p>}
         </div>
       )}
 

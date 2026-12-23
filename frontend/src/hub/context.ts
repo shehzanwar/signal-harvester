@@ -3,6 +3,7 @@ import type { FollowInfo, ForYouStory, Picked, Story, TeamGroup } from "../lib/h
 import type { Momentum } from "../lib/momentum";
 import type { Personal } from "../lib/personal";
 import type { Prefs } from "../lib/prefs";
+import type { OlderSearch } from "../lib/search";
 import type { Article, ProfileInfo, StaticMeta, Stats, TrendsResponse } from "../types";
 import type { Actions } from "./useActions";
 
@@ -68,6 +69,14 @@ export interface Hub {
   loadOlder: () => void;
   search: string;
   setSearch: (v: string) => void;
+  /** Whether a search covers the older months too, and how they are doing. */
+  searchOlder: OlderSearch;
+  setSearchOlder: (v: OlderSearch) => void;
+  older: { items: Article[]; pending: boolean; failed: boolean };
+  searchWeek: Article[];
+  searchAll: Article[];
+  months: string[];
+  serverSearched: boolean;
   loading: boolean;
   failed: boolean;
 }

@@ -47,7 +47,12 @@ export function withAll(have: ReadonlySet<string>, ids: Iterable<string>, want: 
 
 const WORDS_A_MINUTE = 230;
 
+/** Whole minutes to read that many words, rounded up. */
+export function minutesFor(words: number): number {
+  return Math.ceil(words / WORDS_A_MINUTE);
+}
+
 /** Whole minutes to read an article, rounded up. 0 when there is no text. */
 export function readingMinutes(text: string): number {
-  return Math.ceil(text.split(/\s+/).filter(Boolean).length / WORDS_A_MINUTE);
+  return minutesFor(text.split(/\s+/).filter(Boolean).length);
 }

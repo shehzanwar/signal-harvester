@@ -1,9 +1,13 @@
 // More, For you in full, Saved and search.
-import { useEffect, useState } from "react";
+import { useQueryClient } from "@tanstack/react-query";
+import { useEffect, useMemo, useState, useSyncExternalStore } from "react";
+import { IS_STATIC_MODE } from "../api/client";
+import { useDebouncedValue } from "../hooks/useDebouncedValue";
 import { IS_PRIVATE } from "../lib/session";
 import { clearPhone, offlineReport, useEdition } from "../lib/edition";
 import { at } from "../lib/home";
 import { blindspots } from "../lib/lookback";
+import { olderMegabytes, olderSearch, parseQuery, searchStories, type SearchOrder } from "../lib/search";
 import { Back, Empty, Title } from "./chrome";
 import { useHub } from "./context";
 import { when } from "./format";
@@ -157,16 +161,67 @@ export function SavedScreen() {
   );
 }
 
+/** True while the phone says it has a connection. */
+function useOnline(): boolean {
+  return useSyncExternalStore(
+    (changed) => {
+      window.addEventListener("online", changed);
+      window.addEventListener("offline", changed);
+      return () => {
+        window.removeEventListener("online", changed);
+        window.removeEventListener("offline", changed);
+      };
+    },
+    () => navigator.onLine,
+  );
+}
+
+const monthName = (month: string) =>
+  new Date(`${month}-15T12:00:00Z`).toLocaleDateString("en-US", { month: "long", timeZone: "UTC" });
+
+/** Rows shown before "more": few enough that each letter typed is quick on a phone. */
+const PAGE = 30;
+
 export function SearchScreen() {
   const hub = useHub();
-  const [limit, setLimit] = useState(50);
-  const query = hub.search.trim().toLowerCase();
-  const found = query.length < 2 ? [] : byDate(
-    hub.loaded.filter((a) =>
-      a.title.toLowerCase().includes(query) ||
-      (a.enrich_summary ?? "").toLowerCase().includes(query) ||
-      a.tags.some((t) => t.toLowerCase().includes(query))),
+  const online = useOnline();
+  const client = useQueryClient();
+  const [limit, setLimit] = useState(PAGE);
+  const [order, setOrder] = useState<SearchOrder>("best");
+  const typed = hub.search;
+  const query = useMemo(() => parseQuery(typed), [typed]);
+  const { searchWeek, searchAll, searchOlder, setSearchOlder, older, months } = hub;
+  // The local dashboard has a search server: what it has loaded is what there is.
+  const local = !IS_STATIC_MODE;
+  const oldest = local ? undefined : months[months.length - 1];
+
+  const inWeek = useMemo(
+    () => (local ? [] : searchStories(searchWeek, query, order)),
+    [local, searchWeek, query, order],
   );
+  const everywhere = searchOlder !== "off" || local;
+  const pool = local ? hub.loaded : searchAll;
+  const found = useMemo(
+    () => (everywhere ? searchStories(pool, query, order, hub.serverSearched) : inWeek),
+    [everywhere, pool, hub.serverSearched, query, order, inWeek],
+  );
+
+  // Older stories are fetched unasked only for words the last 7 days lack. The
+  // wait is so that a half-typed word doesn't start the download.
+  const settled = useDebouncedValue(typed, 700) === hub.search;
+  useEffect(() => {
+    if (!oldest || (!settled && query)) return;
+    const next = olderSearch(searchOlder, {
+      searching: !!query, weekLoaded: hub.weekLoaded, weekMatches: inWeek.length,
+    });
+    if (next !== searchOlder) setSearchOlder(next);
+  }, [oldest, settled, query, searchOlder, setSearchOlder, hub.weekLoaded, inWeek]);
+
+  const noSignal = !local && (!online || (everywhere && older.failed));
+  const loading = everywhere && older.pending && !noSignal;
+  // Nothing older is here, whether or not it was asked for.
+  const weekOnly = !local && (!everywhere || (noSignal && !older.items.length));
+
   return (
     <>
       <Back to="more" label="More" />
@@ -174,18 +229,42 @@ export function SearchScreen() {
       <label className="field">
         <Icon name="search" size={20} />
         <span className="sr-only">Search stories</span>
-        <input type="search" value={hub.search} autoFocus placeholder="Titles, summaries and tags"
-          onChange={(e) => hub.setSearch(e.target.value)} />
+        <input type="search" value={hub.search} autoFocus placeholder="Titles, summaries, tags, outlets"
+          onChange={(e) => { hub.setSearch(e.target.value); setLimit(PAGE); }} />
       </label>
-      {query.length >= 2 && (
+      {query && (
         <section className="sec">
-          <p className="small">
-            {found.length} {found.length === 1 ? "story" : "stories"}, newest first
-            {found.length > 0 && `, back to ${when(found[found.length - 1].published_at)}`}
+          <div className="chips">
+            <button type="button" className="chip" aria-pressed={order === "best"} onClick={() => setOrder("best")}>Best match</button>
+            <button type="button" className="chip" aria-pressed={order === "newest"} onClick={() => setOrder("newest")}>Newest</button>
+          </div>
+          <p className="small" role="status">
+            {found.length} {found.length === 1 ? "story" : "stories"}
+            {weekOnly && " in the last 7 days"}
+            {loading && ". Searching older stories\u2026"}
           </p>
-          {!found.length && <p className="small">Try a shorter word, or a name or tag.</p>}
+          {noSignal && (
+            <p className="small" role="status">
+              {!online ? "No signal: " : "Older stories could not be loaded: "}
+              {weekOnly ? "only the last 7 days were searched." : "some were not searched."}
+            </p>
+          )}
+          {noSignal && online && (
+            <button type="button" className="outline"
+              onClick={() => void client.refetchQueries({ queryKey: ["archive"] })}>
+              Try again
+            </button>
+          )}
+          {!found.length && !loading && <p className="small">Try fewer words, or a name or tag.</p>}
           {found.slice(0, limit).map((a) => <Row key={a.id} article={a} />)}
-          {found.length > limit && <More onClick={() => setLimit((n) => n + 50)}>{found.length - limit} more</More>}
+          {found.length > limit && <More onClick={() => setLimit((n) => n + PAGE)}>{found.length - limit} more</More>}
+          {oldest && !everywhere && online && (
+            <div className="end">
+              <button type="button" className="outline" onClick={() => setSearchOlder("on")}>
+                Search older stories, back to {monthName(oldest)} · {olderMegabytes((hub.meta?.total_articles ?? 0) - searchWeek.length)}{"\u00a0"}MB
+              </button>
+            </div>
+          )}
         </section>
       )}
     </>
