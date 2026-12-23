@@ -794,6 +794,11 @@ top_traders:
   # A single $1,000,001 trade is not enough on its own.
   president_min: 1001000
 
+# On an opened story: what a top trader, the President or a company insider reported
+# trading in that company (harvester/disclosures/story_trades.py). Private site only.
+story_trades:
+  enabled: true
+
 # Company insiders' large open-market trades (harvester/insiders) and what the named
 # funds changed last quarter (harvester/funds). Private site only. Both need keys in .env:
 # FORM4API_KEY and EQUIBLES_API_KEY.

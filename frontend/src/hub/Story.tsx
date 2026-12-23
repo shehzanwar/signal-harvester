@@ -13,6 +13,7 @@ import { followable } from "./CardMenu";
 import { useHub } from "./context";
 import { filmMark, when } from "./format";
 import { Icon } from "./Icon";
+import { StoryTrades } from "./StoryTrades";
 import { FollowStory } from "./Thread";
 
 const TIER_NAME: Record<Tier, string> = { T1: "Critical", T2: "Notable", T3: "Background", NOISE: "Noise" };
@@ -154,6 +155,8 @@ function Body({ article }: { article: Article }) {
           {unlinked.length > 0 && <p className="small">Also: {unlinked.join(", ")}</p>}
         </>
       )}
+
+      {IS_PRIVATE && <StoryTrades id={article.id} />}
 
       {social.length > 0 && (
         <>

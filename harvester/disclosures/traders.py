@@ -196,7 +196,7 @@ def counted(line: Mapping[str, Any]) -> bool:
 
 # ── one person ────────────────────────────────────────────────────────────────
 
-def _trade(line: Mapping[str, Any], f: Mapping[str, Any]) -> dict[str, Any]:
+def trade_of(line: Mapping[str, Any], f: Mapping[str, Any]) -> dict[str, Any]:
     return {
         "action": line["action"], "partial": bool(line.get("partial")),
         "option": line.get("kind") in _OPTIONS, "amount": line["amount"], "traded": line["traded"],
@@ -235,7 +235,7 @@ def describe(who: Person, known: Mapping[str, str], names: Mapping[str, str],
                 if president and why != market.UNPLACED and floor_of(line["amount"]) < new_min:
                     smaller += 1
                 else:
-                    uncounted.append({**_trade(line, f), "name": short_name(line["asset"]), "why": why})
+                    uncounted.append({**trade_of(line, f), "name": short_name(line["asset"]), "why": why})
                 continue
             key = company_of(line, known)
             ticker = None if key.startswith("name:") else key
@@ -260,7 +260,7 @@ def describe(who: Person, known: Mapping[str, str], names: Mapping[str, str],
             entry = companies.setdefault(
                 key, {"name": names[key], "ticker": lot["ticker"], "total": 0, "trades": []})
             entry["total"] += lot["total"]
-            entry["trades"] += [_trade(line, f) for line in lines]
+            entry["trades"] += [trade_of(line, f) for line in lines]
             if action != "exchange" and dated and lot["public"] >= new_from and lot["total"] >= new_min:
                 owners = {line.get("owner", "") for line in lines}
                 new.append({**lot, "lots": len(lines), "owner": owners.pop() if len(owners) == 1 else "",

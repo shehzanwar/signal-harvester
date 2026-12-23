@@ -37,7 +37,7 @@ def cfg(tmp_path: Path) -> ProfileConfig:
     # Every source read from the internet is off here, whatever the profile says: an
     # upload in a test must not reach a live site or the real output folder.
     for source in (cfg.scores, cfg.house_trades, cfg.senate_trades, cfg.oge_trades,
-                   cfg.company_insiders, cfg.big_funds):
+                   cfg.company_insiders, cfg.big_funds, cfg.story_trades):
         source.enabled = False
     cfg.libraries = {"x": LibraryConfig(name="L", links={"nytimes.com": "https://lib.example.org"})}
     db = Database.from_config(cfg)
@@ -309,7 +309,25 @@ def test_switched_off_neither_source_is_asked(cfg, cloud, tmp_path, monkeypatch)
     assert _deploy(cfg, tmp_path) == 0 and asked == []
 
 
-@pytest.mark.parametrize("name", ["insiders.json", "funds.json"])
+def test_a_failure_matching_stories_stops_nothing(cfg, cloud, tmp_path, monkeypatch) -> None:
+    def broken(data: Path) -> None:
+        raise ValueError("bad input")
+
+    monkeypatch.setattr(private_site.story_trades, "write", broken)
+    cfg.story_trades.enabled = True
+    assert _deploy(cfg, tmp_path) == 0 and cloud["uploads"] == ["app"]
+    assert not (tmp_path / "work" / "data" / "story_trades.json").exists()
+
+
+def test_trades_on_stories_are_matched_only_when_switched_on(cfg, cloud, tmp_path, monkeypatch) -> None:
+    asked: list[Path] = []
+    monkeypatch.setattr(private_site.story_trades, "write", asked.append)
+    assert _deploy(cfg, tmp_path) == 0 and asked == []
+    cfg.story_trades.enabled = True
+    assert _deploy(cfg, tmp_path) == 0 and asked == [tmp_path / "work" / "data"]
+
+
+@pytest.mark.parametrize("name", ["insiders.json", "funds.json", "story_trades.json"])
 def test_insiders_and_funds_never_go_to_the_public_demo(tmp_path: Path, name: str) -> None:
     (tmp_path / "data").mkdir()
     (tmp_path / "data" / name).write_text("{}", encoding="utf-8")
