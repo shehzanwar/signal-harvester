@@ -8,7 +8,7 @@ test("settings from the old app load, keeping mutes and dropping category intere
     mutedTags: ["golf"], mutedKeywords: ["royals"], categoryInterest: { sports: "low" },
     categoryOrder: ["technology", "finance", "politics", "sports", "world"],
   });
-  assert.deepEqual(prefs, { mutedTags: ["golf"], mutedKeywords: ["royals"], categoryOrder: DEFAULT_CATEGORY_ORDER, pinnedSections: [] });
+  assert.deepEqual(prefs, { mutedTags: ["golf"], mutedKeywords: ["royals"], categoryOrder: DEFAULT_CATEGORY_ORDER, pinnedSections: [], textSize: "normal" });
 });
 
 test("an order the owner changed is kept, with the new sections added at the end", () => {
@@ -18,7 +18,7 @@ test("an order the owner changed is kept, with the new sections added at the end
 
 test("nonsense becomes the defaults", () => {
   for (const raw of [null, 5, "x", { mutedTags: "golf" }]) {
-    assert.deepEqual(parsePrefs(raw), { mutedTags: [], mutedKeywords: [], categoryOrder: DEFAULT_CATEGORY_ORDER, pinnedSections: [] });
+    assert.deepEqual(parsePrefs(raw), { mutedTags: [], mutedKeywords: [], categoryOrder: DEFAULT_CATEGORY_ORDER, pinnedSections: [], textSize: "normal" });
   }
 });
 
@@ -28,4 +28,10 @@ test("pinned sections are kept, unknown ones dropped, and they lead the tab orde
   assert.deepEqual(tabOrder(prefs.categoryOrder, prefs.pinnedSections),
     ["sports", "finance", "world", "politics", "entertainment", "games", "technology"]);
   assert.deepEqual(tabOrder(["a", "b"], []), ["a", "b"]);
+});
+
+test("text size: old settings and unknown values read as Normal, a chosen one is kept", () => {
+  assert.equal(parsePrefs({ mutedTags: ["golf"] }).textSize, "normal");
+  assert.equal(parsePrefs({ textSize: "huge" }).textSize, "normal");
+  assert.equal(parsePrefs({ textSize: "xlarge" }).textSize, "xlarge");
 });

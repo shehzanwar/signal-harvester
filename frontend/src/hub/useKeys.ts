@@ -15,6 +15,10 @@ export function useKeys(hub: Hub) {
         navigate("search");
         return;
       }
+      if (e.key === "n") {
+        document.querySelector<HTMLButtonElement>(".next-bar .next")?.click();
+        return;
+      }
       const scope = document.querySelector(".story-page") ?? document;
       if (e.key === "j" || e.key === "k") {
         e.preventDefault();

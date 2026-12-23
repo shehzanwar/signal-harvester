@@ -4,6 +4,7 @@ import { createRoot } from "react-dom/client";
 import App from "./App";
 import { checkEdition, onEditionActivated, startEdition } from "./lib/edition";
 import { IS_PRIVATE } from "./lib/session";
+import { applyTextSize, loadPrefs } from "./lib/prefs";
 import { flushTaps } from "./lib/taps";
 import "./index.css";
 
@@ -15,6 +16,8 @@ const queryClient = new QueryClient({
     },
   },
 });
+
+applyTextSize(loadPrefs().textSize);
 
 createRoot(document.getElementById("root")!).render(
   <StrictMode>

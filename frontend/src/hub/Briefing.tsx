@@ -5,7 +5,7 @@ import { briefing, editionCounts, isRead } from "../lib/briefing.ts";
 import { at, type Story } from "../lib/home";
 import { Back, Empty, Title } from "./chrome";
 import { useHub } from "./context";
-import { Row } from "./Row";
+import { MarkAll, Row } from "./Row";
 import { href } from "./route";
 
 /** "2 critical · 8 notable · 14 new since your last visit · 5-minute briefing →". Each part is a link. */
@@ -103,6 +103,7 @@ export function ListScreen({ kind }: { kind: string }) {
       ) : (
         <Empty title="Nothing here right now"><a className="outline" href={href("home")}>Back to Today</a></Empty>
       )}
+      <MarkAll stories={stories} />
     </>
   );
 }

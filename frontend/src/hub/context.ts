@@ -52,6 +52,8 @@ export interface Hub {
   savedIds: Set<string>;
   toggleRead: (id: string) => void;
   toggleSave: (id: string) => void;
+  /** Sets one story read, without a toast. */
+  markRead: (id: string) => void;
   markMany: (ids: Iterable<string>, how: "read" | "save") => void;
 
   prefs: Prefs;

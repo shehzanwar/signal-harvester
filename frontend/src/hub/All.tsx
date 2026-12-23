@@ -132,7 +132,7 @@ export function AllScreen() {
         <button type="button" onClick={() => setPicked(new Set())}><Icon name="check" size={18} />Select</button>
       </div>
       <p className="small desk-only sec">
-        Keys: j and k move, Enter opens, o original, s save, r read, x select, 1 2 3 jump to a tier, / search
+        Keys: j and k move, Enter opens, n next story, o original, s save, r read, x select, 1 2 3 jump to a tier, / search
       </p>
 
       {view === "five" ? (

@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { useArticleDetail } from "../hooks/useArticleDetail";
 import { useStoryTaps } from "../hooks/usePersonal";
 import { MAX_DRAG, usePanelSwipeDismiss } from "../hooks/usePanelSwipeDismiss";
@@ -6,6 +6,7 @@ import { recordEngagement } from "../lib/affinity";
 import { useFocusTrap } from "../lib/hooks";
 import { at, reasons } from "../lib/home";
 import { isFollowed } from "../lib/personal";
+import { placeIn, readingMinutes } from "../lib/reading";
 import { IS_PRIVATE } from "../lib/session";
 import { followedLabels, type TapAction } from "../lib/taps";
 import type { Article, Coverage, Tier } from "../types";
@@ -13,22 +14,47 @@ import { followable } from "./CardMenu";
 import { useHub } from "./context";
 import { filmMark, when } from "./format";
 import { Icon } from "./Icon";
+import { nextStory, type StoryList } from "./route";
 import { StoryTrades } from "./StoryTrades";
 import { FollowStory } from "./Thread";
+import { useReadOnLeave } from "./useReadOnLeave";
 
 const TIER_NAME: Record<Tier, string> = { T1: "Critical", T2: "Notable", T3: "Background", NOISE: "Noise" };
 
-export function Story({ id, onClose }: { id: string; onClose: () => void }) {
+export function Story({ id, list, onClose }: { id: string; list: StoryList | null; onClose: () => void }) {
   const hub = useHub();
   const card = hub.find(id) ?? null;
   const article = useArticleDetail(card);
-  const { panelRef, dragY, dragging, handlers } = usePanelSwipeDismiss(onClose);
+  const { panelRef, dragY, dragging, handlers } = usePanelSwipeDismiss(onClose, id);
   useFocusTrap(true, panelRef);
+  const opening = useReadOnLeave(article?.id ?? null);
+  const place = list ? placeIn(list.ids, id) : null;
+  const upNext = place?.next ?? null;
+
+  // The panel is kept from story to story: each one starts at its top.
+  useLayoutEffect(() => {
+    if (panelRef.current) panelRef.current.scrollTop = 0;
+  }, [id, panelRef]);
+
+  // After Next, focus goes to the new headline.
+  const moved = useRef(false);
+  useEffect(() => {
+    if (!moved.current) return;
+    moved.current = false;
+    panelRef.current?.querySelector<HTMLElement>(".story h1, .empty h2")?.focus({ preventScroll: true });
+  }, [id, panelRef]);
+
+  const goNext = () => {
+    if (!upNext) return;
+    opening.next();
+    moved.current = true;
+    nextStory(upNext);
+  };
 
   return (
     <div
       ref={panelRef as React.RefObject<HTMLDivElement>}
-      className="story-page"
+      className={place ? "story-page has-next" : "story-page"}
       role="dialog"
       aria-modal="true"
       aria-label="Story"
@@ -57,9 +83,26 @@ export function Story({ id, onClose }: { id: string; onClose: () => void }) {
         <Body key={article.id} article={article} />
       ) : (
         <div className="empty">
-          <h2>{hub.loading ? "Loading the story" : "This story is no longer in the archive"}</h2>
+          <h2 tabIndex={-1}>{hub.loading ? "Loading the story" : "This story is no longer in the archive"}</h2>
           {!hub.loading && <p>Older, lesser stories are removed after a few weeks.</p>}
         </div>
+      )}
+      {place && (
+        <nav className="next-bar" aria-label="Next story">
+          {upNext ? (
+            <button type="button" className="next" onClick={goNext}>
+              <span className="what">Next: {hub.find(upNext)?.title}</span>
+              <span className="of">{place.at} of {place.total}</span>
+              <Icon name="chev" size={18} />
+            </button>
+          ) : (
+            <div className="done">
+              <span className="what">{list?.today ? "You're caught up" : "End of this list"}</span>
+              <span className="of">{place.at} of {place.total}</span>
+              {list?.today && <button type="button" className="outline" onClick={onClose}>Back</button>}
+            </div>
+          )}
+        </nav>
       )}
     </div>
   );
@@ -100,7 +143,7 @@ function Body({ article }: { article: Article }) {
 
   return (
     <article className="story">
-      <h1>{article.title}</h1>
+      <h1 tabIndex={-1}>{article.title}</h1>
       <p className="meta">
         <span>{article.feed_name}</span>
         {article.access && <span><span className="access">{article.access}</span></span>}
@@ -114,7 +157,7 @@ function Body({ article }: { article: Article }) {
         {article.reader_text && (
           <button type="button" className="primary" aria-expanded={reading} onClick={() => setReading((v) => !v)}>
             <Icon name="read" size={20} />
-            {reading ? "Hide the article" : "Read here"}
+            {reading ? "Hide the article" : `Read here · ${readingMinutes(article.reader_text)} min`}
           </button>
         )}
         <a className={article.reader_text ? "outline" : "primary"} href={main.url} target="_blank" rel="noopener noreferrer" onClick={open}>
@@ -214,7 +257,11 @@ function Feedback({ article }: { article: Article }) {
   const names = followable(article);
 
   return (
-    <>
+    <details className="fold">
+      <summary>
+        Follow, mute or tune
+        <Icon name="chev" size={18} />
+      </summary>
       {names.length > 0 && (
         <>
           <h2>Follow</h2>
@@ -254,6 +301,6 @@ function Feedback({ article }: { article: Article }) {
         </select>
       </div>
       <p className="small">Saved for your next run.</p>
-    </>
+    </details>
   );
 }

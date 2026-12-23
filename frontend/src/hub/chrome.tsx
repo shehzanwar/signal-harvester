@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
+import { isRead } from "../lib/briefing.ts";
 import { useEdition } from "../lib/edition";
 import { SECTIONS, sectionOf } from "../lib/home";
 import { tabOrder } from "../lib/prefsData";
@@ -56,7 +57,7 @@ export function Masthead({ section, line }: { section?: string; line?: ReactNode
   const updated = hub.meta?.exported_at ?? hub.stats?.last_run?.finished_at;
   const counts = new Map<string, number>();
   for (const story of hub.today) {
-    if (hub.isNew(story)) counts.set(sectionOf(story), (counts.get(sectionOf(story)) ?? 0) + 1);
+    if (hub.isNew(story) && !isRead(story, hub.readIds)) counts.set(sectionOf(story), (counts.get(sectionOf(story)) ?? 0) + 1);
   }
 
   // The fade on the right edge shows while there is more to scroll to.

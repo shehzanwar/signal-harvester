@@ -1,5 +1,5 @@
-import { useCallback, useEffect, useState } from "react";
-import { DEFAULT_PREFS, parsePrefs, type Prefs } from "./prefsData";
+import { useCallback, useEffect, useLayoutEffect, useState } from "react";
+import { DEFAULT_PREFS, parsePrefs, textScale, type Prefs, type TextSize } from "./prefsData";
 
 export type { Prefs } from "./prefsData";
 
@@ -22,6 +22,11 @@ export function savePrefs(p: Prefs): void {
   }
 }
 
+/** One CSS variable carries the size; set before the first paint too (main.tsx). */
+export function applyTextSize(size: TextSize): void {
+  document.documentElement.style.setProperty("--text", String(textScale(size)));
+}
+
 export function usePrefs(): [Prefs, (updater: (p: Prefs) => Prefs) => void, (p: Prefs) => void] {
   const [prefs, setPrefs] = useState<Prefs>(loadPrefs);
   const update = useCallback((updater: (p: Prefs) => Prefs) => {
@@ -35,6 +40,7 @@ export function usePrefs(): [Prefs, (updater: (p: Prefs) => Prefs) => void, (p: 
     savePrefs(p);
     setPrefs(p);
   }, []);
+  useLayoutEffect(() => applyTextSize(prefs.textSize), [prefs.textSize]);
   // Keep in sync if another tab edits prefs.
   useEffect(() => {
     const onStorage = (e: StorageEvent) => {
