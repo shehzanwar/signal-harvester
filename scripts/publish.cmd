@@ -173,6 +173,7 @@ ECHO.
 ECHO Uploading the private site... (log: logs\private-site-%LOGSTAMP%.log)
 python -m harvester --profile "%PROFILE%" private-deploy >> "logs\private-site-%LOGSTAMP%.log" 2>&1
 IF ERRORLEVEL 1 ECHO Private site upload failed. See the log.
+python -m harvester --profile "%PROFILE%" backup >> "logs\backup-%LOGSTAMP%.log" 2>&1 || ECHO Backup failed. See the log.
 
 IF NOT "%PUBLISH_RC%"=="0" (
     ECHO Publish failed. Check your remote is configured.

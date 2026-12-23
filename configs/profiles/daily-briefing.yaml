@@ -830,6 +830,11 @@ story_trades:
 related:
   enabled: true
 
+# Nightly zip of the story database and private files to Google Drive (harvester/backup.py).
+# The folder is SH_BACKUP_DIR in .env. See docs/backup.md.
+backup:
+  enabled: true
+
 # Company insiders' large open-market trades (harvester/insiders) and what the named
 # funds changed last quarter (harvester/funds). Private site only. Both need keys in .env:
 # FORM4API_KEY and EQUIBLES_API_KEY.

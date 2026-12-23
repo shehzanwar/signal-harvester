@@ -12,6 +12,7 @@ How the daily run works, what happens when something fails, and how each site is
 4. **Run the pipeline,** then stop the server if step 3 started it, which frees the GPU. A server you started by hand is left alone.
 5. **Publish the demo's data** to the `data-briefing` branch.
 6. **Upload the private site,** if it is set up.
+7. **Back up** the database and private files to Google Drive, if set up ([backup.md](backup.md)).
 
 If today's run already finished, steps 3 and 4 are skipped. `HARVESTER_FORCE=1` overrides that.
 
