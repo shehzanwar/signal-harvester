@@ -72,7 +72,7 @@ function useDwell(hub: Hub, id: string | null) {
 export default function App() {
   const { toast, showToast, dismissToast } = useToast();
   const hub = useHubState(showToast);
-  const { page, story, closeStory } = useRoute();
+  const { page, story, list, closeStory } = useRoute();
   const queryClient = useQueryClient();
   const pull = usePullToRefresh(useIsMobile(), queryClient);
   useKeys(hub);
@@ -111,7 +111,7 @@ export default function App() {
             <Screen page={page} />
           </Suspense>
         </main>
-        {story && <Story id={story} onClose={closeStory} />}
+        {story && <Story id={story} list={list} onClose={closeStory} />}
         {hub.menu && <CardMenu key={hub.menu.id} article={hub.menu} />}
         <BottomBar screen={page.screen} />
         {toast && <Toast key={toast.key} message={toast.message} onUndo={toast.undo} onDismiss={dismissToast} />}

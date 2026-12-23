@@ -4,7 +4,7 @@ import { useWikipediaOnThisDay } from "../hooks/useWikipediaOnThisDay";
 import { getWeights, importWeights, resetWeights, topWeights } from "../lib/affinity";
 import { SECTIONS } from "../lib/home";
 import { blindspots, catchUp, onThisDay } from "../lib/lookback";
-import { parsePrefs, tabOrder } from "../lib/prefsData";
+import { parsePrefs, tabOrder, TEXT_SIZES } from "../lib/prefsData";
 import { WEEKLY_GOAL } from "../lib/streak";
 import { Back, Empty, Title } from "./chrome";
 import { useHub } from "./context";
@@ -284,6 +284,16 @@ export function SettingsScreen() {
     <>
       {more}
       <Title>Settings</Title>
+      <section className="group">
+        <h2>Text size</h2>
+        <p className="small">Headlines, summaries and article text. Kept on this device.</p>
+        <div className="seg sizes">
+          {TEXT_SIZES.map((s) => (
+            <button key={s.key} type="button" aria-pressed={prefs.textSize === s.key}
+              onClick={() => updatePrefs((p) => ({ ...p, textSize: s.key }))}>{s.label}</button>
+          ))}
+        </div>
+      </section>
       <section className="group">
         <h2>Muted topics</h2>
         <p className="small">Stories with these tags are hidden. A muted Critical story shows as one line.</p>

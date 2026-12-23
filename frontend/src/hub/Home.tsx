@@ -6,7 +6,7 @@ import { Masthead, Empty } from "./chrome";
 import { useHub } from "./context";
 import { when } from "./format";
 import { Icon } from "./Icon";
-import { More, Row } from "./Row";
+import { MarkAll, More, Row } from "./Row";
 import { MarketsTrades } from "./Traders";
 import { ScoreCards, useScoreCards } from "./Scores";
 import { href } from "./route";
@@ -171,6 +171,7 @@ export function SectionScreen({ name }: { name: string }) {
           )}
         </section>
       )}
+      <MarkAll stories={[...top, ...latest]} />
     </>
   );
 }

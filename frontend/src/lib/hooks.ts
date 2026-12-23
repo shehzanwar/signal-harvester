@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { recordEngagement } from "./affinity";
+import { withAll } from "./reading";
 import type { Article } from "../types";
 
 /** Reactive CSS media query. */
@@ -123,13 +124,18 @@ export function useFocusTrap(active: boolean, ref: React.RefObject<HTMLElement |
     container.addEventListener("keydown", onKeyDown);
     return () => {
       container.removeEventListener("keydown", onKeyDown);
-      previouslyFocused.current?.focus?.();
+      // The page stays where it is: the list may have been moved on purpose.
+      previouslyFocused.current?.focus?.({ preventScroll: true });
     };
   }, [active, ref]);
 }
 
 /** A Set<string> mirrored to localStorage under `key` (readIds, savedIds, etc). */
-export function useLocalSet(key: string): [Set<string>, (id: string, want?: boolean) => void] {
+export function useLocalSet(key: string): [
+  Set<string>,
+  (id: string, want?: boolean) => void,
+  (ids: string[], want: boolean) => void,
+] {
   const [ids, setIds] = useState<Set<string>>(() => {
     try {
       return new Set<string>(JSON.parse(localStorage.getItem(key) ?? "[]") as string[]);
@@ -154,5 +160,20 @@ export function useLocalSet(key: string): [Set<string>, (id: string, want?: bool
     },
     [key],
   );
-  return [ids, toggle];
+  // Many at once, with one save.
+  const setMany = useCallback(
+    (changed: string[], want: boolean) => {
+      setIds((prev) => {
+        const next = withAll(prev, changed, want);
+        try {
+          localStorage.setItem(key, JSON.stringify([...next]));
+        } catch {
+          /* quota / disabled storage — ignore */
+        }
+        return next;
+      });
+    },
+    [key],
+  );
+  return [ids, toggle, setMany];
 }

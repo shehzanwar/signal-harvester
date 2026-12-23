@@ -13,6 +13,7 @@ import { week as lastWeek } from "../lib/following";
 import { buildStories, forYou, isNew, mustKnow, yourTeams, type FollowInfo, type Story } from "../lib/home";
 import { momentum, type Momentum } from "../lib/momentum";
 import { muteReason } from "../lib/personal";
+import { notYet } from "../lib/reading";
 import { usePrefs } from "../lib/prefs";
 import { IS_PRIVATE } from "../lib/session";
 import { sendEarlier } from "../lib/taps";
@@ -70,7 +71,7 @@ export function useHubState(showToast: (message: string, undo: () => void) => vo
   }, [savedStories, memories, recent, allArticles]);
   const lookup = useMemo(() => ({ current: [] as Article[] }), []);
   lookup.current = allArticles.length >= recent.length ? allArticles : recent;
-  const { readIds, savedIds, toggleRead, toggleSave, toggleReadTracked, toggleSaveTracked } =
+  const { readIds, savedIds, markRead, setReadMany, saveMany, toggleReadTracked, toggleSaveTracked } =
     useReadSaveTracking(lookup, showToast, recordRead, personal?.saved);
   const week = useMemo(() => lastWeek(recent), [recent]);
 
@@ -127,16 +128,17 @@ export function useHubState(showToast: (message: string, undo: () => void) => vo
 
   const markMany = useCallback(
     (ids: Iterable<string>, how: "read" | "save") => {
-      const have = how === "read" ? readIds : savedIds;
-      const changed = [...ids].filter((id) => !have.has(id));
-      const back = changed.map((id) => {
-        if (how === "save") return toggleSave(id);
-        toggleRead(id);
-        return () => toggleRead(id);
-      });
-      showToast(how === "read" ? `Marked ${changed.length} read` : `Saved ${changed.length}`, () => back.forEach((undo) => undo()));
+      const changed = notYet(how === "read" ? readIds : savedIds, ids);
+      if (!changed.length) return;
+      let undo: () => void;
+      if (how === "save") undo = saveMany(changed);
+      else {
+        setReadMany(changed, true);
+        undo = () => setReadMany(changed, false);
+      }
+      showToast(how === "read" ? `Marked ${changed.length} read` : `Saved ${changed.length}`, undo);
     },
-    [readIds, savedIds, toggleRead, toggleSave, showToast],
+    [readIds, savedIds, setReadMany, saveMany, showToast],
   );
 
   return {
@@ -147,7 +149,7 @@ export function useHubState(showToast: (message: string, undo: () => void) => vo
     ...home,
     find, storyOf,
     since, isNew: (story) => isNew(story, since), trend: (story) => trends.get(story.lead.id) ?? null, learned,
-    readIds, savedIds, toggleRead: toggleReadTracked, toggleSave: toggleSaveTracked, markMany,
+    readIds, savedIds, toggleRead: toggleReadTracked, toggleSave: toggleSaveTracked, markRead, markMany,
     prefs, updatePrefs, replacePrefs,
     streak: { current: streak?.current ?? 0, weeklyRead: streak?.weeklyRead ?? 0 },
     todayOnly, setTodayOnly, hasOlder: data.hasOlder, loadingOlder: data.loadingOlder, loadOlder: data.loadOlder,

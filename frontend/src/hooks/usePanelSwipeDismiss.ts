@@ -15,7 +15,7 @@ export const MAX_DRAG = 300;
  * pointer-based drag worked only when the browser happened not to take over. A
  * non-passive touchmove can cancel that scroll, which makes the drag reliable.
  */
-export function usePanelSwipeDismiss(onClose: () => void) {
+export function usePanelSwipeDismiss(onClose: () => void, page?: string) {
   const isMobile = useIsMobile();
   const panelRef = useRef<HTMLElement>(null);
   const [dragY, setDragY] = useState(0);
@@ -88,8 +88,10 @@ export function usePanelSwipeDismiss(onClose: () => void) {
       el.removeEventListener("touchmove", move);
       el.removeEventListener("touchend", end);
       el.removeEventListener("touchcancel", reset);
+      // A drag begun on one story must not carry over to the next.
+      reset();
     };
-  }, [isMobile]);
+  }, [isMobile, page]);
 
   return { panelRef, dragY, dragging, handlers: {} };
 }

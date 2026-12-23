@@ -1,4 +1,4 @@
-import { useCallback, useMemo, type RefObject } from "react";
+import { useCallback, useMemo, useRef, type RefObject } from "react";
 import { recordEngagement } from "../lib/affinity";
 import { useLocalSet } from "../lib/hooks";
 import { IS_PRIVATE } from "../lib/session";
@@ -8,19 +8,20 @@ import type { Article } from "../types";
 export interface ReadSaveTrackingResult {
   readIds: Set<string>;
   savedIds: Set<string>;
-  /** Raw changes, no toast or learning — for batch operations, which show their own summary toast. */
-  toggleRead: (id: string) => void;
-  /** Saves or unsaves, and returns a function that takes it back. */
-  toggleSave: (id: string) => () => void;
+  /** Sets read, never flips it, and counts it for the week. No toast. */
+  markRead: (id: string) => void;
+  /** Bulk changes, no learning and no weekly count: the caller shows one toast. */
+  setReadMany: (ids: string[], want: boolean) => void;
+  /** Saves every id, and returns a function that takes it back. */
+  saveMany: (ids: string[]) => () => void;
   /** Single-article toggles: records the affinity signal, bumps the reading streak, and shows an undo toast. */
   toggleReadTracked: (id: string) => void;
   toggleSaveTracked: (id: string) => void;
 }
 
 /**
- * Read/saved id sets plus the "tracked" wrappers used by individual card/
- * detail-panel actions (as opposed to batch operations, which mutate the
- * same underlying sets directly and show their own summary toast instead).
+ * Read/saved id sets, the "tracked" wrappers used by single card and story
+ * actions, and the quiet changes used by bulk actions and by reading a story.
  */
 export function useReadSaveTracking(
   articlesDataRef: RefObject<Article[]>,
@@ -29,8 +30,11 @@ export function useReadSaveTracking(
   /** The owner's saved list, once loaded: the private site's, not this phone's. */
   owners: string[] | undefined,
 ): ReadSaveTrackingResult {
-  const [readIds, toggleRead] = useLocalSet("signal-read");
-  const [local, setLocal] = useLocalSet("signal-saved");
+  const [readIds, toggleRead, setReadMany] = useLocalSet("signal-read");
+  const [local, setLocal, setLocalMany] = useLocalSet("signal-saved");
+  // Read at the moment a story is left, which is between two drawings of the screen.
+  const readNow = useRef(readIds);
+  readNow.current = readIds;
   const savedIds = useMemo(() => (owners ? new Set(owners) : local), [owners, local]);
 
   const toggleSave = useCallback(
@@ -45,6 +49,28 @@ export function useReadSaveTracking(
       };
     },
     [savedIds, setLocal],
+  );
+
+  const saveMany = useCallback(
+    (ids: string[]) => {
+      setLocalMany(ids, true);
+      const taps = IS_PRIVATE ? ids.map((id) => sendTap("save", id)) : [];
+      return () => {
+        for (const tap of taps) undoTaps(tap);
+        setLocalMany(ids, false);
+      };
+    },
+    [setLocalMany],
+  );
+
+  const markRead = useCallback(
+    (id: string) => {
+      if (readNow.current.has(id)) return;
+      readNow.current = new Set(readNow.current).add(id);
+      toggleRead(id, true);
+      onMarkRead();
+    },
+    [toggleRead, onMarkRead],
   );
 
   const toggleSaveTracked = useCallback(
@@ -69,5 +95,5 @@ export function useReadSaveTracking(
     [readIds, toggleRead, showToast, onMarkRead],
   );
 
-  return { readIds, savedIds, toggleRead, toggleSave, toggleReadTracked, toggleSaveTracked };
+  return { readIds, savedIds, markRead, setReadMany, saveMany, toggleReadTracked, toggleSaveTracked };
 }

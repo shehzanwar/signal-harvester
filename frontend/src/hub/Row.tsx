@@ -146,6 +146,21 @@ export function Row({ article, story: given, variant = "slim", label, tier, tren
   );
 }
 
+/** Marks a whole list read, the stories behind "more" included. */
+export function MarkAll({ stories }: { stories: Story[] }) {
+  const hub = useHub();
+  const ids = stories.map((s) => s.lead.id).filter((id) => !hub.readIds.has(id));
+  if (!ids.length) return null;
+  return (
+    <div className="mark-all">
+      <button type="button" className="outline" onClick={() => hub.markMany(ids, "read")}>
+        <Icon name="check" size={20} />
+        Mark all {ids.length} read
+      </button>
+    </div>
+  );
+}
+
 export function More({ href: to, onClick, children }: { href?: string; onClick?: () => void; children: ReactNode }) {
   const body = (
     <>
