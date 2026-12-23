@@ -141,7 +141,7 @@ export function useRoute(): {
         const back = there === hash && from.arg !== id;
         if (!isWide()) {
           if (back) later(() => showRow(from.arg));
-        } else if (there === hash || !hash) {
+        } else if (there === (hash || href(page.current.screen, page.current.arg))) {
           // The list returns to where it was, however many stories were read.
           later(() => {
             if (hash && wide) window.scrollTo(0, y);
@@ -150,7 +150,7 @@ export function useRoute(): {
           });
         } else {
           // Left for another screen from beside the list.
-          places.current.set(hash, y);
+          if (hash) places.current.set(hash, y);
           later(() => window.scrollTo(0, places.current.get(there) ?? 0));
         }
         setList(null);
