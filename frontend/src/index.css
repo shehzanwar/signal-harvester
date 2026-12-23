@@ -378,6 +378,13 @@ details > p, details > div { padding-bottom: 12px; font-size: 13px; }
   .w-front .front-main .row .item, .w-list .sec.top > .row .item { flex: 1; display: flex; flex-direction: column; }
   .w-front .front-main .row .item .meta, .w-list .sec.top > .row .item .meta { margin-top: auto; padding-top: 6px; }
   .w-front .front-main .item p, .w-list .sec.top .item p { flex: none; }
+  /* Section pages: Top in two columns, then Latest in one. */
+  .w-list .sec.top { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); column-gap: 24px; }
+  .w-list .sec.top > h2 { grid-column: 1 / -1; }
+  /* Search: the box and its two buttons stay while the results scroll. */
+  .wrap label.field { position: sticky; top: 10px; z-index: 11; box-shadow: 0 0 0 10px var(--bg); }
+  .wrap label.field + .sec > .chips { position: sticky; top: 68px; z-index: 11; background: var(--bg); padding: 8px 0; }
+  .banner { justify-content: center; }
   /* Team stories on the right are headlines only. */
   .w-front #sec-2 .item .meta, .w-front #sec-2 .dots { display: none; }
 
