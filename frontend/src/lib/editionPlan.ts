@@ -26,7 +26,7 @@ export const CORE_FILES = [
 /** Private site only. A missing one is skipped: not every export has them. */
 export const OWNER_FILES = [
   "personal.json", "saved.json", "names.json", "scores.json", "stories.json", "story_trades.json",
-  "traders.json", "insiders.json", "funds.json",
+  "traders.json", "insiders.json", "funds.json", "related.json",
 ];
 
 /** The newest `count` days that stories were fetched on, newest first. */
