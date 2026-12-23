@@ -4,6 +4,7 @@ import type { Personal } from "../lib/personal";
 import type { TradersFile } from "../lib/traders";
 import type { ScoresFile, Update } from "../lib/scores";
 import type { StoryItem } from "../lib/stories";
+import type { StoryTradesFile } from "../lib/storyTrades";
 import { IS_PRIVATE, privateFetch } from "../lib/session";
 import type {
   ArticleDetail,
@@ -136,6 +137,10 @@ export const api = {
   // Who traded the most, added up on the PC.
   traders: (): Promise<TradersFile | null> =>
     owners<TradersFile>("traders.json", (t) => Array.isArray(t.people) && !!t.pins),
+
+  // Trades matched to stories on the PC, by article id.
+  storyTrades: (): Promise<StoryTradesFile | null> =>
+    owners<StoryTradesFile>("story_trades.json", (s) => !!s.stories),
 
   // Company insiders' trades and the named funds' changes, each behind its own switch.
   insiders: (): Promise<InsidersFile | null> =>

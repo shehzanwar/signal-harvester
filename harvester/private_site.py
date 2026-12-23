@@ -23,7 +23,7 @@ import httpx
 
 from harvester.cloudflare_api import Api, CloudflareError, Settings
 from harvester.config import ProfileConfig
-from harvester.disclosures import cabinet, senate, traders
+from harvester.disclosures import cabinet, senate, story_trades, traders
 from harvester.export import export_site
 from harvester.funds import fetch as funds
 from harvester.house.fetch import write_house_trades
@@ -389,6 +389,19 @@ def _add_insiders(cfg: ProfileConfig, data: Path) -> None:
         print(f"  (no insider trades this time: {exc})")
 
 
+def _add_story_trades(cfg: ProfileConfig, data: Path) -> None:
+    """The trades to show on an opened story, from the files above. Never stops the upload."""
+    if not cfg.story_trades.enabled:
+        return
+    try:
+        found = story_trades.write(data)
+        if found:
+            print(f"Trades on stories: {len(found['stories'])} story(ies).")
+    except Exception as exc:  # the site goes up with or without them
+        log.warning("private_site: no trades on stories this time: %s", exc)
+        print(f"  (no trades on stories this time: {exc})")
+
+
 def _add_funds(cfg: ProfileConfig, data: Path) -> None:
     """What the named funds changed last quarter. Never stops the upload."""
     if not cfg.big_funds.enabled:
@@ -442,6 +455,7 @@ def deploy(
             _add_disclosures(cfg, data)
             _add_top_traders(cfg, data)
             _add_insiders(cfg, data)
+            _add_story_trades(cfg, data)
             _add_funds(cfg, data)
             dist = build_frontend()
         stage = assemble(s, dist, data, work)

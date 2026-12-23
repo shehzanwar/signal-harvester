@@ -278,6 +278,12 @@ class TopTradersConfig(BaseModel):
     president_new_lines: int = 2
 
 
+class StoryTradesConfig(BaseModel):
+    """Reported trades on an opened story (harvester/disclosures/story_trades.py), private
+    site only. Not part of the audit's captured settings."""
+    enabled: bool = False
+
+
 class TasteConfig(BaseModel):
     """Letterboxd/Trakt usernames for the "Screen" niche's taste profile
     (see harvester/taste.py). Both optional and independent — either can be
@@ -325,6 +331,7 @@ class ProfileConfig(BaseModel):
     top_traders: TopTradersConfig = Field(default_factory=TopTradersConfig)
     company_insiders: CompanyInsidersConfig = Field(default_factory=CompanyInsidersConfig)
     big_funds: BigFundsConfig = Field(default_factory=BigFundsConfig)
+    story_trades: StoryTradesConfig = Field(default_factory=StoryTradesConfig)
     # Daily T1 budget (Part 3, Move 1 of the niches/T2-T3 proposal): a
     # deterministic ceiling on how many T1 articles can stand at once for
     # "today," independent of how generous the LLM's own tier calls run on
