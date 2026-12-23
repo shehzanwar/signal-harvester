@@ -21,7 +21,8 @@ import { useKeys } from "./hub/useKeys";
 import { useDetailPanel } from "./hooks/useDetailPanel";
 import { usePullToRefresh } from "./hooks/usePullToRefresh";
 import { useToast } from "./hooks/useToast";
-import { useIsMobile } from "./lib/hooks";
+import { useIsMobile, useWide } from "./lib/hooks";
+import { widthClass } from "./lib/layout";
 import { useQueryClient } from "@tanstack/react-query";
 
 const AllScreen = lazy(() => import("./hub/All").then((m) => ({ default: m.AllScreen })));
@@ -74,6 +75,7 @@ export default function App() {
   const hub = useHubState(showToast);
   const { page, story, list, closeStory } = useRoute();
   const queryClient = useQueryClient();
+  const wide = useWide();
   const pull = usePullToRefresh(useIsMobile(), queryClient);
   useKeys(hub);
   useDwell(hub, story);
@@ -106,7 +108,7 @@ export default function App() {
         {pull.pullDistance > 0 && (
           <PullIndicator pullDistance={pull.pullDistance} threshold={pull.PULL_THRESHOLD} refreshing={pull.refreshing} />
         )}
-        <main className="wrap" {...(story ? ({ inert: "" } as object) : {})}>
+        <main className={wide ? `wrap ${widthClass(page)}` : "wrap"} {...(story ? ({ inert: "" } as object) : {})}>
           <Suspense fallback={null}>
             <Screen page={page} />
           </Suspense>

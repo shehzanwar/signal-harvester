@@ -1,5 +1,7 @@
-import { useState } from "react";
+import { Fragment, useState, type ReactNode } from "react";
 import { SECTIONS, mainFollow, section, type SectionKey } from "../lib/home";
+import { useWide } from "../lib/hooks";
+import { todayColumns, type TodayBlock } from "../lib/layout";
 import { blindspots, catchUp, onThisDay } from "../lib/lookback";
 import { EditionLine } from "./Briefing";
 import { Masthead, Empty } from "./chrome";
@@ -15,6 +17,7 @@ import { IS_PRIVATE } from "../lib/session";
 export function Home() {
   const hub = useHub();
   const { must, teams, forYou } = hub;
+  const wide = useWide();
   const [allMust, setAllMust] = useState(false);
   const [allTeams, setAllTeams] = useState(false);
   const sunday = new Date().getDay() === 0 ? catchUp(hub.recent, hub.readIds) : [];
@@ -42,6 +45,96 @@ export function Home() {
 
   const nothingNew = hub.since !== null && !hub.today.some(hub.isNew);
 
+  const hasTeams = teams.groups.length > 0 || scores.matches.length > 0 || !!scores.race;
+  const hasAfter = sunday.length > 0 || !!memory || single.length > 0;
+  const blocks: Record<TodayBlock, ReactNode> = {
+    must: must.top.length > 0 && (
+      <section className="sec" id="sec-1">
+        <h2>Must know</h2>
+        {must.top.map((s, i) => <Row trend key={s.id} article={s.lead} story={s} variant={i === 0 ? "lead" : "full"} />)}
+        {allMust && must.rest.map((s) => <Row trend key={s.id} article={s.lead} story={s} />)}
+        {must.rest.length > 0 && (
+          <More onClick={() => setAllMust((v) => !v)}>
+            {allMust ? "Show fewer" : `${must.rest.length} more important stories`}
+          </More>
+        )}
+      </section>
+    ),
+    teams: hasTeams && (
+      <section className="sec" id="sec-2">
+        <h2>Your teams</h2>
+        <ScoreCards {...scores} />
+        {IS_PRIVATE && (scores.matches.length > 0 || scores.race) && <More href={href("week")}>This week</More>}
+        {teams.groups.map((g) => (
+          <div key={g.follow.id}>
+            <h3 className="team">{g.follow.label}</h3>
+            {g.items.map(({ story, article }) => <Row trend key={story.id} article={article} story={story} />)}
+          </div>
+        ))}
+        {allTeams && hub.follows.map((follow) => {
+          const more = teams.rest.filter((s) => mainFollow(s, hub.follows)?.id === follow.id);
+          return more.length > 0 && (
+            <div key={follow.id}>
+              <h3 className="team">More {follow.label}</h3>
+              {more.map((s) => <Row trend key={s.id} article={s.headlines[follow.id] ?? s.lead} story={s} />)}
+            </div>
+          );
+        })}
+        {teams.rest.length > 0 && (
+          <More onClick={() => setAllTeams((v) => !v)}>
+            {allTeams ? "Show fewer" : `${teams.rest.length} more team stories`}
+          </More>
+        )}
+      </section>
+    ),
+    forYou: forYou.top.length > 0 && (
+      <section className="sec" id="sec-3">
+        <h2>For you</h2>
+        {forYou.top.filter((x) => !allMust || !must.rest.includes(x.story)).map(({ story, label }) => (
+          <Row trend key={story.id} article={story.lead} story={story} label={label} />
+        ))}
+        {forYou.rest.length > 0 && <More href={href("foryou")}>{forYou.rest.length} more for you</More>}
+      </section>
+    ),
+    end: (
+      <div className="end">
+        <h2>You're caught up</h2>
+        <p>{hub.since ? `Last visit ${when(hub.since)}` : "Welcome. This is today's edition."}</p>
+        <a className="outline" href={href("all")}>All {hub.today.length} of today's stories</a>
+      </div>
+    ),
+    // After the finish line: neither counts towards it.
+    after: hasAfter && (
+      <div className="after">
+        {single.length > 0 && (
+          <section>
+            <h2>Only one outlet</h2>
+            <p className="small">Important, and no one else has it yet.</p>
+            {single.slice(0, 3).map((a) => <Row key={a.id} article={a} />)}
+            <More href={href("blindspots")}>View all</More>
+          </section>
+        )}
+        {sunday.length > 0 && (
+          <>
+            <h2>Weekend catch-up</h2>
+            <p className="small">Stories you skipped this week that readers everywhere liked.</p>
+            {sunday.map((a) => <Row key={a.id} article={a} />)}
+          </>
+        )}
+        {memory && (
+          <a className="link" href={href("onthisday")}>
+            <Icon name="calendar" />
+            <span><b>On This Day</b><small>{memory.label}: {memory.article.title}</small></span>
+            <span className="end-n"><Icon name="chev" size={16} /></span>
+          </a>
+        )}
+      </div>
+    ),
+  };
+  const columns = todayColumns(wide);
+  const column = (names: TodayBlock[]) => names.map((name) => <Fragment key={name}>{blocks[name]}</Fragment>);
+  const side = hasTeams || hasAfter;
+
   return (
     <>
       <Masthead line={<EditionLine />} />
@@ -52,90 +145,12 @@ export function Home() {
         </div>
       )}
 
-      {must.top.length > 0 && (
-        <section className="sec" id="sec-1">
-          <h2>Must know</h2>
-          {must.top.map((s, i) => <Row trend key={s.id} article={s.lead} story={s} variant={i === 0 ? "lead" : "full"} />)}
-          {allMust && must.rest.map((s) => <Row trend key={s.id} article={s.lead} story={s} />)}
-          {must.rest.length > 0 && (
-            <More onClick={() => setAllMust((v) => !v)}>
-              {allMust ? "Show fewer" : `${must.rest.length} more important stories`}
-            </More>
-          )}
-        </section>
-      )}
-
-      {(teams.groups.length > 0 || scores.matches.length > 0 || scores.race) && (
-        <section className="sec" id="sec-2">
-          <h2>Your teams</h2>
-          <ScoreCards {...scores} />
-          {IS_PRIVATE && (scores.matches.length > 0 || scores.race) && <More href={href("week")}>This week</More>}
-          {teams.groups.map((g) => (
-            <div key={g.follow.id}>
-              <h3 className="team">{g.follow.label}</h3>
-              {g.items.map(({ story, article }) => <Row trend key={story.id} article={article} story={story} />)}
-            </div>
-          ))}
-          {allTeams && hub.follows.map((follow) => {
-            const more = teams.rest.filter((s) => mainFollow(s, hub.follows)?.id === follow.id);
-            return more.length > 0 && (
-              <div key={follow.id}>
-                <h3 className="team">More {follow.label}</h3>
-                {more.map((s) => <Row trend key={s.id} article={s.headlines[follow.id] ?? s.lead} story={s} />)}
-              </div>
-            );
-          })}
-          {teams.rest.length > 0 && (
-            <More onClick={() => setAllTeams((v) => !v)}>
-              {allTeams ? "Show fewer" : `${teams.rest.length} more team stories`}
-            </More>
-          )}
-        </section>
-      )}
-
-      {forYou.top.length > 0 && (
-        <section className="sec" id="sec-3">
-          <h2>For you</h2>
-          {forYou.top.filter((x) => !allMust || !must.rest.includes(x.story)).map(({ story, label }) => (
-            <Row trend key={story.id} article={story.lead} story={story} label={label} />
-          ))}
-          {forYou.rest.length > 0 && <More href={href("foryou")}>{forYou.rest.length} more for you</More>}
-        </section>
-      )}
-
-      <div className="end">
-        <h2>You're caught up</h2>
-        <p>{hub.since ? `Last visit ${when(hub.since)}` : "Welcome. This is today's edition."}</p>
-        <a className="outline" href={href("all")}>All {hub.today.length} of today's stories</a>
-      </div>
-
-      {/* After the finish line: neither counts towards it. */}
-      {(sunday.length > 0 || memory || single.length > 0) && (
-        <div className="after">
-          {single.length > 0 && (
-            <section>
-              <h2>Only one outlet</h2>
-              <p className="small">Important, and no one else has it yet.</p>
-              {single.slice(0, 3).map((a) => <Row key={a.id} article={a} />)}
-              <More href={href("blindspots")}>View all</More>
-            </section>
-          )}
-          {sunday.length > 0 && (
-            <>
-              <h2>Weekend catch-up</h2>
-              <p className="small">Stories you skipped this week that readers everywhere liked.</p>
-              {sunday.map((a) => <Row key={a.id} article={a} />)}
-            </>
-          )}
-          {memory && (
-            <a className="link" href={href("onthisday")}>
-              <Icon name="calendar" />
-              <span><b>On This Day</b><small>{memory.label}: {memory.article.title}</small></span>
-              <span className="end-n"><Icon name="chev" size={16} /></span>
-            </a>
-          )}
+      {wide ? (
+        <div className={side ? "front" : "front alone"}>
+          <div className="front-main">{column(columns[0])}</div>
+          {side && <aside className="front-side">{column(columns[1])}</aside>}
         </div>
-      )}
+      ) : column(columns[0])}
     </>
   );
 }
@@ -157,7 +172,7 @@ export function SectionScreen({ name }: { name: string }) {
         </Empty>
       )}
       {top.length > 0 && (
-        <section className="sec">
+        <section className="sec top">
           <h2>Top</h2>
           {top.map((s) => <Row key={s.id} article={s.lead} story={s} variant="full" />)}
         </section>

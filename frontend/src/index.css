@@ -358,6 +358,30 @@ details > p, details > div { padding-bottom: 12px; font-size: 13px; }
   .batch, .toast { left: 212px; bottom: 20px; }
   .sheet { bottom: auto; top: 80px; border-radius: 18px; }
 }
+/* ── wide screens: columns, and a story beside its list (lib/layout.ts) ──── */
+@media (min-width: 1200px) {
+  .wrap.w-front { max-width: 1160px; }
+  .wrap.w-list { max-width: 800px; }
+  .wrap.w-table { max-width: 1000px; }
+
+  /* Today: the main column and, beside it, teams and what comes after. */
+  .front { display: grid; grid-template-columns: minmax(0, 1fr) 360px; column-gap: 24px; align-items: start; }
+  .front.alone { grid-template-columns: minmax(0, 800px); }
+  .w-front .mast h1 { font-size: 28px; }
+  .front-main > .sec:first-child, .front-side > .sec:first-child { padding-top: 16px; }
+  .front-side > .after:first-child > :first-child > h2, .front-side > .after:first-child > h2 { padding-top: 16px; }
+  .front-main > .sec { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); column-gap: 24px; align-content: start; }
+  .front-main > .sec > h2, .front-main > .sec > .more, .front-main > .sec > .row:has(.lead) { grid-column: 1 / -1; }
+  .front .lead h3 { font-size: calc(30px * var(--text)); }
+  /* Two to a row: the small lines stay level with each other. */
+  .front-main .row, .w-list .sec.top > .row { display: flex; flex-direction: column; }
+  .front-main .row .item, .w-list .sec.top > .row .item { flex: 1; display: flex; flex-direction: column; }
+  .front-main .row .item .meta, .w-list .sec.top > .row .item .meta { margin-top: auto; padding-top: 6px; }
+  .front-main .item p, .w-list .sec.top .item p { flex: none; }
+  /* Team stories on the right are headlines only. */
+  .front-side #sec-2 .item .meta, .front-side #sec-2 .dots { display: none; }
+}
+
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { transition: none !important; animation: none !important; scroll-behavior: auto !important; }
 }
