@@ -1,5 +1,7 @@
-import { useCallback, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { recordEngagement } from "../lib/affinity";
+import { noteRead } from "../lib/readList";
+import { IS_PRIVATE } from "../lib/session";
 import type { Article } from "../types";
 
 export interface DetailPanelResult {
@@ -26,10 +28,23 @@ export function useDetailPanel(): DetailPanelResult {
   const recordDwell = useCallback((article: Article) => {
     if (!detailOpenRef.current || detailOpenRef.current.article.id !== article.id) return;
     const secs = (Date.now() - detailOpenRef.current.at) / 1000;
+    if (secs > 30 && IS_PRIVATE) noteRead(article);
     if (secs > 30) recordEngagement(article, "dwell_long");
     else if (secs > 10) recordEngagement(article, "dwell_medium");
     else if (secs < 3) recordEngagement(article, "dwell_short");
     detailOpenRef.current = null;
+  }, []);
+
+  // A phone may close the app while a story is open: count the time when it is put away.
+  useEffect(() => {
+    const onHide = () => {
+      const open = detailOpenRef.current;
+      if (IS_PRIVATE && document.visibilityState === "hidden" && open && Date.now() - open.at > 30_000) {
+        noteRead(open.article);
+      }
+    };
+    document.addEventListener("visibilitychange", onHide);
+    return () => document.removeEventListener("visibilitychange", onHide);
   }, []);
 
   const openDetail = useCallback(

@@ -2,8 +2,10 @@
 // page by itself; the rest act on the focused story.
 import { useEffect } from "react";
 import { recordEngagement } from "../lib/affinity";
+import { noteRead } from "../lib/readList";
+import { IS_PRIVATE } from "../lib/session";
 import type { Hub } from "./context";
-import { href, navigate } from "./route";
+import { href, navigate, replaceStory } from "./route";
 
 export function useKeys(hub: Hub) {
   useEffect(() => {
@@ -14,7 +16,7 @@ export function useKeys(hub: Hub) {
       // elsewhere takes the story's place in history.
       const beside = !!document.querySelector(".shell.split");
       const go = (screen: string, arg?: string) =>
-        (beside ? location.replace(href(screen, arg)) : navigate(screen, arg));
+        (beside ? replaceStory(href(screen, arg)) : navigate(screen, arg));
       if (e.key === "/") {
         e.preventDefault();
         go("search");
@@ -46,6 +48,7 @@ export function useKeys(hub: Hub) {
       if (!article) return;
       if (e.key === "o") {
         recordEngagement(article, "open");
+        if (IS_PRIVATE) noteRead(article);
         window.open(article.url, "_blank", "noopener,noreferrer");
       } else if (e.key === "s") hub.toggleSave(article.id);
       else if (e.key === "r") hub.toggleRead(article.id);

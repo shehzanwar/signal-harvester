@@ -34,8 +34,28 @@ export interface StoryList {
   today: boolean;
 }
 
+// A related story opened from inside a story is a step of its own, so back returns
+// to the story it was opened from. Its history entry says how many steps deep it is.
+const depth = (): number => (history.state as { related?: number } | null)?.related ?? 0;
+
+export function openRelated(id: string): void {
+  history.pushState({ related: depth() + 1 }, "", href("story", id));
+  window.dispatchEvent(new HashChangeEvent("hashchange"));
+}
+
+/**
+ * Puts `to` in the open story's place in history. From a related story it first
+ * steps back to the story opened from the list, so back still returns to the list.
+ */
+export function replaceStory(to: string): void {
+  const steps = depth();
+  if (!steps) return location.replace(to);
+  window.addEventListener("popstate", () => setTimeout(() => location.replace(to)), { once: true });
+  history.go(-steps);
+}
+
 /** The next story takes this one's place in history, so back still returns to the list. */
-export const nextStory = (id: string): void => location.replace(href("story", id));
+export const nextStory = (id: string): void => replaceStory(href("story", id));
 
 // The story links of a list, and a muted story folded to one line.
 const ROWS = "main .item[data-article-id], main .folded[data-article-id], main .days a[href^='#/story/']";
@@ -168,7 +188,9 @@ export function useRoute(): {
   }, []);
 
   const closeStory = useCallback(() => {
-    if (opened.current) {
+    if (depth()) {
+      history.back();
+    } else if (opened.current) {
       opened.current = false;
       history.back();
     } else {
@@ -189,7 +211,8 @@ export function useRoute(): {
     openedAt,
     page: route.screen === "story" ? page.current : route,
     story: route.screen === "story" ? route.arg : null,
-    list,
+    // Next walks the list the first story came from, not a related one's.
+    list: depth() ? null : list,
     closeStory,
   };
 }

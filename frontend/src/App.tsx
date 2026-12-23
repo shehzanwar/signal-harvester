@@ -10,7 +10,7 @@ import { HubContext, OpenStory, type Hub } from "./hub/context";
 import { Home, SectionScreen } from "./hub/Home";
 import { FollowingScreen } from "./hub/Following";
 import { ForYouScreen, MoreScreen, SavedScreen, SearchScreen } from "./hub/Lists";
-import { keepInView, useRoute, type Route } from "./hub/route";
+import { keepInView, replaceStory, useRoute, type Route } from "./hub/route";
 import { Story } from "./hub/Story";
 import { ThreadScreen } from "./hub/Thread";
 import { FilingsScreen } from "./hub/Filings";
@@ -107,7 +107,7 @@ export default function App() {
     });
     if (move === "native") return;
     e.preventDefault();
-    if (move === "leave") location.replace(to);
+    if (move === "leave") replaceStory(to);
     else openBeside(decodeURIComponent(to.slice("#/story/".length)));
   };
 
