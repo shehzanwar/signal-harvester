@@ -73,12 +73,14 @@ class Tidier:
         self, mentions: Iterable[str], joined: Mapping[str, Sequence[str]] | None = None
     ) -> None:
         self._joined: dict[str, str] = {}
+        self._spellings: dict[str, set[str]] = {}
         labels: dict[str, str] = {}
         for label, others in (joined or {}).items():
             key = normalise(label)
             labels[key] = label
             for name in (label, *others):
                 self._joined[normalise(name)] = key
+                self._spellings.setdefault(key, set()).add(normalise(name))
 
         spellings: dict[str, Counter[str]] = {}
         lone: set[str] = set()
@@ -120,6 +122,16 @@ class Tidier:
 
     def shown(self, key: str) -> str:
         return self._shown.get(key, key)
+
+    def in_headline(self, key: str, headline: str) -> bool:
+        """Does the headline say the name, one of its other spellings, or its last
+        word alone ("Lutnick", "Chargers") when that word can't mean something else?"""
+        said = {key, *self._spellings.get(key, ())}
+        words = key.split()
+        if len(words) > 1 and len(words[-1]) > 3 and words[-1] not in _NOT_A_PERSON | _PLACES:
+            said.add(words[-1])
+        text = f" {normalise(headline)} "
+        return any(f" {n} " in text for n in said)
 
     def keys(self, raw_names: Iterable[str]) -> set[str]:
         """The names one story lists, each once."""

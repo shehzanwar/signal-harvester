@@ -14,6 +14,9 @@ from harvester.names import Tidier
 
 MIN_EVENTS = 4
 MIN_OUTLETS = 3
+# Events with the name in a headline. Without this, someone only mentioned in passing
+# in several stories looked like the news of the day.
+MIN_HEADLINES = 2
 FACTOR = 2.0
 # The least a name's daily average counts as, so one quiet week can't make any name soar.
 MIN_USUAL = 0.5
@@ -83,6 +86,9 @@ def rising(
         usual = sum(len(v) for d, v in events[key].items() if d != day) / days_before
         floor = max(usual, MIN_USUAL)
         if now < MIN_EVENTS or len(outlets) < MIN_OUTLETS or now < FACTOR * floor:
+            continue
+        told = {a.get("cluster_id") or a["id"] for a in stories if tidy.in_headline(key, a.get("title") or "")}
+        if len(told) < MIN_HEADLINES:
             continue
         # One story for each event, to open: the most important, then the first out.
         lead: dict[str, Mapping[str, Any]] = {}

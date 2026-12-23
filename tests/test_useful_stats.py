@@ -33,7 +33,7 @@ def _art(aid: str, days_ago: int = 0, feed: str = "Axios", names: tuple[str, ...
 
 
 def _wave(name: str, events: int, days_ago: int = 0, outlets_: int = 3, start: str = "") -> list[dict]:
-    return [_art(f"{start}{name}{days_ago}-{i}", days_ago, _FEEDS[i % outlets_], (name,))
+    return [_art(f"{start}{name}{days_ago}-{i}", days_ago, _FEEDS[i % outlets_], (name,), title=f"{name} speaks")
             for i in range(events)]
 
 
@@ -69,6 +69,26 @@ def test_rising_needs_four_events_three_outlets_and_twice_the_usual() -> None:
 def test_rising_counts_events_not_stories() -> None:
     one_event = [_art(f"s{i}", 0, _FEEDS[i % 4], ("Ada Example",), event="e") for i in range(9)]
     assert not _names(rising([*_WEEK, *one_event], _DAY))
+
+
+def test_rising_needs_the_name_in_two_headlines() -> None:
+    def titled(titles: list[str]) -> list[dict]:
+        wave = _wave("Ada Example", 4)
+        return [*_WEEK, *({**a, "title": t} for a, t in zip(wave, titles, strict=True))]
+
+    passing = "Ministers meet again"
+    assert not _names(rising(titled([passing] * 4), _DAY))
+    assert not _names(rising(titled(["Ada Example resigns", passing, passing, passing]), _DAY))
+    # The surname alone is enough.
+    assert _names(rising(titled(["Ada Example resigns", "Example's rivals react", passing, passing]), _DAY))
+
+
+def test_a_name_is_found_in_a_headline_by_its_other_spellings() -> None:
+    tidy = Tidier(["United Nations", "South Africa"], {"United Nations": ["UN"]})
+    assert tidy.in_headline(tidy.key("United Nations"), "UN races to replace its chief")
+    # "Africa" is not South Africa, and part of a word is not the name.
+    assert not tidy.in_headline("south africa", "Africa's biggest mine closes")
+    assert not tidy.in_headline(tidy.key("United Nations"), "Unrest grows")
 
 
 def test_rising_leaves_out_noise_and_muted_topics_and_says_when_it_cannot_compare() -> None:
@@ -140,7 +160,9 @@ def test_first_is_not_against_the_same_publisher() -> None:
     assert outlets.shared_events(_event({"BBC World News": 0, "BBC Sport": 60})) == []
 
 
-def test_first_is_shown_only_with_twenty_shared_events() -> None:
+def test_first_is_shown_only_with_twenty_shared_events(monkeypatch: pytest.MonkeyPatch) -> None:
+    # Off for now (outlets.py), so nothing about it is exported.
+    monkeypatch.setattr(outlets, "SHOW_FIRST", True)
     articles = [a for i in range(20) for a in _event({"Axios": 0, "France 24": 30}, f"e{i}")]
     articles += [a for i in range(19) for a in _event({"Al Jazeera": 0, "Wired": 30}, f"f{i}")]
     feeds = ["Axios", "France 24", "Al Jazeera", "Wired"]
@@ -206,7 +228,7 @@ def _add(db: Database, aid: str, days_ago: int, feed: str, tags: str = "[]") -> 
         con.execute(
             "INSERT INTO articles (id, feed_name, url, title, published_at, fetched_at, status,"
             " cluster_id) VALUES (?,?,?,?,?,?,'enriched',?)",
-            (aid, feed, f"https://example.org/{aid}", f"Lakers story {aid}", when, when, aid),
+            (aid, feed, f"https://example.org/{aid}", f"Ada Example at the Lakers {aid}", when, when, aid),
         )
         con.execute(
             "INSERT INTO enrichments (article_id, summary, tier, sentiment_label, sentiment_score,"

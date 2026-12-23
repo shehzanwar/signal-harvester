@@ -18,8 +18,9 @@ LEAD_MIN = timedelta(minutes=10)
 LEAD_MAX = timedelta(hours=24)
 # Under this many shared events, how often an outlet was first says nothing.
 MIN_SHARED = 20
-# False leaves "first" out of the export, and so off the screen.
-SHOW_FIRST = True
+# False leaves "first" out of the export, and so off the screen. Off since the check of
+# 30 events on 2026-12-23: at least 6 grouped different news, so "first" meant little.
+SHOW_FIRST = False
 
 # The only keys a public line may have (publish.py refuses anything else).
 PUBLIC_FIELDS = ("name", "category", "count", "notable", "shared", "first")
