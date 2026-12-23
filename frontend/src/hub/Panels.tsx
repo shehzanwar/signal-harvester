@@ -1,7 +1,7 @@
 // Only one outlet (blindspots), On This Day, weekend catch-up, Rising, Sources, Reading stats
 // ("Your reading" on the private site) and Settings.
 import { useQuery } from "@tanstack/react-query";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { api } from "../api/client";
 import { useWikipediaOnThisDay } from "../hooks/useWikipediaOnThisDay";
 import { getWeights, importWeights, resetWeights, topWeights } from "../lib/affinity";
@@ -385,6 +385,37 @@ function Editable({ items, add, remove, placeholder }: {
   );
 }
 
+/** On the private site it asks first: the reading log goes too, and no backup holds it. */
+function ResetLearning() {
+  const [asking, setAsking] = useState(false);
+  const [done, setDone] = useState(false);
+  // The same button throughout, so the focus stays on it.
+  const main = useRef<HTMLButtonElement>(null);
+  const press = () => {
+    if (IS_PRIVATE && !asking) {
+      setAsking(true);
+      setDone(false);
+      return;
+    }
+    resetWeights();
+    setAsking(false);
+    setDone(IS_PRIVATE);
+  };
+  return (
+    <>
+      <div className="tools">
+        <button type="button" ref={main} onClick={press}>{asking ? "Erase reading history too?" : "Reset learning"}</button>
+        {asking && (
+          <button type="button" onClick={() => { setAsking(false); main.current?.focus(); }}>Cancel</button>
+        )}
+      </div>
+      <p className="sr-only" role="status">
+        {asking ? "Erase reading history too? Press again to reset, or Cancel." : done ? "Reset." : ""}
+      </p>
+    </>
+  );
+}
+
 export function SettingsScreen() {
   const hub = useHub();
   const { prefs, updatePrefs, personal } = hub;
@@ -502,7 +533,7 @@ export function SettingsScreen() {
           </div>
         ))}
         {!learned.liked.length && !learned.disliked.length && <p className="small">Nothing yet.</p>}
-        <div className="tools"><button type="button" onClick={resetWeights}>Reset learning</button></div>
+        <ResetLearning />
       </section>
       <section className="group">
         <h2>Backup and restore</h2>
