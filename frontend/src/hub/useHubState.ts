@@ -15,6 +15,7 @@ import { momentum, type Momentum } from "../lib/momentum";
 import { muteReason } from "../lib/personal";
 import { notYet } from "../lib/reading";
 import { usePrefs } from "../lib/prefs";
+import type { OlderSearch } from "../lib/search";
 import { IS_PRIVATE } from "../lib/session";
 import { sendEarlier } from "../lib/taps";
 import { touchVisit } from "../lib/visit";
@@ -43,7 +44,9 @@ function useVisit(): string | null {
 export function useHubState(showToast: (message: string, undo: () => void) => void): Hub {
   const [todayOnly, setTodayOnly] = useState(true);
   const [search, setSearch] = useState("");
-  const data = useArticlesData(todayOnly, useDebouncedValue(search, 300));
+  const [searchOlder, setSearchOlder] = useState<OlderSearch>("off");
+  const debounced = useDebouncedValue(search, 300);
+  const data = useArticlesData(todayOnly, debounced, searchOlder !== "off");
   const { allArticles, historicalArticles: recent, memories, profile, trendsData } = data;
   const [prefs, updatePrefs, replacePrefs] = usePrefs();
   const personal = usePersonal();
@@ -64,13 +67,20 @@ export function useHubState(showToast: (message: string, undo: () => void) => vo
   const closeMenu = useCallback(() => setMenu(null), []);
   const muted = useCallback((a: Article) => muteReason(a, personal, prefs), [personal, prefs]);
 
+  // What a search covers once it takes in the older months.
+  const olderItems = data.older.items;
+  const searchAll = useMemo(
+    () => (olderItems.length ? [...data.weekArticles, ...olderItems] : data.weekArticles),
+    [data.weekArticles, olderItems],
+  );
   const find = useMemo(() => {
     const byId = new Map<string, Article>();
-    for (const list of [savedStories, memories, recent, allArticles]) for (const a of list) byId.set(a.id, a);
+    for (const list of [savedStories, olderItems, memories, recent, allArticles]) for (const a of list) byId.set(a.id, a);
     return (id: string) => byId.get(id);
-  }, [savedStories, memories, recent, allArticles]);
+  }, [savedStories, olderItems, memories, recent, allArticles]);
   const lookup = useMemo(() => ({ current: [] as Article[] }), []);
-  lookup.current = allArticles.length >= recent.length ? allArticles : recent;
+  // A search of the older months holds everything the other lists do.
+  lookup.current = olderItems.length ? searchAll : allArticles.length >= recent.length ? allArticles : recent;
   const { readIds, savedIds, markRead, setReadMany, saveMany, toggleReadTracked, toggleSaveTracked } =
     useReadSaveTracking(lookup, showToast, recordRead, personal?.saved);
   const week = useMemo(() => lastWeek(recent), [recent]);
@@ -153,7 +163,10 @@ export function useHubState(showToast: (message: string, undo: () => void) => vo
     prefs, updatePrefs, replacePrefs,
     streak: { current: streak?.current ?? 0, weeklyRead: streak?.weeklyRead ?? 0 },
     todayOnly, setTodayOnly, hasOlder: data.hasOlder, loadingOlder: data.loadingOlder, loadOlder: data.loadOlder,
-    search, setSearch,
+    search, setSearch, searchOlder, setSearchOlder,
+    searchWeek: data.weekArticles, searchAll, older: data.older, months: data.meta?.archive ?? [],
+    // The local dashboard's server has already matched what it returns.
+    serverSearched: data.isServerSearch && debounced === search,
     loading: !recent.length && data.isLoading,
     failed: !recent.length && !!data.error,
   };
