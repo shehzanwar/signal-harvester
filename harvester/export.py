@@ -22,6 +22,11 @@ Layout (all under data/):
                       beside each detail file that has any; meta.json gives each
                       file a fingerprint
   memories.json       older T1 cards for the "On This Day" panel
+  rising.json         names in the news much more than the week before (rising.py)
+  sources.json        one line per outlet for 30 days (outlets.py). Private export:
+                      also how many stories matched follows and interests
+
+The export also adds to output/history/daily.db (history.py): counts by day.
   personal.json       private export only: follows, mutes, saves and weights
                       (harvester/personal.py)
   saved.json          private export only: the saved stories, card and detail together
@@ -36,19 +41,24 @@ from __future__ import annotations
 import gzip
 import hashlib
 import json
+import logging
 import shutil
 from collections import Counter
 from datetime import UTC, date, datetime, timedelta
 from pathlib import Path
 from typing import Any
 
+from harvester import history, outlets
 from harvester.access import access_level, library_link, reader_text
 from harvester.cluster import attach_cluster_metadata
 from harvester.config import ProfileConfig
 from harvester.enrich.prompts import PROMPT_VERSION
 from harvester.follows import Matcher, agreeing_interests, passing, relevance
 from harvester.personal import State, load_state, profile_follows
+from harvester.rising import rising
 from harvester.store.db import Database
+
+log = logging.getLogger(__name__)
 
 DEFAULT_OUT = "output/site-data"
 
@@ -173,6 +183,43 @@ def add_coverage(
             )
 
 
+def _figures(
+    cfg: ProfileConfig, articles: list[dict[str, Any]], latest: str, state: State | None
+) -> dict[str, Any]:
+    """The daily totals, rising.json and sources.json. Never stops the export."""
+    made: dict[str, Any] = {}
+
+    def attempt(what: str, make: Any) -> Any:
+        try:
+            return make()
+        except Exception as exc:  # the site goes up with or without them
+            log.warning("export: no %s this time: %s", what, exc)
+            print(f"  (no {what} this time: {exc})")
+            return None
+
+    path = history.history_path(cfg)
+    attempt("daily totals", lambda: history.update(
+        path, cfg.profile, articles, cfg.joined_names, cfg.retention.t3_days))
+    if state:
+        attempt("daily totals of matches",
+                lambda: history.update_matched(path, cfg.profile, articles))
+
+    muted = state.muted_tags if state else set()
+    made["rising.json"] = attempt(
+        "Rising list", lambda: rising(articles, latest, cfg.joined_names, muted))
+
+    def sources() -> dict[str, Any]:
+        first, last = outlets.window(latest)
+        return outlets.report(
+            articles, latest, [f.name for f in cfg.feeds], cfg.feed_category_map(),
+            history.totals(path, cfg.profile, first, last),
+            history.matched_totals(path, cfg.profile, first, last) if state else None,
+        )
+
+    made["sources.json"] = attempt("Sources list", sources)
+    return {name: found for name, found in made.items() if found is not None}
+
+
 def export_site(cfg: ProfileConfig, out_dir: str = DEFAULT_OUT, private: bool = False) -> None:
     data_dir = Path(out_dir) / "data"
     # Start empty so a month or day that dropped out of the database does not linger.
@@ -293,6 +340,8 @@ def export_site(cfg: ProfileConfig, out_dir: str = DEFAULT_OUT, private: bool = 
             for key, entries in sorted(texts.items())
         }
     write("memories.json", {"total": len(memories), "items": memories})
+    for name, found in _figures(cfg, articles, latest, state).items():
+        write(name, found)
     write("stats.json", db.get_stats())
     write("trends.json", db.get_trends(days=30))
     write("profile.json", profile_info)

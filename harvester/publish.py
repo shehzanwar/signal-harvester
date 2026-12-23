@@ -20,6 +20,8 @@ import time
 from datetime import UTC, datetime
 from pathlib import Path
 
+from harvester.outlets import PUBLIC_FIELDS
+
 _REPO_ROOT = Path(__file__).parent.parent
 _TRIGGER_WORKFLOW = Path("scripts") / "data_branch_trigger.yml"
 _PUSH_ATTEMPTS = 2
@@ -56,6 +58,7 @@ def _check_export(data_dir: Path) -> int:
                  "insiders.json", "funds.json", "story_trades.json"):
         if any(data_dir.rglob(name)):
             raise PublishError(f"{data_dir} holds {name}; it must never go to GitHub.")
+    _check_sources(data_dir)
     try:
         meta = json.loads((data_dir / "meta.json").read_text(encoding="utf-8"))
         total = int(meta["total_articles"])
@@ -66,6 +69,20 @@ def _check_export(data_dir: Path) -> int:
     if total <= 0 or not (data_dir / "index-today.json").is_file():
         raise PublishError(f"Export in {data_dir} is empty; not publishing it.")
     return total
+
+
+def _check_sources(data_dir: Path) -> None:
+    """The outlet lines of a private export also count the owner's follows and interests."""
+    path = data_dir / "sources.json"
+    if not path.exists():
+        return
+    try:
+        lines = json.loads(path.read_text(encoding="utf-8"))["outlets"]
+        extra = {key for line in lines for key in line} - set(PUBLIC_FIELDS)
+    except (OSError, ValueError, KeyError, TypeError) as exc:
+        raise PublishError(f"Can't read {path}, so it isn't published: {exc}") from exc
+    if extra:
+        raise PublishError(f"{path} holds {', '.join(sorted(extra))}; it must never go to GitHub.")
 
 
 def build_data_commit(src: Path, repo: Path = _REPO_ROOT) -> str:
