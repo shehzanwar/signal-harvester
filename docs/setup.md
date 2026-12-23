@@ -5,7 +5,7 @@
 | Requirement | Version | Notes |
 |---|---|---|
 | Python | 3.12+ | Use `python --version` to check |
-| Node.js | 18+ | For the dashboard frontend |
+| Node.js | 22 | For the dashboard frontend |
 | llama.cpp (`llama-server`) | Recent release | From [github.com/ggml-org/llama.cpp/releases](https://github.com/ggml-org/llama.cpp/releases) |
 | GPU | Strongly recommended | A 12 GB card (RTX 5070) runs the 8B model at about 80 t/s; CPU-only works but is far too slow for a daily run |
 
@@ -14,7 +14,7 @@
 ## Step 1 — Clone and install
 
 ```bash
-git clone https://github.com/yourname/signal-harvester.git
+git clone https://github.com/shehzanwar/signal-harvester.git
 cd signal-harvester
 
 python -m venv .venv
@@ -169,7 +169,7 @@ schtasks /Run /TN "SignalHarvester\DailyBriefing"
 
 **NAS output:** Use a UNC path in your YAML (`\\NAS\intel\...`), not a mapped drive letter — Task Scheduler runs under a different user context and mapped drives may not be visible.
 
-**Full publish cycle** (pipeline → frontend build → git push): replace `run_harvester.cmd` with `publish.cmd` in the `/TR` argument. Requires a configured git remote.
+**Full publish cycle** (pipeline, then the public demo and private site): use the `publish.cmd` command in [operations.md](operations.md#schedule-it). It needs a configured git remote.
 
 ---
 

@@ -7,7 +7,7 @@ help:
 	@echo "Signal Harvester — available targets:"
 	@echo "  setup          Install Python dependencies (pip install -e .[dev])"
 	@echo "  run            Run the pipeline (PROFILE=... to override)"
-	@echo "  serve          Start dashboard on http://localhost:8000"
+	@echo "  serve          Start dashboard on http://localhost:8001"
 	@echo "  validate       Validate profile YAML"
 	@echo "  eval           Run golden-set evaluation"
 	@echo "  test           Run unit tests (no live llama-server required)"

@@ -36,8 +36,8 @@ tiers:
     Background context, opinion, slow trends.
 
 llm:
-  model: qwen3:8b               # or harvester-enrich for the 12B model
-  base_url: http://localhost:11434/v1
+  model: harvester-enrich       # any label; llama-server uses the model it was started with
+  base_url: http://127.0.0.1:11435/v1
 
 output:
   root: "output/my-domain"      # each domain gets its own output tree
