@@ -213,6 +213,8 @@ Run `python -m harvester --help` for the rest.
 
 Longer briefings with claims checked against their sources, fewer false Criticals, better For you picks, and a view of how different outlets framed the same story.
 
+Later: feeds in other languages with English summaries, then grouping the same event across languages, then a choice of output language ([#12](https://github.com/shehzanwar/signal-harvester/issues/12)).
+
 ## License
 
 MIT
