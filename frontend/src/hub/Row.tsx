@@ -73,13 +73,15 @@ interface Props {
   variant?: "lead" | "slim" | "full";
   /** What the story is here for, shown first in the small line. */
   label?: string;
+  /** The headline For you shows this story for, private site only. */
+  because?: string;
   tier?: boolean;
   /** Show "New story" or "Rising" (Home only). */
   trend?: boolean;
   observe?: (el: HTMLElement | null) => void;
 }
 
-export function Row({ article, story: given, variant = "slim", label, tier, trend, observe }: Props) {
+export function Row({ article, story: given, variant = "slim", label, because, tier, trend, observe }: Props) {
   const hub = useHub();
   const beside = useContext(OpenStory) === article.id;
   const story = given ?? hub.storyOf(article.id); // the same outlet count on every screen
@@ -126,6 +128,7 @@ export function Row({ article, story: given, variant = "slim", label, tier, tren
       >
         <h3>{article.title}</h3>
         {variant !== "slim" && article.enrich_summary && <p>{article.enrich_summary}</p>}
+        {because && <span className="because">Because you read: {because}</span>}
         <span className="meta">
           {story && hub.isNew(story) && <span className="new">New</span>}
           {heat && <span className={`heat ${heat}`}>{heat === "new" ? "New story" : "Rising"}</span>}

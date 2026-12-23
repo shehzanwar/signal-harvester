@@ -21,6 +21,7 @@ from urllib.parse import urlsplit
 
 import httpx
 
+from harvester import related
 from harvester.cloudflare_api import Api, CloudflareError, Settings
 from harvester.config import ProfileConfig
 from harvester.disclosures import cabinet, senate, story_trades, traders
@@ -416,6 +417,17 @@ def _add_funds(cfg: ProfileConfig, data: Path) -> None:
         print(f"  (no fund changes this time: {exc})")
 
 
+def _add_related(cfg: ProfileConfig, data: Path) -> None:
+    """Stories close in meaning to each other and to tapped ones. Never stops the upload."""
+    if not cfg.related.enabled:
+        return
+    try:
+        related.write(cfg, data)
+    except Exception as exc:  # the site goes up with or without them
+        log.warning("private_site: no related stories this time: %s", exc)
+        print(f"  (no related stories this time: {exc})")
+
+
 def _write_data(path: Path, found: dict) -> None:
     path.write_text(json.dumps(found, ensure_ascii=False, separators=(",", ":")), encoding="utf-8")
 
@@ -457,6 +469,7 @@ def deploy(
             _add_insiders(cfg, data)
             _add_story_trades(cfg, data)
             _add_funds(cfg, data)
+            _add_related(cfg, data)
             dist = build_frontend()
         stage = assemble(s, dist, data, work)
         if not send:

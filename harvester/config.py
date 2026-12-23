@@ -284,6 +284,18 @@ class StoryTradesConfig(BaseModel):
     enabled: bool = False
 
 
+class RelatedConfig(BaseModel):
+    """Related stories by meaning (harvester/related.py), private site only. Uses the
+    model and server in `embeddings`. Not part of the audit's captured settings."""
+    enabled: bool = False
+    # Where the vectors are kept, apart from the main database.
+    vectors: str = "output/related/vectors.db"
+    # Raw cosine similarity two stories need to be listed with each other.
+    floor: float = Field(default=0.55, gt=0, le=1)
+    # All of it, inside the upload, stops after this long.
+    budget_secs: int = Field(default=100, ge=0)
+
+
 class TasteConfig(BaseModel):
     """Letterboxd/Trakt usernames for the "Screen" niche's taste profile
     (see harvester/taste.py). Both optional and independent — either can be
@@ -332,6 +344,7 @@ class ProfileConfig(BaseModel):
     company_insiders: CompanyInsidersConfig = Field(default_factory=CompanyInsidersConfig)
     big_funds: BigFundsConfig = Field(default_factory=BigFundsConfig)
     story_trades: StoryTradesConfig = Field(default_factory=StoryTradesConfig)
+    related: RelatedConfig = Field(default_factory=RelatedConfig)
     # Daily T1 budget (Part 3, Move 1 of the niches/T2-T3 proposal): a
     # deterministic ceiling on how many T1 articles can stand at once for
     # "today," independent of how generous the LLM's own tier calls run on

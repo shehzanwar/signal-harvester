@@ -352,12 +352,18 @@ export interface ForYouStory {
   /** The follow or interest it is here for: an id and the words to show. */
   key: string;
   label: string;
+  /** Private site: the headline it is close to, when it has a reading place. */
+  because?: string;
 }
 
 /**
  * Relevance 1 or more. Order: relevance level, then what this phone has learned,
  * then outlets, then newest; learning never moves a story between levels. At most
  * `perInterest` of one follow or interest in the first `limit`.
+ *
+ * `because` names what a story is close to. The best `readPlaces` of those are
+ * marked: they join even with no follow or interest (as the lowest level) and go
+ * first within their level.
  */
 export function forYou(
   stories: Story[],
@@ -370,26 +376,42 @@ export function forYou(
     learned?: (a: Article) => number;
     limit?: number;
     perInterest?: number;
+    because?: (s: Story) => string | undefined;
+    readPlaces?: number;
   },
 ): { top: ForYouStory[]; rest: ForYouStory[] } {
-  const { follows, shown, grouped, interestLabel, learned = () => 0, limit = 10, perInterest = 3 } = options;
-  const pool = stories
-    .filter((s) => !shown.has(s.id) && s.relevance >= 1)
+  const {
+    follows, shown, grouped, interestLabel, learned = () => 0, limit = 10, perInterest = 3,
+    because = () => undefined, readPlaces = 3,
+  } = options;
+  const all = stories
+    .filter((s) => !shown.has(s.id))
     .filter((s) => !Object.keys(s.places).some((id) => grouped.has(id) && level(s, id) > 0))
-    .map((story) => ({ story, learned: Math.round(learned(story.lead) * 2) / 2 }))
-    .sort(
-      (a, b) =>
-        Math.round(b.story.relevance) - Math.round(a.story.relevance) ||
-        b.learned - a.learned ||
-        b.story.outlets.length - a.story.outlets.length ||
-        newest(a.story, b.story),
-    )
-    .map(({ story }): ForYouStory => {
+    .map((story) => ({ story, learned: Math.round(learned(story.lead) * 2) / 2, because: because(story) }));
+  type Entry = (typeof all)[number];
+  const order = (marked: (x: Entry) => boolean) => (a: Entry, b: Entry) =>
+    Math.max(Math.round(b.story.relevance), marked(b) ? 1 : 0) -
+      Math.max(Math.round(a.story.relevance), marked(a) ? 1 : 0) ||
+    Number(marked(b)) - Number(marked(a)) ||
+    b.learned - a.learned ||
+    b.story.outlets.length - a.story.outlets.length ||
+    newest(a.story, b.story);
+  const close = all.filter((x) => x.because !== undefined);
+  const marked = new Set(close.sort(order(() => true)).slice(0, readPlaces));
+  const pool = all
+    .filter((x) => x.story.relevance >= 1 || marked.has(x))
+    .sort(order((x) => marked.has(x)))
+    .map((x): ForYouStory => {
+      const { story } = x;
       const follow = mainFollow(story, follows);
       const interest = story.interests[0] ?? story.lead.niches?.[0] ?? "";
+      const why = marked.has(x) ? { because: x.because } : {};
       return follow
-        ? { story, key: follow.id, label: follow.label }
-        : { story, key: interest, label: interest ? interestLabel(interest) : "" };
+        ? { story, key: follow.id, label: follow.label, ...why }
+        : {
+            story, key: interest || (marked.has(x) ? "because" : ""),
+            label: interest ? interestLabel(interest) : "", ...why,
+          };
     });
   const top: ForYouStory[] = [];
   const rest: ForYouStory[] = [];

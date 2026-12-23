@@ -1,7 +1,7 @@
 // Everything the screens read: the loaded stories, what is on Home, and what the
 // owner has saved, read, muted and followed.
 import { useQuery } from "@tanstack/react-query";
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useState, useSyncExternalStore } from "react";
 import { api } from "../api/client";
 import { useArticlesData } from "../hooks/useArticlesData";
 import { useDebouncedValue } from "../hooks/useDebouncedValue";
@@ -14,6 +14,8 @@ import { buildStories, forYou, isNew, mustKnow, yourTeams, type FollowInfo, type
 import { momentum, type Momentum } from "../lib/momentum";
 import { muteReason } from "../lib/personal";
 import { notYet } from "../lib/reading";
+import { loadReadList, onRemoved, removalCount } from "../lib/readList";
+import { becauseOf, closeToRead } from "../lib/related";
 import { usePrefs } from "../lib/prefs";
 import type { OlderSearch } from "../lib/search";
 import { IS_PRIVATE } from "../lib/session";
@@ -112,17 +114,34 @@ export function useHubState(showToast: (message: string, undo: () => void) => vo
     // eslint-disable-next-line react-hooks/exhaustive-deps -- a new visit re-reads them
   }, [since]);
 
+  // Private site: what is close to something read on this device or tapped. What was
+  // read is taken once a visit, so the order holds still; taking off counts at once.
+  const { data: related } = useQuery({
+    queryKey: ["related"],
+    queryFn: api.related,
+    enabled: IS_PRIVATE,
+    staleTime: Infinity,
+  });
+  const removals = useSyncExternalStore(onRemoved, removalCount);
+  const because = useMemo(() => {
+    const entries = loadReadList();
+    const read = new Set([...readIds, ...entries.map((e) => e.id)]);
+    const close = closeToRead(related, entries);
+    return (story: Story) => becauseOf(close, story.members, read);
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- reading during a visit moves nothing
+  }, [since, related, removals]);
+
   const home = useMemo(() => {
     const must = mustKnow(today);
     const shown = new Set(must.top.map((s) => s.id));
     const teams = yourTeams(today, follows, shown);
     for (const g of teams.groups) for (const i of g.items) shown.add(i.story.id);
     const picks = forYou(today, {
-      follows, shown, learned, interestLabel,
+      follows, shown, learned, interestLabel, because,
       grouped: new Set(teams.groups.map((g) => g.follow.id)),
     });
     return { must, teams, forYou: picks };
-  }, [today, follows, learned, interestLabel]);
+  }, [today, follows, learned, interestLabel, because]);
 
   const storyOf = useMemo(() => {
     const byId = new Map<string, Story>();

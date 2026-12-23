@@ -16,6 +16,15 @@ export function when(iso?: string | null, now = new Date()): string {
   return days < 7 ? `${weekday.format(then)} ${clock.format(then)}` : date.format(then);
 }
 
+/** The day alone: "Today", "Yesterday", then "Tue, Dec 16". */
+export function dayName(iso?: string | null, now = new Date()): string {
+  const then = iso ? new Date(iso) : null;
+  if (!then || Number.isNaN(then.getTime())) return "";
+  const days = Math.round((dayOf(now) - dayOf(then)) / 86_400_000);
+  if (days <= 0) return "Today";
+  return days === 1 ? "Yesterday" : `${weekday.format(then)}, ${date.format(then)}`;
+}
+
 /**
  * How long ago, for cards: "Just now", "24m ago", "3h ago", "Yesterday", "2d ago",
  * then the date after a week. Days count on the local calendar, so 11 PM

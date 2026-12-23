@@ -156,7 +156,7 @@ test("the trade pages' files are the owner's, and each may be absent", async () 
   files["traders.json"] = "{}";
   const owner = await world(files);
   await collectEdition(meta, owner.source, { owner: true });
-  for (const f of ["traders.json", "insiders.json", "funds.json"]) assert.ok(owner.asked.includes(f), f);
+  for (const f of ["traders.json", "insiders.json", "funds.json", "related.json"]) assert.ok(owner.asked.includes(f), f);
   assert.ok(owner.kept.has("traders.json"));
   const demo = await world(files);
   await collectEdition(meta, demo.source);

@@ -1,6 +1,7 @@
 import { useCallback, useMemo, useRef, type RefObject } from "react";
 import { recordEngagement } from "../lib/affinity";
 import { useLocalSet } from "../lib/hooks";
+import { forgetRead, noteRead } from "../lib/readList";
 import { IS_PRIVATE } from "../lib/session";
 import { sendTap, undoTaps } from "../lib/taps";
 import type { Article } from "../types";
@@ -76,11 +77,20 @@ export function useReadSaveTracking(
   const toggleSaveTracked = useCallback(
     (id: string) => {
       const isSaving = !savedIds.has(id);
+      let restore: (() => void) | undefined;
       if (isSaving) {
         const a = (articlesDataRef.current ?? []).find((x) => x.id === id);
         if (a) recordEngagement(a, "save");
+        if (a && IS_PRIVATE) noteRead(a, "save");
+      } else if (IS_PRIVATE) {
+        restore = forgetRead(id, { saveOnly: true });
       }
-      showToast(isSaving ? "Saved" : "Removed from saved", toggleSave(id));
+      const undo = toggleSave(id);
+      showToast(isSaving ? "Saved" : "Removed from saved", () => {
+        undo();
+        if (isSaving && IS_PRIVATE) forgetRead(id, { saveOnly: true });
+        restore?.();
+      });
     },
     [savedIds, toggleSave, showToast, articlesDataRef],
   );
