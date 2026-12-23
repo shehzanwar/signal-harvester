@@ -132,7 +132,11 @@ def _build(cfg: ProfileConfig, root: Path, work: Path, reference: int | None) ->
 
     members: dict[str, Path] = {}
     absent: list[str] = []
-    for name, source in [(database_name, database)] + [(n, root / n) for n in _OTHER_DATABASES]:
+    # The archive holds stories the main database has deleted: they can't be made again.
+    archive = root / cfg.previous.archive
+    archive_name = archive.relative_to(root).as_posix() if archive.is_relative_to(root) else archive.name
+    others = [(n, root / n) for n in _OTHER_DATABASES] + [(archive_name, archive)]
+    for name, source in [(database_name, database), *others]:
         if not source.is_file():
             absent.append(name)
             continue

@@ -32,13 +32,14 @@ The command never creates the folder. If the drive letter changes or Drive isn't
 |---|---|
 | `output/daily-briefing/daily-briefing.db` | stories, summaries, taps, saves, runs |
 | `output/history/daily.db` | daily totals, once that file exists |
+| `output/related/archive.db` | older stories for previous coverage, kept a year, including ones the story database has deleted |
 | `configs/library.local.yaml`, `docs/prd/`, `docs/research/`, `PRODUCT.md`, `DESIGN.md` | private, not in git |
 | `output/{house_trades,senate_trades,open_cabinet,insiders,funds}/state.json` | trades and funds already read |
 | `output/eval/` | labels and results (`.json`, `.jsonl`, `.md`, `.txt`, `.html`) |
 | `env-keys.txt` | the names of the `.env` settings, without values |
 | `manifest.json` | when it was made, the story count, the files |
 
-Not in it: `.env`, article text folders, site builds, logs, vectors and code (code is on GitHub). A file that holds the value of a key, token, topic or webhook from `.env` is left out, and you get an alert that names it.
+Not in it: `.env`, article text folders, site builds, logs, the week's vectors (`output/related/vectors.db`) and code (code is on GitHub). A file that holds the value of a key, token, topic or webhook from `.env` is left out, and you get an alert that names it.
 
 The zip is **not encrypted**. Anyone who gets into the Google account can read it.
 

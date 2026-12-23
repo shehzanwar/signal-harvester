@@ -830,6 +830,12 @@ story_trades:
 related:
   enabled: true
 
+# Previous coverage: up to 3 older Critical or Notable stories on a story's page
+# (harvester/previous.py). Private site only; runs after related stories in the upload.
+# Run `python -m harvester previous-fill` once before the first upload.
+previous:
+  enabled: true
+
 # Nightly zip of the story database and private files to Google Drive (harvester/backup.py).
 # The folder is SH_BACKUP_DIR in .env. See docs/backup.md.
 backup:

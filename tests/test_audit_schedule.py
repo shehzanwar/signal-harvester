@@ -178,7 +178,7 @@ def test_settings_pin_field_coverage():
     excluded = {"dashboard_title", "retired_feeds", "output", "follows", "scores", "house_trades",
                 "senate_trades", "oge_trades", "top_traders",
                 "company_insiders", "big_funds", "story_trades", "related", "joined_names",
-                "backup"}
+                "previous", "backup"}
     assert _CAPTURE_SETTINGS == set(ProfileConfig.model_fields) - excluded
 
 

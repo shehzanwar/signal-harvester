@@ -158,6 +158,10 @@ def main() -> None:
         help="Embed the week's stories for related stories (the first time; safe to run again)",
     )
     sub.add_parser(
+        "previous-fill",
+        help="Build the archive for previous coverage (the first time, about 10 minutes; safe to run again)",
+    )
+    sub.add_parser(
         "update-code",
         help="Pull the latest main (fast-forward only, clean tree on main) before the daily run",
     )
@@ -454,6 +458,12 @@ def main() -> None:
         from harvester.config import load_profile
 
         sys.exit(related.fill(load_profile(args.profile)))
+
+    if args.command == "previous-fill":
+        from harvester import previous
+        from harvester.config import load_profile
+
+        sys.exit(previous.fill(load_profile(args.profile)))
 
     if args.command == "scores-check":
         from harvester.config import load_profile
