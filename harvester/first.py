@@ -66,8 +66,11 @@ def run_first(cfg: ProfileConfig) -> int:
     counts = run_pipeline(small)
     if not counts["new"]:
         print("\nNo new stories this time. If you expected some, run: python -m harvester doctor")
-    elif not counts["enriched"]:
-        print("\nStories were found but none was summarized. Run: python -m harvester doctor")
+    elif counts["enriched"] * 2 < counts["new"]:
+        print(
+            f"\nOnly {counts['enriched']} of {counts['new']} stories were summarized. "
+            "Find out why with: python -m harvester doctor"
+        )
         return 1
     print("\nYour first edition is ready. To open the dashboard:")
     if not _FRONTEND.is_file():

@@ -4,8 +4,13 @@ from __future__ import annotations
 import argparse
 import os
 import sys
+import warnings
 from datetime import UTC
 from pathlib import Path
+
+# A fresh install prints this urllib3 warning, which reads like an error. Nothing
+# here uses a SOCKS proxy.
+warnings.filterwarnings("ignore", message="SOCKS support in urllib3 requires")
 
 
 def _load_dotenv() -> None:

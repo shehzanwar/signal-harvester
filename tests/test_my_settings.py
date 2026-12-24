@@ -4,6 +4,8 @@ from __future__ import annotations
 import hashlib
 import json
 import re
+import subprocess
+import sys
 from datetime import UTC, date, datetime, timedelta
 from email.utils import format_datetime
 from pathlib import Path
@@ -234,6 +236,40 @@ def test_first_needs_my_settings_and_a_model_server(tmp_path: Path, monkeypatch,
     out = capsys.readouterr().out
     assert "my-settings.example.yaml" in out and "not answering" in out
     assert not (tmp_path / "data").exists()
+
+
+@pytest.mark.parametrize(("works", "ready"), [(13, False), (15, True)])
+def test_first_edition_says_when_most_stories_fail(
+    tmp_path: Path, monkeypatch, capsys, works: int, ready: bool
+) -> None:
+    monkeypatch.setattr(first.EnrichmentClient, "health_check", lambda self: True)
+    monkeypatch.setattr(first, "run_pipeline", lambda cfg: {"new": 30, "enriched": works})
+    assert first.run_first(_mine(tmp_path)) == (0 if ready else 1)
+    out = capsys.readouterr().out
+    assert ("is ready" in out) is ready
+    assert (f"Only {works} of 30 stories were summarized" in out and "doctor" in out) is not ready
+
+
+def test_only_my_settings_sends_the_title_and_sections(tmp_path: Path) -> None:
+    cfg = _mine(tmp_path, title="Home News", packs=["world", "games"])
+    own = TestClient(build_app(cfg)).get("/api/profile").json()
+    assert own["own_title"] == "Home News" and own["own_sections"] == ["games", "world"]
+    cfg._personal = None   # as any profile loads
+    other = TestClient(build_app(cfg)).get("/api/profile").json()
+    assert set(other) == {
+        "profile", "dashboard_title", "watch_topics", "feeds", "model", "niches",
+    }
+
+
+def test_the_socks_warning_is_silenced_and_no_other() -> None:
+    code = (
+        "import sys, warnings; sys.modules['socks'] = None\n"
+        "import harvester.__main__\ntry:\n    import urllib3.contrib.socks\nexcept ImportError:\n    pass\n"
+        "warnings.warn('something else')"
+    )
+    done = subprocess.run([sys.executable, "-W", "default", "-c", code], cwd=ROOT,
+                          capture_output=True, text=True, check=True)
+    assert "SOCKS support" not in done.stderr and "something else" in done.stderr
 
 
 # ── doctor ────────────────────────────────────────────────────────────────────
