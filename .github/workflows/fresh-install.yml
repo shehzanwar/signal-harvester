@@ -1,0 +1,47 @@
+name: Fresh install
+
+# The setup guide's steps on a clean machine, with a fake model server and saved
+# feeds: no graphics card, model or live feeds. See scripts/fresh_install_check.py.
+
+on:
+  push:
+    branches: [main]
+    paths-ignore:
+      - "docs/**"
+  pull_request:
+    paths-ignore:
+      - "docs/**"
+
+permissions:
+  contents: read
+
+jobs:
+  install:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - name: Install the program
+        run: pip install -e .
+
+      - name: Build the dashboard
+        working-directory: frontend
+        run: |
+          npm ci
+          npm run build
+
+      - name: First edition, dashboard and next run
+        run: python scripts/fresh_install_check.py

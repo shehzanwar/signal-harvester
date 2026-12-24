@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- A saved feed for scripts/fresh_install_check.py. {feed}, {n}, {date} and {base} are filled in when served. -->
+<rss version="2.0">
+  <channel>
+    <title>Saved feed {feed}</title>
+    <item>
+      <title>City council {feed} approves new bus lanes, part {n}</title>
+      <link>{base}/article/{feed}-{n}</link>
+      <guid>{base}/article/{feed}-{n}</guid>
+      <pubDate>{date}</pubDate>
+      <description>The council voted to add bus lanes on Main Street. Work starts in the spring. Story {feed}-{n}.</description>
+    </item>
+  </channel>
+</rss>
