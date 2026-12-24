@@ -191,13 +191,14 @@ def test_new_update_and_seen_before_over_several_days(world: World) -> None:
     assert made.counts["seen_before"] == 1
     assert made.counts["updates"] == 1
     assert _headlines(made.text) == ["Port death toll rises"]
-    assert 'Update: also in the briefing on Dec 23, as "Strike on a port"' in made.text
+    assert 'Possible update: on Dec 23 the briefing had "Strike on a port"' in made.text
+    assert "\n1 story shown earlier with nothing new is left out.\n" in made.text
     assert world.run(NOW + day) == 0
 
     # The third: the newest mention and headline are the second day's.
     world.add("Port reopens", tier="T1", cluster="port", now=NOW + 2 * day)
     text = world.build(NOW + 2 * day).text
-    assert 'also in the briefing on Dec 24, as "Port death toll rises"' in text
+    assert 'on Dec 24 the briefing had "Port death toll rises"' in text
 
 
 def test_an_event_is_known_by_its_stories_when_the_cluster_changes(world: World) -> None:
@@ -290,19 +291,53 @@ def test_twenty_follow_stories_in_all(tmp_path: Path) -> None:
     assert all(f"zzname{n} story" in made.text for n in range(8))
 
 
-def test_critical_picked_and_notable_limits(world: World) -> None:
+def _interests(*names: str) -> dict:
+    return {name: {"label": name.title(), "tags": [name]} for name in names}
+
+
+def test_critical_picked_and_notable_limits(tmp_path: Path) -> None:
+    names = ("ai", "space", "health", "climate")
+    world = World(tmp_path, niches=_interests(*names))
     for n in range(12):
         world.add(f"War {n}", tier="T1")
-    for n in range(13):
-        world.add(f"Model {n}", tags=["ai"], niches=["ai"])
+    for name in names:
+        for n in range(4):
+            world.add(f"{name} story {n}", tags=[name], niches=[name])
     for n in range(10):
         world.add(f"Rates {n}", tier="T2")
     made = world.build()
     assert (made.counts["critical"], made.counts["critical_cut"]) == (10, 2)
-    assert (made.counts["picked"], made.counts["picked_cut"]) == (10, 3)
+    assert (made.counts["picked"], made.counts["picked_cut"]) == (10, 6)
     assert (made.counts["notable"], made.counts["notable_cut"]) == (8, 2)
     assert "2 more left out." in _section(made.text, "Critical")
-    assert "Why it's here: Matches your interest: AI" in _section(made.text, "Picked for you")
+    assert "Why it's here: Matches your interest: Ai" in _section(made.text, "Picked for you")
+    assert "shown earlier" not in made.text
+
+
+def test_no_one_interest_takes_over_picked(tmp_path: Path) -> None:
+    world = World(tmp_path, niches=_interests("ai", "space"))
+    for n in range(6):
+        world.add(f"ai story {n}", tags=["ai"], niches=["ai"], ago=1 + n)
+    # Two interests: counted under the first, so this one is an "ai" story too.
+    world.add("both", tags=["ai"], niches=["space", "ai"], ago=10)
+    world.add("space story", tags=["space"], niches=["space"], ago=12)
+    liked = [world.add(f"liked {n}", tags=["chess"], feed="Two", ago=2 + n) for n in range(5)]
+    # Enough taps that More alone gives these the score a pick needs.
+    for ident in liked * 2:
+        world.tap("more", article=ident, story={"title": "x", "source": "Two", "tags": ["chess"]})
+    made = world.build()
+    picked = _headlines(_section(made.text, "Picked for you"))
+    assert sorted(picked) == ["ai story 0", "ai story 1", "ai story 2",
+                              "liked 0", "liked 1", "liked 2", "space story"]
+    assert made.counts["picked_cut"] == 6
+
+
+def test_a_story_passed_over_for_variety_can_still_be_notable(world: World) -> None:
+    for n in range(4):
+        world.add(f"Model {n}", tier="T2", tags=["ai"], niches=["ai"], ago=1 + n)
+    made = world.build()
+    assert _headlines(_section(made.text, "Notable")) == ["Model 3"]
+    assert made.counts["picked_cut"] == 0
 
 
 def test_a_background_story_can_come_before_a_notable_one(world: World) -> None:
