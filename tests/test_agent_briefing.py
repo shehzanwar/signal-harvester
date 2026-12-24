@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import json
+import math
 import os
 from datetime import datetime, timedelta
 from pathlib import Path
@@ -511,7 +512,7 @@ def test_a_followed_line_already_shown_only_adds_why(world: World) -> None:
 
 
 def test_probably_the_same_news_only_with_todays_vectors(world: World) -> None:
-    ids = [world.add(t, tier="T1") for t in ("Strikes on the port", "Port hit by strikes", "Election")]
+    ids = [world.add(t, tier="T2") for t in ("Strikes on the port", "Port hit by strikes", "Election")]
     stored = {a["id"]: related._story(a) for a in world.db.get_enriched_articles()}
     store = related.Vectors(Path(world.cfg.related.vectors))
     store.save([stored[i] for i in ids], [[1.0, 0.0], [0.8, 0.6], [0.0, 1.0]])
@@ -525,6 +526,106 @@ def test_probably_the_same_news_only_with_todays_vectors(world: World) -> None:
     old = (NOW - timedelta(days=1)).timestamp()
     os.utime(path, (old, old))
     assert "Probably the same" not in world.build().text
+
+
+# ── one event, one Critical place ────────────────────────────────────────────
+
+def _near(angle: float) -> list[float]:
+    """A unit vector; two of them are as alike as the cosine of the angle between."""
+    return [math.cos(math.radians(angle)), math.sin(math.radians(angle))]
+
+
+def _store(world: World, angles: dict[str, float], now: datetime = NOW) -> None:
+    stored = {a["id"]: related._story(a) for a in world.db.get_enriched_articles()}
+    store = related.Vectors(Path(world.cfg.related.vectors))
+    store.save([stored[i] for i in angles], [_near(a) for a in angles.values()])
+    store.close()
+    os.utime(world.cfg.related.vectors, (now.timestamp(), now.timestamp()))
+
+
+def test_one_event_takes_one_critical_place(world: World) -> None:
+    first = world.add("Strikes on the port", tier="T1", ago=1)
+    second = world.add("Port hit by strikes", tier="T1", ago=2, feed="Two")
+    others = [world.add(f"War {n}", tier="T1", ago=3 + n) for n in range(10)]
+    _store(world, {first: 0, second: 30, others[0]: 90})
+    made = world.build()
+    part = _section(made.text, "Critical")
+    assert _headlines(part) == ["Strikes on the port", *(f"War {n}" for n in range(9))]
+    assert f'Also reported: "Port hit by strikes" (Two) https://example.org/{second}' in part
+    assert "Probably the same news as" not in made.text
+    assert (made.counts["critical"], made.counts["critical_cut"]) == (10, 1)
+    assert "1 more left out." in part
+    # What was listed under the lead was shown.
+    assert [second] in [r["ids"] for r in made.records]
+    assert len(made.records) == 11
+    world.run()
+    assert world.build(NOW + timedelta(hours=20)).counts["seen_before"] == 11
+
+
+def test_reports_are_compared_with_the_lead_only(world: World) -> None:
+    ids = [world.add(t, tier="T1", ago=n + 1) for n, t in enumerate(("Lead", "Near", "Further"))]
+    # "Near" is alike to both; "Further" only to "Near".
+    _store(world, dict(zip(ids, (0, 40, 80), strict=True)))
+    text = world.build().text
+    assert _headlines(text) == ["Lead", "Further"]
+    assert 'Also reported: "Near"' in text
+
+
+def test_a_report_still_folds_when_the_places_are_full(world: World) -> None:
+    ids = [world.add(f"War {n}", tier="T1", ago=1 + n) for n in range(10)]
+    late = world.add("War 0 again", tier="T1", ago=20)
+    _store(world, {ids[0]: 0, late: 10})
+    made = world.build()
+    assert made.counts["critical_cut"] == 0
+    assert 'Also reported: "War 0 again"' in made.text
+
+
+def test_folded_reports_keep_their_labels_in_the_short_file(world: World) -> None:
+    world.add("Port strike", tier="T1", cluster="port", ago=3)
+    world.run()
+    day = NOW + timedelta(days=1)
+    lead = world.add("Harbour attacked", tier="T1", now=day, summary="Long. " + "More words. " * 3000)
+    update = world.add("Port death toll", tier="T1", cluster="port", now=day, feed="Two")
+    world.tap("follow_story", json.dumps({"id": "s", "name": "Port"}))
+    world.file("stories.json", {"stories": {"s": {"items": [
+        _followed(id=update, cluster="port", title="Port death toll", day="2026-12-24",
+                  published=day.isoformat())]}}}, written=day)
+    _store(world, {lead: 0, update: 10}, now=day)
+    made = world.build(day)
+    assert _headlines(made.text) == ["Harbour attacked"]
+    assert "Summary: Long.  \n" in made.text
+    also = next(x for x in made.text.splitlines() if x.startswith("Also reported:"))
+    assert also.rstrip() == (
+        f'Also reported: "Port death toll" (Two and 1 other outlet) https://example.org/{update}'
+        " · Why it's here: You're following this story: Port"
+        ' · Possible update: on Dec 23 the briefing had "Port strike"')
+    assert made.counts["updates"] == 1
+
+
+def test_other_sections_still_name_a_folded_report(world: World) -> None:
+    lead = world.add("Strikes on the port", tier="T1", ago=1)
+    under = world.add("Port hit by strikes", tier="T1", ago=2)
+    notable = world.add("What the port strikes mean", tier="T2")
+    _store(world, {lead: 0, under: 40, notable: 80})
+    text = world.build().text
+    assert 'Probably the same news as: "Port hit by strikes"' in _section(text, "Notable")
+    assert "Probably the same news as" not in _section(text, "Critical")
+
+
+# ── HTML codes ───────────────────────────────────────────────────────────────
+
+@pytest.mark.parametrize(("raw", "shown"), [
+    ("Ports &#8211; shut", "Ports \u2013 shut"),
+    ("Fish &amp; chips", "Fish & chips"),
+    ("Ports &amp;#8211; shut", "Ports \u2013 shut"),
+    ("&lt;script&gt;", "\\<script\\>"),
+    ("&amp;lt;b&amp;gt;", "\\<b\\>"),
+    ("News&#8203;room &amp;#x200B;now", "Newsroom now"),
+    ("One&#10;two&nbsp;three", "One two three"),
+    ("R&D, S&P and a?x=1&copy=2", "R&D, S&P and a?x=1&copy=2"),
+])
+def test_html_codes_are_decoded_before_cleaning(raw: str, shown: str) -> None:
+    assert ab.clean(raw) == shown
 
 
 # ── other people's words ─────────────────────────────────────────────────────

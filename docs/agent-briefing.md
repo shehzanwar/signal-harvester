@@ -52,22 +52,25 @@ On Windows, `scripts\publish.cmd` makes it each morning after the private site i
 | Section | What goes in |
 |---|---|
 | First lines | date, time, when the run finished, stories read and failed, feeds that are down, and how many stories were left out as already shown |
-| Critical | every Critical story, up to 10. A mute never hides one |
+| Critical | up to 10 places, one for each piece of news; other reports of it are listed under the first. A mute never hides a Critical story |
 | Your teams and follows | stories about what you follow, up to 4 each and 20 in all. A passing mention doesn't count |
 | Stories you're following | the newest line of each followed story that moved |
 | Picked for you | up to 10 others that match your interests and More, at most 3 for any one interest and 3 for More alone, so places can stay empty |
 | Markets | up to 5 newly filed trades, with trade date and filing date |
 | Notable | up to 8 more |
 
-The file ends with a reminder to check the original. A story appears once. Each has its outlet, time, summary and link, and these labels when they apply:
+The file ends with a reminder to check the original. A story appears once. Each has its outlet, time, summary and link (a report under **Also reported** has its headline, outlet and link), and these labels when they apply:
 
 - **Why it's here:** the follow or interest that put it there.
 - **New** or **Possible update:** the file remembers what it showed for 30 days (`output\briefing\shown.json`). A story with nothing new is left out, and the top of the file says how many. One with a new report is a Possible update, with the earlier day and headline. Reports are grouped by machine and a group can be broad, so the assistant should check that it really is the same story.
 - **Short text:** the summary was made from little or no article text.
+- **Also reported:** in Critical, another report very close in meaning to the story above it, so one event doesn't fill several places. Every such report is listed with its headline and link, and keeps its **Why it's here** and **Possible update** notes. Each is compared with that first story only.
 - **Probably the same news as:** another story in the file that is very close in meaning. They are marked, not merged, because the match can be wrong.
 - **Earlier:** an older story on the same subject.
 
-Scores, Markets, "Probably the same news" and "Earlier" use files the [private site](private-site.md) makes, and only those made that day. Followed stories, More, Less, mutes and follows added on the site come from there too. Without it you still get your profile's follows, its interests and the day's stories.
+HTML codes in headlines and other text, such as `&#8211;`, are shown as the characters they stand for.
+
+Scores, Markets, "Also reported", "Probably the same news" and "Earlier" use files the [private site](private-site.md) makes, and only those made that day. Followed stories, More, Less, mutes and follows added on the site come from there too. Without it you still get your profile's follows, its interests and the day's stories.
 
 Running it twice on one day doesn't mark the morning's stories as already seen.
 
