@@ -551,7 +551,7 @@ def test_one_event_takes_one_critical_place(world: World) -> None:
     made = world.build()
     part = _section(made.text, "Critical")
     assert _headlines(part) == ["Strikes on the port", *(f"War {n}" for n in range(9))]
-    assert f'Also reported: "Port hit by strikes" (Two) https://example.org/{second}' in part
+    assert f'Also reported: "Port hit by strikes" (Two · Dec 23, 5:00 AM PT) https://example.org/{second}' in part
     assert "Probably the same news as" not in made.text
     assert (made.counts["critical"], made.counts["critical_cut"]) == (10, 1)
     assert "1 more left out." in part
@@ -560,6 +560,21 @@ def test_one_event_takes_one_critical_place(world: World) -> None:
     assert len(made.records) == 11
     world.run()
     assert world.build(NOW + timedelta(hours=20)).counts["seen_before"] == 11
+
+
+def test_newer_reports_are_listed_newest_first_with_their_times(world: World) -> None:
+    # Two outlets put the preview in the lead, though both folded reports are newer.
+    lead = world.add("Vote expected", tier="T1", cluster="vote", ago=9)
+    world.add("Vote expected soon", tier="T1", cluster="vote", ago=10, feed="Two")
+    older = world.add("Voting begins", tier="T1", ago=5)
+    newer = world.add("Vote passes", tier="T1", ago=1)
+    _store(world, {lead: 0, older: 10, newer: 20})
+    part = _section(world.build().text, "Critical")
+    assert _headlines(part) == ["Vote expected"]
+    assert [x.rstrip() for x in part.splitlines() if x.startswith("Also reported:")] == [
+        f'Also reported: "Vote passes" (One · Dec 23, 6:00 AM PT) https://example.org/{newer}',
+        f'Also reported: "Voting begins" (One · Dec 23, 2:00 AM PT) https://example.org/{older}',
+    ]
 
 
 def test_reports_are_compared_with_the_lead_only(world: World) -> None:
@@ -596,7 +611,7 @@ def test_folded_reports_keep_their_labels_in_the_short_file(world: World) -> Non
     assert "Summary: Long.  \n" in made.text
     also = next(x for x in made.text.splitlines() if x.startswith("Also reported:"))
     assert also.rstrip() == (
-        f'Also reported: "Port death toll" (Two and 1 other outlet) https://example.org/{update}'
+        f'Also reported: "Port death toll" (Two and 1 other outlet · Dec 24, 5:00 AM PT) https://example.org/{update}'
         " · Why it's here: You're following this story: Port"
         ' · Possible update: on Dec 23 the briefing had "Port strike"')
     assert made.counts["updates"] == 1

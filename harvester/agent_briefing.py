@@ -907,9 +907,10 @@ def _earlier_showing(before: tuple[str, str]) -> str:
 
 
 def _also_line(entry: Entry) -> str:
-    """One report listed under another: headline, outlet, link and its own labels."""
+    """One report listed under another: headline, outlet, time, link and its own labels."""
     a = entry.article
-    line = f"Also reported: \"{clean(a.get('title')) or '(no headline)'}\" ({_outlet(entry)})"
+    when = f" · {_when(a['_published'])}" if a.get("_published") else ""
+    line = f"Also reported: \"{clean(a.get('title')) or '(no headline)'}\" ({_outlet(entry)}{when})"
     if url := link(a.get("url")):
         line += f" {url}"
     if entry.reasons:
@@ -940,7 +941,9 @@ def _story_lines(entry: Entry, brief: bool) -> list[str]:
         out.append(f"Earlier: \"{clean(entry.earlier[0])}\" ({_iso_day(entry.earlier[1])})")
     if url := link(a.get("url")):
         out.append(url)
-    out.extend(_also_line(x) for x in entry.also)
+    oldest = datetime.min.replace(tzinfo=UTC)  # where one with no time goes
+    also = sorted(entry.also, key=lambda x: x.article.get("_published") or oldest, reverse=True)
+    out.extend(_also_line(x) for x in also)
     return ["  \n".join(out), ""]
 
 
