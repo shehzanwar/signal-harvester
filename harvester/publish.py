@@ -56,7 +56,8 @@ def _check_export(data_dir: Path) -> int:
                  "stories.json", "house_trades.json",
                  "senate_trades.json", "oge_trades.json", "traders.json",
                  "insiders.json", "funds.json", "story_trades.json", "related.json",
-                 "previous.json"):
+                 "previous.json", "shown.json", "*.md"):
+        # *.md: the agent briefing (agent_briefing.py), under whatever title it has.
         if any(data_dir.rglob(name)):
             raise PublishError(f"{data_dir} holds {name}; it must never go to GitHub.")
     _check_sources(data_dir)

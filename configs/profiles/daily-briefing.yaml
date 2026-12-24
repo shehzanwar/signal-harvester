@@ -836,6 +836,12 @@ related:
 previous:
   enabled: true
 
+# A private morning briefing for your own AI assistant (docs/agent-briefing.md).
+# The folder it is copied to is SH_BRIEFING_DIR in .env.
+agent_briefing:
+  enabled: true
+  title: ShehzNews
+
 # Nightly zip of the story database and private files to Google Drive (harvester/backup.py).
 # The folder is SH_BACKUP_DIR in .env. See docs/backup.md.
 backup:
