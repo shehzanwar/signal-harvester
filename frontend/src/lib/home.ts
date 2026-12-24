@@ -442,6 +442,10 @@ export const SECTIONS = [
 
 export type SectionKey = (typeof SECTIONS)[number]["key"];
 
+/** The section tabs to show: all of them, unless the reader's own settings name theirs. */
+export const sectionTabs = (order: string[], own?: string[]): string[] =>
+  own ? order.filter((key) => own.includes(key)) : order;
+
 export function sectionOf(story: Story): SectionKey {
   const category = story.lead.category;
   return SECTIONS.find((s) => s.key === category)?.key ?? "world";

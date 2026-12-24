@@ -94,9 +94,12 @@ def build_app(cfg: ProfileConfig | None = None) -> FastAPI:
     def profile_info() -> dict[str, Any]:
         if cfg is None:
             raise HTTPException(500, detail="No profile configured.")
-        own = {}
+        own: dict[str, Any] = {}
         if cfg.personal:
             own["follows"] = [{"id": f.id, "label": f.label, "kind": f.kind} for f in cfg.follows]
+            # The dashboard shows this title, and tabs only for sections with a feed.
+            own["own_title"] = cfg.dashboard_title
+            own["own_sections"] = sorted({f.category for f in cfg.feeds})
         return {
             **own,
             "profile": cfg.profile,

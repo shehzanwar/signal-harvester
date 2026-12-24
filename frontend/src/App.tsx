@@ -85,6 +85,12 @@ export default function App() {
   useKeys(hub);
   useDwell(hub, story);
 
+  // Only the reader's own settings rename the browser tab.
+  const ownTitle = hub.profile?.own_title;
+  useEffect(() => {
+    if (ownTitle) document.title = ownTitle;
+  }, [ownTitle]);
+
   // A search belongs to the search screen: leaving it stops loading every month.
   const { setSearch } = hub;
   useEffect(() => {
