@@ -29,6 +29,7 @@ export const EXTRA_FILES = ["rising.json", "sources.json"];
 export const OWNER_FILES = [
   "personal.json", "saved.json", "names.json", "scores.json", "stories.json", "story_trades.json",
   "traders.json", "insiders.json", "funds.json", "related.json",
+  "previous.json",
 ];
 
 /** The newest `count` days that stories were fetched on, newest first. */

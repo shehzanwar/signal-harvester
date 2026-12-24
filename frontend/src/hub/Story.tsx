@@ -15,7 +15,7 @@ import { followable } from "./CardMenu";
 import { useHub } from "./context";
 import { filmMark, when } from "./format";
 import { Icon } from "./Icon";
-import { RelatedStories } from "./Related";
+import { PreviousCoverage, RelatedStories } from "./Related";
 import { nextStory, type StoryList } from "./route";
 import { StoryTrades } from "./StoryTrades";
 import { FollowStory } from "./Thread";
@@ -229,6 +229,7 @@ function Body({ article, textPending }: { article: Article; textPending: boolean
       )}
 
       {IS_PRIVATE && <RelatedStories id={article.id} />}
+      {IS_PRIVATE && <PreviousCoverage id={article.id} />}
 
       {IS_PRIVATE && <StoryTrades id={article.id} />}
 

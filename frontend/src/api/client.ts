@@ -1,6 +1,7 @@
 import type { FilingsFile } from "../lib/filings";
 import type { FundsFile, InsidersFile } from "../lib/insiders";
 import type { Personal } from "../lib/personal";
+import type { PreviousFile } from "../lib/previous";
 import type { TradersFile } from "../lib/traders";
 import type { RelatedFile } from "../lib/related";
 import type { ScoresFile, Update } from "../lib/scores";
@@ -157,6 +158,10 @@ export const api = {
   // Related stories, matched on the PC. Not there when the switch is off.
   related: (): Promise<RelatedFile | null> =>
     owners<RelatedFile>("related.json", (r) => !!r.stories && !!r.taps),
+
+  // Older stories that led up to each one, matched on the PC.
+  previous: (): Promise<PreviousFile | null> =>
+    owners<PreviousFile>("previous.json", (p) => !!p.stories && !!p.items),
 
   // Company insiders' trades and the named funds' changes, each behind its own switch.
   insiders: (): Promise<InsidersFile | null> =>

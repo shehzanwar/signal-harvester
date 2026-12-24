@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { ago } from "../src/hub/format.ts";
+import { ago, pastDay } from "../src/hub/format.ts";
 
 // Built from local parts, so the checks hold in any time zone.
 const local = (day: number, h: number, m = 0) => new Date(2026, 11, day, h, m).toISOString();
@@ -28,4 +28,11 @@ test("a clock a little ahead, a missing time and nonsense give no wrong answer",
   assert.equal(ago(local(14, 9, 31), now), "Just now");
   assert.equal(ago(undefined, now), "");
   assert.equal(ago("not a date", now), "");
+});
+
+test("an older story's date carries the year only when it isn't this one", () => {
+  const now = new Date(2026, 11, 20);
+  assert.equal(pastDay("2026-09-12T12:00:00", now), "Sep 12");
+  assert.equal(pastDay("2025-09-12T12:00:00", now), "Sep 12, 2025");
+  assert.equal(pastDay(null, now), "");
 });

@@ -330,6 +330,12 @@ details { margin-top: 24px; border-top: 1px solid var(--line); border-bottom: 1p
 summary { list-style: none; cursor: pointer; min-height: 48px; display: flex; align-items: center; justify-content: space-between; }
 summary::-webkit-details-marker { display: none; }
 details > p, details > div { padding-bottom: 12px; font-size: 13px; }
+/* Previous coverage: a row like "Related stories" that unfolds in place. */
+details.past { margin-top: 0; border-bottom: 0; color: inherit; }
+.past summary { gap: 8px; }
+.past summary > svg { flex: none; color: var(--soft); }
+.past[open] summary > svg { transform: rotate(90deg); }
+.past > p { font-size: 14px; line-height: 1.5; max-width: 68ch; }
 
 /* Held at the bottom of the screen, and under the last line when the story ends. */
 .story-page.has-next { display: flex; flex-direction: column; padding-bottom: 0; }

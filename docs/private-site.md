@@ -280,6 +280,27 @@ What you read stays on each device, in the browser's storage. "Less like this" r
 story from it and "Reset learning" in Settings clears it. To switch the whole thing off,
 set `related.enabled: false` and upload again.
 
+## Previous coverage (optional)
+
+With `previous.enabled: true`, `private-deploy` adds up to 3 older Critical or Notable
+stories to each story page, writing `data/previous.json`. An older story has to be more
+than a week old, close in meaning and share a name; a country or other broad name alone
+needs a much closer match. It runs after related stories, on the processor, and stops
+after 40 seconds; if it can't finish, the site uploads without the section and the next
+run carries on.
+
+The older stories are kept for a year in `output/related/archive.db`, including ones the
+story database has since deleted, so keep it in the backup.
+
+Fill it once by hand before the first upload (about 10 minutes; safe to stop and run
+again):
+
+```powershell
+.venv\Scripts\python.exe -m harvester previous-fill
+```
+
+To switch it off, set `previous.enabled: false` and upload again.
+
 ## If something goes wrong
 
 - **"Sign in again" in the app:** your 30 days are up. Tap it.

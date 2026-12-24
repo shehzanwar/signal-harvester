@@ -201,9 +201,10 @@ class _Client(EmbeddingClient):
 
 
 def _embed(
-    cfg: ProfileConfig, store: Vectors, todo: list[Story], deadline: float, report: bool = False,
+    cfg: ProfileConfig, store: Any, todo: Sequence[Any], deadline: float, report: bool = False,
 ) -> None:
-    """Embed `todo`, newest first, saving each batch. Starts the server only if needed."""
+    """Embed `todo`, newest first, saving each batch. Starts the server only if needed.
+    Also used by previous.py: `store` has `save`, and each of `todo` has `text`."""
     if not todo:
         return
     left = deadline - time.monotonic()

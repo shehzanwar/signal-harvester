@@ -296,6 +296,20 @@ class RelatedConfig(BaseModel):
     budget_secs: int = Field(default=100, ge=0)
 
 
+class PreviousConfig(BaseModel):
+    """Previous coverage (harvester/previous.py), private site only. Uses the model and
+    server in `embeddings`. Not part of the audit's captured settings."""
+    enabled: bool = False
+    # The older stories and their vectors, kept a year. In the nightly backup.
+    archive: str = "output/related/archive.db"
+    # Raw cosine similarity an older story needs, together with a shared name.
+    floor: float = Field(default=0.60, gt=0, le=1)
+    # The same, when the only shared names are broad ones such as a country.
+    broad_floor: float = Field(default=0.70, gt=0, le=1)
+    # All of it, inside the upload, stops after this long.
+    budget_secs: int = Field(default=40, ge=0)
+
+
 class BackupConfig(BaseModel):
     """Nightly zip to a Google Drive folder (harvester/backup.py). The folder is set by
     SH_BACKUP_DIR, never here. Not part of the audit's captured settings."""
@@ -351,6 +365,7 @@ class ProfileConfig(BaseModel):
     big_funds: BigFundsConfig = Field(default_factory=BigFundsConfig)
     story_trades: StoryTradesConfig = Field(default_factory=StoryTradesConfig)
     related: RelatedConfig = Field(default_factory=RelatedConfig)
+    previous: PreviousConfig = Field(default_factory=PreviousConfig)
     backup: BackupConfig = Field(default_factory=BackupConfig)
     # Daily T1 budget (Part 3, Move 1 of the niches/T2-T3 proposal): a
     # deterministic ceiling on how many T1 articles can stand at once for

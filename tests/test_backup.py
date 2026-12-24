@@ -15,7 +15,7 @@ from unittest.mock import Mock
 import pytest
 
 from harvester import backup
-from harvester.config import BackupConfig, load_profile
+from harvester.config import BackupConfig, PreviousConfig, load_profile
 
 _PREFIX = "ShehzNews-backup-"
 _DAY = date(2026, 3, 1)
@@ -55,7 +55,7 @@ def case(tmp_path, monkeypatch):
     monkeypatch.setattr(backup, "notify", alerts)
     cfg = SimpleNamespace(
         backup=BackupConfig(enabled=True), profile="daily-briefing",
-        output=SimpleNamespace(root="output/daily-briefing"),
+        output=SimpleNamespace(root="output/daily-briefing"), previous=PreviousConfig(),
     )
 
     def run(day: date = _DAY, **kwargs) -> int:

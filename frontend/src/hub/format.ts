@@ -3,9 +3,17 @@ import type { Article } from "../types";
 const clock = new Intl.DateTimeFormat("en-US", { hour: "numeric", minute: "2-digit" });
 const weekday = new Intl.DateTimeFormat("en-US", { weekday: "short" });
 const date = new Intl.DateTimeFormat("en-US", { month: "short", day: "numeric" });
+const dated = new Intl.DateTimeFormat("en-US", { month: "short", day: "numeric", year: "numeric" });
 export const longDate = new Intl.DateTimeFormat("en-US", { weekday: "long", month: "long", day: "numeric" });
 
 const dayOf = (d: Date) => new Date(d.getFullYear(), d.getMonth(), d.getDate()).getTime();
+
+/** "Sep 12", with the year once it isn't this one. */
+export function pastDay(iso?: string | null, now = new Date()): string {
+  const then = iso ? new Date(iso) : null;
+  if (!then || Number.isNaN(then.getTime())) return "";
+  return (then.getFullYear() === now.getFullYear() ? date : dated).format(then);
+}
 
 /** "5:18 AM" today, "Wed 9:49 PM" this week, "Dec 4" before that. */
 export function when(iso?: string | null, now = new Date()): string {
