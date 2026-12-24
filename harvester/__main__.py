@@ -154,6 +154,10 @@ def main() -> None:
         help="The story count really is lower: compare from today and prune old copies again",
     )
     sub.add_parser(
+        "agent-briefing",
+        help="Write the private morning briefing for your AI assistant (see docs/agent-briefing.md)",
+    )
+    sub.add_parser(
         "related-fill",
         help="Embed the week's stories for related stories (the first time; safe to run again)",
     )
@@ -452,6 +456,12 @@ def main() -> None:
 
         cfg = load_profile(args.profile)
         sys.exit(backup.check(cfg) if args.check else backup.run(cfg, accept=args.accept))
+
+    if args.command == "agent-briefing":
+        from harvester import agent_briefing
+        from harvester.config import load_profile
+
+        sys.exit(agent_briefing.run(load_profile(args.profile)))
 
     if args.command == "related-fill":
         from harvester import related

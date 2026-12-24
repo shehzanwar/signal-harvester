@@ -316,6 +316,17 @@ class BackupConfig(BaseModel):
     enabled: bool = False
 
 
+class AgentBriefingConfig(BaseModel):
+    """The private morning briefing for the reader's own AI assistant
+    (harvester/agent_briefing.py). The folder it is copied to is set by SH_BRIEFING_DIR,
+    never here. Not part of the audit's captured settings."""
+    enabled: bool = False
+    # The file is "<title> briefing.md"; empty uses dashboard_title.
+    title: str = ""
+    # The local copy and the list of stories already shown.
+    local: str = "output/briefing"
+
+
 class TasteConfig(BaseModel):
     """Letterboxd/Trakt usernames for the "Screen" niche's taste profile
     (see harvester/taste.py). Both optional and independent — either can be
@@ -367,6 +378,7 @@ class ProfileConfig(BaseModel):
     related: RelatedConfig = Field(default_factory=RelatedConfig)
     previous: PreviousConfig = Field(default_factory=PreviousConfig)
     backup: BackupConfig = Field(default_factory=BackupConfig)
+    agent_briefing: AgentBriefingConfig = Field(default_factory=AgentBriefingConfig)
     # Daily T1 budget (Part 3, Move 1 of the niches/T2-T3 proposal): a
     # deterministic ceiling on how many T1 articles can stand at once for
     # "today," independent of how generous the LLM's own tier calls run on

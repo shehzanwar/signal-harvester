@@ -173,6 +173,9 @@ ECHO.
 ECHO Uploading the private site... (log: logs\private-site-%LOGSTAMP%.log)
 python -m harvester --profile "%PROFILE%" private-deploy >> "logs\private-site-%LOGSTAMP%.log" 2>&1
 IF ERRORLEVEL 1 ECHO Private site upload failed. See the log.
+REM The private briefing for your AI assistant reads what the upload above just made.
+REM It does nothing unless agent_briefing is on in the profile.
+python -m harvester --profile "%PROFILE%" agent-briefing >> "logs\agent-briefing-%LOGSTAMP%.log" 2>&1 || ECHO Agent briefing failed. See the log.
 python -m harvester --profile "%PROFILE%" backup >> "logs\backup-%LOGSTAMP%.log" 2>&1 || ECHO Backup failed. See the log.
 
 IF NOT "%PUBLISH_RC%"=="0" (
