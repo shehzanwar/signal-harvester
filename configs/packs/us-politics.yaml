@@ -1,0 +1,14 @@
+name: US politics
+about: Congress, the White House, courts and elections.
+section: politics
+subsection: us
+tags: [us-politics, congress, senate, white-house, supreme-court, elections]
+feeds:
+  - name: NPR Politics
+    url: https://feeds.npr.org/1014/rss.xml
+  - name: PBS News Politics
+    url: https://www.pbs.org/newshour/feeds/rss/politics
+  - name: Politico
+    url: https://rss.politico.com/politics-news.xml
+  - name: The Hill
+    url: https://thehill.com/feed/

@@ -10,9 +10,18 @@ from fastapi.staticfiles import StaticFiles
 
 from harvester.cluster import attach_cluster_metadata
 from harvester.config import ProfileConfig
+from harvester.export import add_relevance
+from harvester.follows import normalise
 from harvester.store.db import Database
 
 _FRONTEND_DIST = Path(__file__).parent.parent / "frontend" / "dist"
+
+
+def _muted(article: dict[str, Any], cfg: ProfileConfig) -> bool:
+    assert cfg.personal is not None
+    return article.get("feed_name") in cfg.personal.muted_sources or any(
+        normalise(t) in cfg.personal.muted_topics for t in article.get("tags") or []
+    )
 
 
 def build_app(cfg: ProfileConfig | None = None) -> FastAPI:
@@ -55,6 +64,13 @@ def build_app(cfg: ProfileConfig | None = None) -> FastAPI:
         for a in articles:
             a["category"] = cat_map.get(a.get("feed_name", ""), "general")
             a["subcategory"] = subcat_map.get(a.get("feed_name", ""), "")
+        # With your own settings the local dashboard also shows your teams and topics
+        # and hides what you muted. Critical stories are always shown.
+        if cfg and cfg.personal:
+            add_relevance(articles, cfg)
+            shown = [a for a in articles if a.get("tier") == "T1" or not _muted(a, cfg)]
+            total -= len(articles) - len(shown)
+            articles = shown
         return {"total": total, "items": articles}
 
     @app.get("/api/stats")
@@ -78,7 +94,11 @@ def build_app(cfg: ProfileConfig | None = None) -> FastAPI:
     def profile_info() -> dict[str, Any]:
         if cfg is None:
             raise HTTPException(500, detail="No profile configured.")
+        own = {}
+        if cfg.personal:
+            own["follows"] = [{"id": f.id, "label": f.label, "kind": f.kind} for f in cfg.follows]
         return {
+            **own,
             "profile": cfg.profile,
             "dashboard_title": cfg.dashboard_title,
             "watch_topics": cfg.watch_topics,

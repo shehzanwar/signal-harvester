@@ -1,0 +1,12 @@
+name: Football (soccer)
+about: Matches, transfers and injuries.
+section: sports
+subsection: soccer
+tags: [soccer, football, premier-league, champions-league, la-liga, transfers]
+feeds:
+  - name: Football365
+    url: https://www.football365.com/feed
+  - name: World Soccer Talk
+    url: https://worldsoccertalk.com/feed/
+  - name: Football Italia
+    url: https://football-italia.net/feed/

@@ -33,6 +33,10 @@ frontend/.vite/
 .env.*
 .claude/
 
+# Your personal settings and library stay out of the image
+configs/my-settings.yaml
+configs/library.local.yaml
+
 # Tests and docs — not needed in the image
 tests/
 docs/

@@ -727,9 +727,13 @@ def title_of(cfg: ProfileConfig) -> str:
 def _state(db: Database, cfg: ProfileConfig, now: datetime) -> State:
     base = profile_follows(cfg.follows)
     try:
-        return load_state(db, base, now)
+        state = load_state(db, base, now)
     except sqlite3.OperationalError:  # a database from before taps were stored
-        return replay([], base, now)
+        state = replay([], base, now)
+    if cfg.personal:
+        state.muted_tags.update(cfg.personal.muted_topics)
+        state.muted_sources.update(cfg.personal.muted_sources)
+    return state
 
 
 def _articles(db: Database, cfg: ProfileConfig, state: State, now: datetime) -> list[Item]:
@@ -941,6 +945,8 @@ def run(cfg: ProfileConfig, *, now: datetime | None = None, local: Path | None =
     if not cfg.agent_briefing.enabled:
         print("Agent briefing is switched off (agent_briefing.enabled).")
         return 0
+    if cfg.personal and site == SITE_DATA:
+        site = Path(cfg.output.root) / "private-site" / "data"  # never another profile's data
     database = Path(cfg.output.root) / f"{cfg.profile}.db"
     if not database.is_file():
         print(f"No database yet ({database}); run the pipeline first.")
@@ -958,19 +964,22 @@ def run(cfg: ProfileConfig, *, now: datetime | None = None, local: Path | None =
     (local / name).write_bytes(body)
     written = [local / name]
 
-    wanted = os.environ.get(FOLDER_SETTING, "").strip()
+    # A folder in my-settings.yaml wins over SH_BRIEFING_DIR.
+    own = cfg.personal.briefing_folder if cfg.personal else ""
+    wanted = own or os.environ.get(FOLDER_SETTING, "").strip()
+    setting = "my-settings.yaml" if own else FOLDER_SETTING
     failed = ""
     if wanted:
         folder = Path(wanted)
         if not folder.is_dir():
-            failed = f"the folder in {FOLDER_SETTING} is not there; it is not created"
+            failed = f"the folder in {setting} is not there; it is not created"
         elif folder.resolve() != local.resolve():
             try:
                 # In place, under the one name, so a synced folder keeps the same file.
                 (folder / name).write_bytes(body)
                 written.append(folder / name)
             except OSError as exc:
-                failed = f"could not write to the folder in {FOLDER_SETTING}: {exc}"
+                failed = f"could not write to the folder in {setting}: {exc}"
     # Only what reached its reader counts as shown.
     if not failed:
         save_memory(memory_path, remember(memory, made.records, made.trades, now))

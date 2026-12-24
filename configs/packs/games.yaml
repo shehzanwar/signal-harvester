@@ -1,0 +1,13 @@
+name: Games
+about: Video games and consoles.
+section: games
+tags: [video-games, gaming, nintendo, playstation, xbox, pc-gaming]
+feeds:
+  - name: VGC
+    url: https://www.videogameschronicle.com/feed/
+  - name: Nintendo Life
+    url: https://www.nintendolife.com/feeds/latest
+  - name: Push Square
+    url: https://www.pushsquare.com/feeds/latest
+  - name: Gematsu
+    url: https://www.gematsu.com/feed

@@ -1,0 +1,13 @@
+name: Tech and AI
+about: Technology, software, security and artificial intelligence.
+section: technology
+tags: [ai, llm, software, chips, cybersecurity, big-tech]
+feeds:
+  - name: Ars Technica
+    url: https://feeds.arstechnica.com/arstechnica/index
+  - name: The Register
+    url: https://www.theregister.com/headlines.atom
+  - name: NPR Technology
+    url: https://feeds.npr.org/1019/rss.xml
+  - name: Hacker News
+    url: https://hnrss.org/frontpage

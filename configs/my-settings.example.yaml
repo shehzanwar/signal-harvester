@@ -1,0 +1,50 @@
+# Your personal settings.
+#
+# 1. Copy this file to configs/my-settings.yaml
+# 2. Change what you like. Updates never touch your copy.
+# 3. Check it:   python -m harvester doctor
+#
+# While configs/my-settings.yaml exists, commands without --profile use it.
+# Lines starting with # are notes and do nothing.
+
+# The name shown on your dashboard.
+title: My News
+
+# Topics to follow. Remove the ones you don't want. The choices are:
+#   world, us-politics, tech-and-ai, finance, football, us-sports,
+#   formula-1, film-and-tv, games
+# Each one is a short file in configs/packs/.
+packs:
+  - world
+  - tech-and-ai
+
+# Other news feeds (RSS or Atom addresses) you want to read too.
+# "section" is where they appear: world, politics, technology, finance,
+# sports, entertainment or games. Read the site's terms before you add it.
+extra_feeds: []
+#  - https://example.com/feed.xml
+#  - name: Example Blog
+#    url: https://example.com/blog/feed
+#    section: technology
+
+# Teams, people and topics to pick out under "Your teams".
+follows: []
+#  - Arsenal
+#  - name: Taylor Swift
+#    kind: person          # team, competition, person or other
+#    also: [Eras Tour]     # other words that mean the same
+
+# Hide stories. Critical stories are always shown.
+mutes:
+  topics: []              # for example [crypto]
+  sources: []             # feed names, for example [Hacker News]
+
+# A short text file of the day's news for your own AI assistant
+# (see docs/agent-briefing.md). Off unless you turn it on.
+morning_briefing:
+  enabled: false
+  # A folder that already exists, for example in a synced drive. Put it in single
+  # quotes: 'C:\Users\you\Documents\News'
+  # If you fill this in, it is used instead of SH_BRIEFING_DIR in .env.
+  # Leave it empty to use SH_BRIEFING_DIR, or only output/my-news/briefing.
+  folder: ''
