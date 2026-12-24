@@ -61,8 +61,8 @@ tiers:
     update without analysis.
 
 llm:
-  model: qwen3:8b
-  base_url: http://localhost:11434/v1
+  model: harvester-enrich
+  base_url: ${LLM_BASE_URL:-http://127.0.0.1:11435/v1}
   num_ctx: 16384
   max_article_tokens: 3500
 
