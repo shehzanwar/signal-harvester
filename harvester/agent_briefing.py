@@ -16,6 +16,7 @@ characters and markup, and only http and https links are kept.
 """
 from __future__ import annotations
 
+import html
 import json
 import logging
 import math
@@ -81,16 +82,29 @@ _PLACE = {"passing": 0, "summary": 1, "tag": 2, "title": 3}
 # Characters that show nothing but can carry text past a reader.
 _HIDDEN = frozenset("\u034f\u115f\u1160\u17b4\u17b5\u3164\uffa0")
 _MARKUP = str.maketrans({c: f"\\{c}" for c in "\\`*_[]<>|~#"})
+# An HTML code such as &#8211; or &amp;. Only with its semicolon, so "&copy=1" stays.
+_ENTITY = re.compile(r"&(?:#[0-9]+|#[xX][0-9a-fA-F]+|[a-zA-Z][a-zA-Z0-9]*);")
 
 Item = dict[str, Any]
 
 
 # ── other people's words ─────────────────────────────────────────────────────
 
+def _decode(text: str) -> str:
+    """HTML codes as the characters they stand for. Some feeds encode twice."""
+    for _ in range(3):
+        decoded = _ENTITY.sub(lambda m: html.unescape(m[0]), text)
+        if decoded == text:
+            break
+        text = decoded
+    return text
+
+
 def clean(text: Any) -> str:
-    """One line of plain text: no hidden characters, no line breaks, no markup."""
+    """One line of plain text: no HTML codes, hidden characters, line breaks or markup."""
     out = []
-    for c in str(text or ""):
+    # Decoded first, so what was encoded is still removed or escaped below.
+    for c in _decode(str(text or "")):
         kind = unicodedata.category(c)
         if c.isspace() or kind in ("Zl", "Zp"):
             out.append(" ")
@@ -389,6 +403,8 @@ class Entry:
     before: tuple[str, str] | None = None
     same: list[str] = field(default_factory=list)
     earlier: tuple[str, str] | None = None
+    # Critical only: other reports of the same news, listed under this one.
+    also: list[Entry] = field(default_factory=list)
 
 
 def _entry(event: Event, reasons: list[str], article: Item | None = None) -> Entry:
@@ -656,10 +672,41 @@ def alike(entries: Sequence[Entry], vectors: Mapping[str, Sequence[float]]) -> l
     )
 
 
+def _critical(
+    events: Sequence[Event], follows: Sequence[Follow], cfg: ProfileConfig, today: date,
+) -> tuple[list[Entry], int]:
+    """The Critical places, one for each piece of news, and how many events got
+    neither a place nor a line under one. An event close enough to the story
+    leading a place goes under it. Only the lead is compared, so reports that are
+    each a little further from it never chain into one place."""
+    entries = [_entry(e, _follow_reason(e, follows)) for e in events]
+    vectors = _vectors(cfg, entries, today)
+    top: list[Entry] = []
+    cut = 0
+    for entry in entries:
+        mine = vectors.get(entry.article["id"])
+        closest, lead = max(
+            ((math.sumprod(mine, vectors[t.article["id"]]), t) for t in top
+             if mine and t.article["id"] in vectors),
+            key=lambda p: p[0], default=(0.0, None),
+        )
+        if lead and closest >= SAME_FLOOR:
+            lead.also.append(entry)
+        elif len(top) < MAX_CRITICAL:
+            top.append(entry)
+        else:
+            cut += 1
+    return top, cut
+
+
 def _mark_same(entries: Sequence[Entry], vectors: Mapping[str, Sequence[float]]) -> None:
+    # A lead and the reports listed under it are already shown together.
+    under = {id(x): id(e) for e in entries for x in e.also}
     for likeness, i, j in alike(entries, vectors):
         if likeness < SAME_FLOOR:
             break
+        if under.get(id(entries[i]), id(entries[i])) == under.get(id(entries[j]), id(entries[j])):
+            continue
         for one, other in ((entries[i], entries[j]), (entries[j], entries[i])):
             if len(one.same) < MAX_SAME:
                 one.same.append(other.article.get("title") or "")
@@ -766,7 +813,8 @@ def build(cfg: ProfileConfig, memory: Mapping[str, Any], *, now: datetime,
 
     # Critical: new ones before updates.
     critical = sorted((e for e in events if e.tier == "T1"), key=lambda e: (e.before is not None, _rank(e)))
-    top = [_entry(e, _follow_reason(e, follows)) for e in critical[:MAX_CRITICAL]]
+    top, critical_cut = _critical(critical, follows, cfg, today)
+    folded = [x for e in top for x in e.also]
     taken = {e.key for e in critical}
 
     rest = [e for e in events if e.key not in taken]
@@ -777,7 +825,7 @@ def build(cfg: ProfileConfig, memory: Mapping[str, Any], *, now: datetime,
     shown = top + [x for found in groups.values() for x in found]
     for name, line in _followed_lines(state, _site_file(site, "stories.json", today), memory, now):
         cluster = line.get("cluster") or line["id"]
-        held = next((x for x in [*shown, *lines]
+        held = next((x for x in [*shown, *folded, *lines]
                      if x.record["cluster"] == cluster or line["id"] in x.record["ids"]), None)
         if held:
             held.reasons.append(f"You're following this story: {name}")
@@ -810,18 +858,18 @@ def build(cfg: ProfileConfig, memory: Mapping[str, Any], *, now: datetime,
     scores = _scores(_site_file(site, "scores.json", today), follows, now)
 
     entries = [*shown, *lines, *picked, *others]
-    vectors = _vectors(cfg, entries, today)
-    _mark_same(entries, vectors)
+    vectors = _vectors(cfg, [*entries, *folded], today)
+    _mark_same([*entries, *folded], vectors)
     _mark_earlier(entries, _site_file(site, "previous.json", today))
 
     counts = {
-        "critical": len(top), "critical_cut": len(critical) - len(top),
+        "critical": len(top), "critical_cut": critical_cut,
         "follows": len(shown) - len(top), "follows_cut": follows_cut,
         "followed_stories": len(lines),
         "picked": len(picked), "picked_cut": sum(1 for e in pool if e.key not in listed),
         "markets": len(trades), "markets_cut": trades_cut,
         "notable": len(others), "notable_cut": len(notable) - len(others),
-        "seen_before": seen, "updates": sum(1 for e in entries if e.before),
+        "seen_before": seen, "updates": sum(1 for e in [*entries, *folded] if e.before),
         "probably_same": sum(1 for e in entries if e.same),
         "earlier": sum(1 for e in entries if e.earlier),
         "short_text": sum(1 for e in entries if _short(e.article)),
@@ -832,7 +880,9 @@ def build(cfg: ProfileConfig, memory: Mapping[str, Any], *, now: datetime,
                        others, counts, brief)
         if len(text.encode("utf-8")) <= TARGET_BYTES:
             break
-    return Briefing(text, [e.record for e in entries], [t.key for t in trades], counts,
+    # A report listed under another was shown too.
+    records = [e.record for e in [*entries, *folded]]
+    return Briefing(text, records, [t.key for t in trades], counts,
                     entries, vectors)
 
 
@@ -846,17 +896,35 @@ def _short(a: Item) -> bool:
     return text.startswith("[feed summary]") or len(strip_notices(text).split()) < SHORT_WORDS
 
 
+def _outlet(entry: Entry) -> str:
+    feed = entry.article.get("feed_name") or ""
+    others = len([n for n in entry.outlets if n != feed])
+    return clean(feed) + (f" and {others} other outlet{'s' if others > 1 else ''}" if others else "")
+
+
+def _earlier_showing(before: tuple[str, str]) -> str:
+    return f"Possible update: on {_iso_day(before[0])} the briefing had \"{clean(before[1])}\""
+
+
+def _also_line(entry: Entry) -> str:
+    """One report listed under another: headline, outlet, time, link and its own labels."""
+    a = entry.article
+    when = f" · {_when(a['_published'])}" if a.get("_published") else ""
+    line = f"Also reported: \"{clean(a.get('title')) or '(no headline)'}\" ({_outlet(entry)}{when})"
+    if url := link(a.get("url")):
+        line += f" {url}"
+    if entry.reasons:
+        line += f" · Why it's here: {clean('; '.join(entry.reasons))}"
+    if entry.before:
+        line += f" · {_earlier_showing(entry.before)}"
+    return line
+
+
 def _story_lines(entry: Entry, brief: bool) -> list[str]:
     a = entry.article
-    feed = a.get("feed_name") or ""
-    others = len([n for n in entry.outlets if n != feed])
-    outlet = clean(feed) + (f" and {others} other outlet{'s' if others > 1 else ''}" if others else "")
+    outlet = _outlet(entry)
     when = f" · {_when(a['_published'])}" if a.get("_published") else ""
-    if entry.before:
-        day, title = entry.before
-        status = f"Possible update: on {_iso_day(day)} the briefing had \"{clean(title)}\""
-    else:
-        status = "New"
+    status = _earlier_showing(entry.before) if entry.before else "New"
     out = [f"#### {clean(a.get('title')) or '(no headline)'}", f"{outlet}{when}", status]
     if entry.reasons:
         out.append(f"Why it's here: {clean('; '.join(entry.reasons))}")
@@ -873,6 +941,9 @@ def _story_lines(entry: Entry, brief: bool) -> list[str]:
         out.append(f"Earlier: \"{clean(entry.earlier[0])}\" ({_iso_day(entry.earlier[1])})")
     if url := link(a.get("url")):
         out.append(url)
+    oldest = datetime.min.replace(tzinfo=UTC)  # where one with no time goes
+    also = sorted(entry.also, key=lambda x: x.article.get("_published") or oldest, reverse=True)
+    out.extend(_also_line(x) for x in also)
     return ["  \n".join(out), ""]
 
 
