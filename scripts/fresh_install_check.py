@@ -13,6 +13,7 @@ import json
 import os
 import re
 import shutil
+import socket
 import subprocess
 import sys
 import threading
@@ -121,12 +122,21 @@ def stories(dashboard: str) -> int:
     return json.loads(fetch(f"{dashboard}/api/articles?limit=1"))["total"]
 
 
+def free_port() -> int:
+    """A port nothing else is using, so the check never reads another program's pages."""
+    with socket.socket() as probe:
+        probe.bind(("127.0.0.1", 0))
+        return probe.getsockname()[1]
+
+
 def check_dashboard(env: dict[str, str], port: int) -> int:
     server = subprocess.Popen([sys.executable, "-m", "harvester", "serve", "--port", str(port)],
                               cwd=ROOT, env=env, stdout=subprocess.DEVNULL)
     try:
         dashboard = f"http://127.0.0.1:{port}"
         for _ in range(60):
+            if server.poll() is not None:
+                raise SystemExit("FAILED: the dashboard server stopped while starting")
             try:
                 fetch(f"{dashboard}/api/profile")
                 break
@@ -143,7 +153,6 @@ def check_dashboard(env: dict[str, str], port: int) -> int:
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument("--scratch", action="store_true", help="This copy may be thrown away")
-    parser.add_argument("--port", type=int, default=8001, help="Port for the dashboard")
     args = parser.parse_args()
     mine = ROOT / "configs" / "my-settings.yaml"
     if not (args.scratch or os.environ.get("GITHUB_ACTIONS")):
@@ -170,12 +179,12 @@ def main() -> None:
     program = [sys.executable, "-m", "harvester"]
     step("Check the setup", [*program, "doctor"], env)
     step("First edition", [*program, "run", "--first"], env)
-    first = check_dashboard(env, args.port)
+    first = check_dashboard(env, free_port())
     if first != 30:
         raise SystemExit(f"FAILED: the first edition shows {first} stories, expected about 30")
     print(f"\nThe dashboard shows {first} stories.")
     step("The next normal run", [*program, "run"], env)
-    after = check_dashboard(env, args.port)
+    after = check_dashboard(env, free_port())
     if after <= first:
         raise SystemExit("FAILED: the next run did not pick up the stories the first one skipped")
     print(f"\nThe dashboard shows {after} stories.")
