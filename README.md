@@ -42,7 +42,7 @@ When the model is unsure it is told to choose the lower tier, because small mode
 - **Checked output.** Every model answer is validated against a schema, retried once with the error explained, and set aside if it is still wrong.
 - **Built to run unattended.** A dead feed, a bad article or a source that is down never stops the run.
 - **Phone first.** An installable web app with offline editions, swipes and full keyboard control on a computer.
-- **One engine, any subject.** All subject knowledge is in one YAML file.
+- **One engine, any subject.** Pick topic packs, or write all your subject knowledge in one YAML file.
 
 ---
 
@@ -113,42 +113,45 @@ Each pipeline stage is its own module in `harvester/stages/`, and `harvester/pip
 
 ## Quickstart
 
-You need Python 3.12+, Node.js 22 and [llama.cpp](docs/llamacpp-backend.md). The daily scripts are for Windows.
+**New here? Follow the [setup guide](docs/setup.md).** It starts with "Will it work for me?": it is tested on Windows 11 with a 12 GB NVIDIA card, and everything else is untested.
 
-```bash
-# 1. Start the model server
-llama-server -m /path/to/Qwen3-8B-Q5_K_M.gguf -c 16384 -np 1 -ngl 999 \
-  --host 127.0.0.1 --port 11435 --flash-attn on
+In short, in a Windows Command Prompt, with Python 3.12+, Node.js 22 and [llama.cpp](docs/llamacpp-backend.md) installed:
 
-# 2. Install (in another terminal)
+```bat
+rem 1. In its own window, start the model server and leave it open
+llama-server -m C:\llama.cpp\Qwen3-8B-Q5_K_M.gguf -c 16384 -np 1 -ngl 999 --host 127.0.0.1 --port 11435 --flash-attn on
+
+rem 2. Install
 git clone https://github.com/shehzanwar/signal-harvester.git
 cd signal-harvester
 python -m venv .venv
-.venv\Scripts\activate          # macOS/Linux: source .venv/bin/activate
-pip install -e ".[dev]"
-
-# 3. Check the profile, then run the pipeline
-python -m harvester validate-config
-python -m harvester run
-
-# 4. Build the app and open http://localhost:8001
+.venv\Scripts\activate
+pip install -e .
 cd frontend && npm ci && npm run build && cd ..
+
+rem 3. Pick your topics, check, and make a first edition
+copy configs\my-settings.example.yaml configs\my-settings.yaml
+notepad configs\my-settings.yaml
+python -m harvester doctor
+python -m harvester run --first
 python -m harvester serve
 ```
 
-The default profile is the author's own, so edit `configs/profiles/daily-briefing.yaml` first: its follows, usernames and `obsidian_vault` folder are personal. To try something smaller, put `--profile configs/profiles/personal-finance.yaml` before the command.
+Then open <http://127.0.0.1:8001>.
 
-[docs/setup.md](docs/setup.md) covers Docker and daily scheduling. Notifications, scores, Markets and the private site are optional and explained in [docs/private-site.md](docs/private-site.md) and [docs/operations.md](docs/operations.md).
+Notifications, scores, Markets and the private site are optional extras for advanced users, explained in [docs/private-site.md](docs/private-site.md) and [docs/operations.md](docs/operations.md).
 
 ---
 
 ## Make it yours
 
-A profile sets the feeds, what counts as each tier, interests and follows. A new subject needs a new YAML file and no code.
+**Topic packs** are the easy way: World, US politics, Tech and AI, Finance, Football (soccer), US sports, Formula 1, Film and TV, and Games. List the ones you want in `configs/my-settings.yaml`, with any extra feeds, follows and mutes. Each pack is a short file in [configs/packs/](configs/packs/), and adding one needs no code. The feeds belong to their publishers and have their own terms.
+
+**Profiles** are the advanced way, when you want to write your own level rules and interests. A profile sets everything in one YAML file, used with `--profile`.
 
 | Profile | Feeds | Covers |
 |---|---|---|
-| `daily-briefing` | 50 | World, politics, technology, finance, sports, games and entertainment. Runs every day |
+| `daily-briefing` | 50 | The author's own edition. Used when there is no `my-settings.yaml` |
 | `personal-finance` | 12 | Tax, interest rates, retirement and credit card changes |
 | `ai-research` | 12 | Papers, model releases and policy |
 | `soccer-intel` | 9 | Transfers, injuries and tactics |
@@ -188,7 +191,8 @@ cd frontend && npm test
 
 | Command | What it does |
 |---|---|
-| `run` | Run the pipeline |
+| `run` | Run the pipeline (`--first`: a quick first edition) |
+| `doctor` | Check the setup and say how to fix problems |
 | `serve` | Start the local dashboard |
 | `validate-config` | Check a profile |
 | `eval` | Score the current model and prompt on the golden set |
