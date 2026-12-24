@@ -24,9 +24,11 @@ from harvester import settings
 from harvester.config import FeedConfig, ProfileConfig
 from harvester.enrich.client import EnrichmentClient
 
+# The request name the pipeline reads feeds with, so doctor sees what a run would.
+from harvester.sources.rss import _HEADERS as _FEED_HEADERS
+
 _REPOSITORY = Path(__file__).resolve().parent.parent
 _FEED_TIMEOUT = 20.0
-_FEED_HEADERS = {"User-Agent": "signal-harvester/0.2 doctor"}
 # The model with its working memory; only a 12 GB card has been tested.
 _CARD_MB, _FREE_MB = 11_000, 8_000
 
