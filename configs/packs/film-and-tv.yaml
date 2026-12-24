@@ -1,0 +1,11 @@
+name: Film and TV
+about: Films, shows and streaming.
+section: entertainment
+tags: [movies, tv, streaming, box-office]
+feeds:
+  - name: NPR Movies
+    url: https://feeds.npr.org/1045/rss.xml
+  - name: /Film
+    url: https://www.slashfilm.com/feed/
+  - name: Den of Geek
+    url: https://www.denofgeek.com/feed/

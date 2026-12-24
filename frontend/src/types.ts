@@ -140,6 +140,9 @@ export interface ProfileInfo {
   // this field.
   niches?: Record<string, { label: string; emoji: string }>;
   follows?: Array<{ id: string; label: string; kind: string }>;
+  // Sent only by the local dashboard with the reader's own my-settings.yaml.
+  own_title?: string;
+  own_sections?: string[];
 }
 
 export interface ArticlesResponse {

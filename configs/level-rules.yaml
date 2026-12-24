@@ -1,0 +1,24 @@
+# How stories are sorted into levels when you use topic packs (configs/my-settings.yaml).
+# One set of rules for every pack. The model's accuracy has not been measured with
+# these rules or with any mix of packs, so expect some stories on the wrong level.
+
+# Whose point of view the tone of a story is judged from.
+sentiment_target: a well-informed reader
+
+tiers:
+  T1: >
+    Rare: at most a few on a busy day, often none. Something has happened that
+    changes things now for many people or for a whole field: a government falls or
+    changes, an election result is announced, a war starts or a ceasefire is
+    signed, a disaster or attack with many casualties, a major central bank or
+    market shock, a major law or top court ruling takes effect, a security flaw is
+    being actively attacked, or the biggest title in a sport is won. Previews,
+    opinion, rumors and ongoing situations with nothing new are never T1.
+  T2: >
+    A confirmed development worth knowing today that needs nothing from the reader:
+    an official decision or vote, a major release or announcement with a date, a
+    completed big transfer or signing, a serious injury to a star, a large deal or
+    merger, or important new data. Plans, rumors and predictions are T3.
+  T3: >
+    Everything else that belongs to the reader's topics: analysis, opinion,
+    previews, reviews, rumors, interviews, routine results and small updates.

@@ -6,7 +6,7 @@ from pathlib import Path
 from typing import Any, Literal
 
 import yaml
-from pydantic import BaseModel, Field, field_validator, model_validator
+from pydantic import BaseModel, Field, PrivateAttr, field_validator, model_validator
 
 
 class FeedConfig(BaseModel):
@@ -345,6 +345,17 @@ class LibraryConfig(BaseModel):
     links: dict[str, str] = Field(default_factory=dict)
 
 
+class Personal(BaseModel):
+    """What only configs/my-settings.yaml can set (harvester/settings.py). Profiles have no
+    such block, so it is kept off the profile's settings and out of its fingerprint."""
+    muted_topics: list[str] = Field(default_factory=list)
+    muted_sources: list[str] = Field(default_factory=list)
+    # Empty: SH_BRIEFING_DIR is used.
+    briefing_folder: str = ""
+    # {feed name: pack}, to spread the first edition over the chosen packs.
+    feed_packs: dict[str, str] = Field(default_factory=dict)
+
+
 class ProfileConfig(BaseModel):
     profile: str
     dashboard_title: str = "Signal Harvester"
@@ -394,6 +405,13 @@ class ProfileConfig(BaseModel):
     paywalled_domains: list[str] = Field(default_factory=list)
     # Usually set in the git-ignored configs/library.local.yaml (see load_profile).
     libraries: dict[str, LibraryConfig] = Field(default_factory=dict)
+
+    _personal: Personal | None = PrivateAttr(default=None)
+
+    @property
+    def personal(self) -> Personal | None:
+        """None for a profile; set when the settings came from my-settings.yaml."""
+        return self._personal
 
     @field_validator("follows")
     @classmethod

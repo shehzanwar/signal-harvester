@@ -59,6 +59,7 @@ p { text-wrap: pretty; }
 /* ── masthead, section tabs, page titles ────────────────────────────────── */
 .mast { padding: 8px 20px 0; }
 .mast h1 { font: 700 23px/1.2 var(--serif); letter-spacing: -0.01em; }
+.own-title { font-size: 13px; line-height: 1.4; color: var(--accent); overflow-wrap: anywhere; }
 .status { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; min-height: 22px; font-size: 13px; color: var(--soft); }
 .edition { display: flex; flex-wrap: wrap; column-gap: 0; font-size: 13px; line-height: 1.5; color: var(--soft); margin-top: 1px; }
 /* The dot trails each part, so a wrapped line never starts with one. */

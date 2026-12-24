@@ -4,8 +4,13 @@ from __future__ import annotations
 import argparse
 import os
 import sys
+import warnings
 from datetime import UTC
 from pathlib import Path
+
+# A fresh install prints this urllib3 warning, which reads like an error. Nothing
+# here uses a SOCKS proxy.
+warnings.filterwarnings("ignore", message="SOCKS support in urllib3 requires")
 
 
 def _load_dotenv() -> None:
@@ -27,9 +32,9 @@ def main() -> None:
     )
     parser.add_argument(
         "--profile",
-        default="configs/profiles/daily-briefing.yaml",
         metavar="PATH",
-        help="Profile YAML path (default: configs/profiles/daily-briefing.yaml)",
+        help="Settings file (default: configs/my-settings.yaml if it exists, "
+             "else configs/profiles/daily-briefing.yaml)",
     )
     parser.add_argument(
         "--log-level",
@@ -42,6 +47,12 @@ def main() -> None:
     # run
     run_p = sub.add_parser("run", help="Fetch, extract, enrich, and write today's digest")
     run_p.add_argument("--audit-plan", type=Path, metavar="PATH", help="Explicit private scheduled audit plan")
+    run_p.add_argument(
+        "--first", action="store_true",
+        help="A quick first edition: about 30 recent stories spread over your packs",
+    )
+
+    sub.add_parser("doctor", help="Check the setup and say how to fix each problem (changes nothing)")
 
     # serve
     serve_p = sub.add_parser("serve", help="Start the dashboard (API + frontend)")
@@ -201,15 +212,33 @@ def main() -> None:
 
     _load_dotenv()
 
+    from harvester import settings
     from harvester.logging_setup import setup_logging
 
-    setup_logging(level=args.log_level)
+    if args.profile is None:
+        args.profile = settings.default_path()
+
+    # doctor words its own problems, and log lines could name private addresses.
+    setup_logging(level="CRITICAL" if args.command == "doctor" else args.log_level)
+
+    try:
+        _run_command(args)
+    except settings.SettingsError as exc:
+        print(f"Settings problem: {exc}", file=sys.stderr)
+        sys.exit(1)
+
+
+def _run_command(args: argparse.Namespace) -> None:
+    if args.command == "doctor":
+        from harvester import doctor
+
+        sys.exit(doctor.run(args.profile))
 
     # ── weekly-digest ─────────────────────────────────────────────────────────
     if args.command == "weekly-digest":
         from datetime import datetime, timedelta
 
-        from harvester.config import load_profile
+        from harvester.settings import load_config as load_profile
         from harvester.store.db import Database
         from harvester.store.writers import write_weekly_digest
 
@@ -234,7 +263,7 @@ def main() -> None:
 
     # ── prune ─────────────────────────────────────────────────────────────────
     if args.command == "prune":
-        from harvester.config import load_profile
+        from harvester.settings import load_config as load_profile
         from harvester.store.db import Database
 
         cfg = load_profile(args.profile)
@@ -276,8 +305,8 @@ def main() -> None:
     if args.command == "prompt-stats":
         import json as _json
 
-        from harvester.config import load_profile
         from harvester.enrich.prompts import PROMPT_VERSION, prompt_template_hash
+        from harvester.settings import load_config as load_profile
         from harvester.store.db import Database
 
         cfg = load_profile(args.profile)
@@ -335,7 +364,7 @@ def main() -> None:
 
     # ── validate-config ───────────────────────────────────────────────────────
     if args.command == "validate-config":
-        from harvester.config import load_profile
+        from harvester.settings import load_config as load_profile
 
         try:
             cfg = load_profile(args.profile)
@@ -354,7 +383,7 @@ def main() -> None:
 
     # ── briefing-exists ──────────────────────────────────────────────────────
     if args.command == "briefing-exists":
-        from harvester.config import load_profile
+        from harvester.settings import load_config as load_profile
         from harvester.store.db import Database
 
         cfg = load_profile(args.profile)
@@ -370,10 +399,17 @@ def main() -> None:
 
     # ── run ──────────────────────────────────────────────────────────────────
     if args.command == "run":
-        from harvester.config import load_profile
         from harvester.pipeline import run_pipeline
+        from harvester.settings import load_config as load_profile
 
         cfg = load_profile(args.profile)
+        if args.first:
+            from harvester.first import run_first
+
+            code = run_first(cfg)
+            if code == 0:
+                _own_briefing(cfg)
+            sys.exit(code)
         audit = None
         if args.audit_plan is not None:
             from harvester.audit_schedule import prepare_scheduled_capture
@@ -383,6 +419,7 @@ def main() -> None:
             run_pipeline(cfg)
         else:
             run_pipeline(cfg, audit=audit)
+        _own_briefing(cfg)
         return
 
     # ── serve ─────────────────────────────────────────────────────────────────
@@ -390,7 +427,7 @@ def main() -> None:
         import uvicorn
 
         from harvester.api import build_app
-        from harvester.config import load_profile
+        from harvester.settings import load_config as load_profile
 
         cfg = load_profile(args.profile)
         app = build_app(cfg)
@@ -401,8 +438,8 @@ def main() -> None:
 
     # ── backfill ──────────────────────────────────────────────────────────────
     if args.command == "backfill":
-        from harvester.config import load_profile
         from harvester.pipeline import backfill
+        from harvester.settings import load_config as load_profile
 
         cfg = load_profile(args.profile)
         backfill(
@@ -417,16 +454,16 @@ def main() -> None:
 
     # ── embed-backfill ────────────────────────────────────────────────────────
     if args.command == "embed-backfill":
-        from harvester.config import load_profile
         from harvester.pipeline import embed_backfill
+        from harvester.settings import load_config as load_profile
 
         embed_backfill(load_profile(args.profile), days=args.days, limit=args.limit)
         return
 
     # ── eval ──────────────────────────────────────────────────────────────────
     if args.command == "eval":
-        from harvester.config import load_profile
         from harvester.eval import run_eval
+        from harvester.settings import load_config as load_profile
 
         cfg = load_profile(args.profile)
         run_eval(cfg, golden_set_dir=args.golden_set)
@@ -434,16 +471,23 @@ def main() -> None:
 
     # ── export ────────────────────────────────────────────────────────────────
     if args.command == "export":
-        from harvester.config import load_profile
         from harvester.export import export_site
+        from harvester.settings import load_config as load_profile
 
         cfg = load_profile(args.profile)
+        if cfg.personal is not None:
+            print(
+                "export makes the files of a public demo, which would show your follows. "
+                "Use --profile with a profile instead.",
+                file=sys.stderr,
+            )
+            sys.exit(1)
         export_site(cfg, out_dir=args.out)
         return
 
     if args.command in ("private-deploy", "private-check"):
         from harvester import private_site
-        from harvester.config import load_profile
+        from harvester.settings import load_config as load_profile
 
         cfg = load_profile(args.profile)
         if args.command == "private-check":
@@ -452,38 +496,38 @@ def main() -> None:
 
     if args.command == "backup":
         from harvester import backup
-        from harvester.config import load_profile
+        from harvester.settings import load_config as load_profile
 
         cfg = load_profile(args.profile)
         sys.exit(backup.check(cfg) if args.check else backup.run(cfg, accept=args.accept))
 
     if args.command == "agent-briefing":
         from harvester import agent_briefing
-        from harvester.config import load_profile
+        from harvester.settings import load_config as load_profile
 
         sys.exit(agent_briefing.run(load_profile(args.profile)))
 
     if args.command == "related-fill":
         from harvester import related
-        from harvester.config import load_profile
+        from harvester.settings import load_config as load_profile
 
         sys.exit(related.fill(load_profile(args.profile)))
 
     if args.command == "previous-fill":
         from harvester import previous
-        from harvester.config import load_profile
+        from harvester.settings import load_config as load_profile
 
         sys.exit(previous.fill(load_profile(args.profile)))
 
     if args.command == "scores-check":
-        from harvester.config import load_profile
         from harvester.scores.fetch import check
+        from harvester.settings import load_config as load_profile
 
         sys.exit(check(load_profile(args.profile)))
 
     if args.command == "house-check":
-        from harvester.config import load_profile
         from harvester.house.fetch import check as house_check
+        from harvester.settings import load_config as load_profile
 
         sys.exit(house_check(load_profile(args.profile)))
 
@@ -493,14 +537,14 @@ def main() -> None:
         sys.exit(update_code())
 
     if args.command == "pull-taps":
-        from harvester.config import load_profile
+        from harvester.settings import load_config as load_profile
         from harvester.taps import pull_taps
 
         sys.exit(pull_taps(load_profile(args.profile)))
 
     if args.command == "golden-candidates":
-        from harvester.config import load_profile
         from harvester.personal import golden_candidates
+        from harvester.settings import load_config as load_profile
         from harvester.store.db import Database
 
         db = Database.from_config(load_profile(args.profile))
@@ -526,8 +570,8 @@ def main() -> None:
 
     # ── obsidian ──────────────────────────────────────────────────────────────
     if args.command == "obsidian":
-        from harvester.config import load_profile
         from harvester.obsidian import export_obsidian
+        from harvester.settings import load_config as load_profile
         from harvester.store.db import Database
 
         cfg = load_profile(args.profile)
@@ -549,6 +593,15 @@ def main() -> None:
         )
         print(f"Vault: {args.vault}")
         return
+
+
+def _own_briefing(cfg) -> None:
+    """With your own settings, turning the morning briefing on is enough: a run writes it.
+    Profiles write it with `agent-briefing`, as their scripts already do."""
+    if cfg.personal is not None and cfg.agent_briefing.enabled:
+        from harvester import agent_briefing
+
+        agent_briefing.run(cfg)
 
 
 if __name__ == "__main__":

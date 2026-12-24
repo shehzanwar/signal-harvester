@@ -52,3 +52,6 @@ configs/library.local.yaml
 .DS_Store
 Thumbs.db
 desktop.ini
+
+# Your personal settings (see configs/my-settings.example.yaml)
+configs/my-settings.yaml

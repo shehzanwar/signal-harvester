@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
 import { isRead } from "../lib/briefing.ts";
 import { useEdition } from "../lib/edition";
-import { SECTIONS, sectionOf } from "../lib/home";
+import { SECTIONS, sectionOf, sectionTabs } from "../lib/home";
 import { tabOrder } from "../lib/prefsData";
 import { useHub } from "./context";
 import { longDate, when } from "./format";
@@ -74,17 +74,21 @@ export function Masthead({ section, line }: { section?: string; line?: ReactNode
     measure();
     window.addEventListener("resize", measure);
     return () => window.removeEventListener("resize", measure);
-  }, [section, hub.prefs.categoryOrder, hub.prefs.pinnedSections, measure]);
+  }, [section, hub.prefs.categoryOrder, hub.prefs.pinnedSections, hub.profile?.own_sections, measure]);
 
-  const order = tabOrder(
-    SECTIONS.map((s) => s.key).sort((a, b) => hub.prefs.categoryOrder.indexOf(a) - hub.prefs.categoryOrder.indexOf(b)),
-    hub.prefs.pinnedSections,
+  const order = sectionTabs(
+    tabOrder(
+      SECTIONS.map((s) => s.key).sort((a, b) => hub.prefs.categoryOrder.indexOf(a) - hub.prefs.categoryOrder.indexOf(b)),
+      hub.prefs.pinnedSections,
+    ),
+    hub.profile?.own_sections,
   ).map((key) => SECTIONS.find((s) => s.key === key)!);
   const title = section ? SECTIONS.find((s) => s.key === section)?.label : longDate.format(new Date());
 
   return (
     <>
       <header className="mast">
+        {!section && hub.profile?.own_title && <p className="own-title">{hub.profile.own_title}</p>}
         <h1>{title}</h1>
         <p className="status">
           {updated && <span>{saved ? "Saved at" : "Updated"} {when(updated)}</span>}

@@ -1,0 +1,14 @@
+name: US sports
+about: NFL, NBA, MLB and more.
+section: sports
+subsection: us
+tags: [nfl, nba, mlb, nhl, basketball, baseball]
+feeds:
+  - name: NPR Sports
+    url: https://feeds.npr.org/1055/rss.xml
+  - name: Pro Football Talk
+    url: https://www.nbcsports.com/profootballtalk.rss
+  - name: Hoops Rumors
+    url: https://www.hoopsrumors.com/feed
+  - name: MLB Trade Rumors
+    url: https://www.mlbtraderumors.com/feed

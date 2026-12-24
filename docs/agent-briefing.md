@@ -41,6 +41,8 @@ SH_BRIEFING_DIR=X:\My Drive\news-briefing
 
 With another profile, put `--profile configs/profiles/<name>.yaml` before `agent-briefing`.
 
+With your own `configs\my-settings.yaml`, set `morning_briefing: enabled: true` there instead: each run then writes the file, and its `folder` setting is used before `SH_BRIEFING_DIR`. The local copy is in `output\my-news\briefing\`.
+
 A copy is always kept in `output\briefing\`. Without `SH_BRIEFING_DIR`, that is the only one. The command never creates your folder: if it isn't there, you get a warning and only the local copy is written. In your folder it writes over the one file and touches nothing else.
 
 On Windows, `scripts\publish.cmd` makes it each morning after the private site is updated, with its log in `logs\agent-briefing-*.log`. On another system, run the command after your pipeline run. A synced folder needs the PC on and the sync app running.
