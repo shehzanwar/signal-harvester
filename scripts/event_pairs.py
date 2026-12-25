@@ -32,8 +32,8 @@ from harvester.related import Vectors
 
 ROOT = Path(__file__).resolve().parent.parent
 SEED = 20261225
-FLOORS = [round(0.40 + 0.01 * n, 2) for n in range(51)]
-LOOSE = 0.45  # what "nearly joins" means when picking pairs
+FLOORS = [round(0.30 + 0.01 * n, 2) for n in range(41)]
+LOOSE = 0.38  # what "nearly joins" means when picking pairs
 MAX_WRONG = 0.05
 ANSWERS = {"y": "same", "n": "different", "u": "unsure"}
 

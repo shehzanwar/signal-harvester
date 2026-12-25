@@ -2,9 +2,13 @@
 
 The pipeline groups reports by shared words (harvester/cluster.py) and the app then
 joins close groups by word overlap. Both make mistakes. Here the week's reports are
-grouped once, by meaning: two groups are joined only when their reports are close on
-average, over every pair, and most of those pairs share a name or a number. One odd
-headline can't chain two events together.
+grouped once: two groups are joined only when their reports are alike on average, over
+every pair, and most of those pairs share a name or a number. One odd headline can't
+chain two events together.
+
+How alike two reports are is mostly their meaning, partly the words they share, less a
+little for every hour between them. By meaning alone the steps of a running story, such
+as a veto and the vote that overrode it, look like one event.
 
 It reads the files the private export has just written and the vectors Related stories
 has just made, so it needs no model, no server and no database. The result goes back
@@ -21,10 +25,12 @@ import math
 import time
 from collections.abc import Mapping, Sequence
 from contextlib import closing
-from dataclasses import dataclass, field
+from dataclasses import dataclass
+from functools import cache
 from pathlib import Path
 from typing import Any
 
+from harvester.cluster import _compute_idf, _idf_cosine, _title_tokens
 from harvester.config import ProfileConfig
 from harvester.export import cover
 from harvester.match_test import names_and_numbers
@@ -35,6 +41,10 @@ from harvester.related import RelatedError, TimeUp, Vectors, _instant, vectors_p
 HOURS = 36
 # The part of the pairs between two groups that must share a name or number.
 SHARED = 0.5
+# The part of the likeness that comes from shared words; the rest is meaning.
+WORDS = 1 / 3
+# Taken off for each hour between two reports: the next step of a story comes later.
+PER_HOUR = 0.006
 
 
 @dataclass(frozen=True)
@@ -43,6 +53,8 @@ class Report:
     when: float
     # The names and numbers in it. A country counts: many reports name nothing else.
     marks: frozenset[str]
+    # The words of its headline and summary.
+    words: frozenset[str] = frozenset()
 
 
 def reports(
@@ -52,28 +64,30 @@ def reports(
     tidy = Tidier([n for c in cards for n in entities.get(c["id"], ())], joined)
     found = []
     for c in cards:
-        said = f"{c.get('title') or ''}\n{c.get('enrich_summary') or ''}"
-        numbers = {n for n in names_and_numbers(said) if n[0].isdigit()}
+        title, summary = c.get("title") or "", c.get("enrich_summary") or ""
+        # Headlines capitalise plain words, so only their numbers count.
+        written = names_and_numbers(summary) | {n for n in names_and_numbers(title) if n[0].isdigit()}
         names = tidy.keys(entities.get(c["id"], ()))
         found.append(Report(
-            c["id"], _instant(c.get("published_at") or c.get("fetched_at")), frozenset(names | numbers),
+            c["id"], _instant(c.get("published_at") or c.get("fetched_at")), frozenset(names | written),
+            _title_tokens(f"{title} {summary}"),
         ))
     return found
-
-
-@dataclass
-class _Group:
-    members: list[int]
-    # The members' vectors added up: the dot product of two sums is the sum of the
-    # similarities of every pair, so the average needs one product, not one per pair.
-    total: list[float] = field(repr=False)
 
 
 def group(
     found: Sequence[Report], vectors: Sequence[Sequence[float]], floor: float,
     deadline: float = math.inf,
 ) -> list[list[int]]:
-    """Reports of one event together, as indexes into `found`. The closest pairs go first."""
+    """Reports of one event together, as indexes into `found`. The most alike pairs go first."""
+    idf = _compute_idf([r.words for r in found])
+
+    @cache
+    def alike(i: int, j: int) -> float:
+        meaning = math.sumprod(vectors[i], vectors[j])
+        words = _idf_cosine(found[i].words, found[j].words, idf)
+        return (1 - WORDS) * meaning + WORDS * words - PER_HOUR * abs(found[i].when - found[j].when) / 3600
+
     by_mark: dict[str, list[int]] = {}
     for i, r in enumerate(found):
         for mark in r.marks:
@@ -83,31 +97,27 @@ def group(
         if time.monotonic() >= deadline:
             raise TimeUp
         for j in {j for mark in r.marks for j in by_mark[mark] if j > i}:
-            if abs(r.when - found[j].when) <= HOURS * 3600:
-                alike = math.sumprod(vectors[i], vectors[j])
-                if alike >= floor:
-                    pairs.append((alike, i, j))
+            if abs(r.when - found[j].when) <= HOURS * 3600 and (score := alike(i, j)) >= floor:
+                pairs.append((score, i, j))
     # Ties by id, so the same stories always give the same events.
-    pairs.sort(key=lambda p: (-p[0], found[p[1]].id, found[p[2]].id))
+    pairs.sort(key=lambda p: (-p[0], *sorted((found[p[1]].id, found[p[2]].id))))
 
-    home = [_Group([i], list(v)) for i, v in enumerate(vectors)]
+    home = [[i] for i in range(len(found))]
     for _, i, j in pairs:
         if time.monotonic() >= deadline:
             raise TimeUp
         a, b = home[i], home[j]
         if a is b:
             continue
-        count = len(a.members) * len(b.members)
-        if math.sumprod(a.total, b.total) < floor * count:
+        between = [(min(x, y), max(x, y)) for x in a for y in b]
+        if sum(alike(x, y) for x, y in between) < floor * len(between):
             continue
-        shared = sum(not found[x].marks.isdisjoint(found[y].marks) for x in a.members for y in b.members)
-        if shared < SHARED * count:
+        if sum(not found[x].marks.isdisjoint(found[y].marks) for x, y in between) < SHARED * len(between):
             continue
-        a.members += b.members
-        a.total = [x + y for x, y in zip(a.total, b.total, strict=True)]
-        for x in b.members:
+        a += b
+        for x in b:
             home[x] = a
-    return [g.members for i, g in enumerate(home) if g.members[0] == i]
+    return [members for i, members in enumerate(home) if members[0] == i]
 
 
 def apply(cards: list[dict[str, Any]], events: Sequence[Sequence[int]]) -> dict[str, list[dict[str, Any]]]:

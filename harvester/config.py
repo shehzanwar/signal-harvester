@@ -300,9 +300,9 @@ class EventsConfig(BaseModel):
     """One event, one story (harvester/events.py), private site only. Needs `related`,
     whose vectors it reads. Not part of the audit's captured settings."""
     enabled: bool = False
-    # Raw cosine similarity two groups of reports need, on average over every pair.
-    # Chosen with scripts/event_pairs.py.
-    floor: float = Field(default=0.61, gt=0, le=1)
+    # How alike two groups of reports must be, on average over every pair: meaning, shared
+    # words and time together (events.py). Chosen with scripts/event_pairs.py.
+    floor: float = Field(default=0.46, gt=0, le=1)
     # All of it, inside the upload, stops after this long.
     budget_secs: int = Field(default=20, ge=0)
 

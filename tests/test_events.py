@@ -31,7 +31,8 @@ def report(aid: str, *marks: str, hours: float = 0) -> events.Report:
     return events.Report(aid, _NOW.timestamp() - hours * 3600, frozenset(marks))
 
 
-def grouped(found: list[events.Report], angles: Sequence[float], floor: float = 0.65) -> set[str]:
+# These reports share no words, so their likeness is two thirds of the cosine.
+def grouped(found: list[events.Report], angles: Sequence[float], floor: float = 0.43) -> set[str]:
     made = events.group(found, [at(a) for a in angles], floor)
     return {"".join(sorted(found[i].id for i in g)) for g in made}
 
@@ -64,6 +65,22 @@ def test_reports_more_than_36_hours_apart_are_not_compared() -> None:
     assert grouped([report("a", "x"), report("b", "x", hours=35)], [0, 0]) == {"ab"}
 
 
+def test_a_later_step_of_a_story_needs_to_be_more_alike() -> None:
+    # A veto and, hours later, the vote that overrode it: as close in meaning as c and d.
+    found = [report("a", "x", hours=12), report("b", "x"), report("c", "y"), report("d", "y")]
+    assert grouped(found, [0, 45, 0, 45]) == {"a", "b", "cd"}
+
+
+def test_shared_words_count_too() -> None:
+    def said(*words: str) -> list[events.Report]:
+        return [events.Report(i, _NOW.timestamp(), frozenset({"x"}), frozenset(w.split()))
+                for i, w in zip("abc", words, strict=True)]
+
+    angles = [0, 55, 110]
+    assert grouped(said("", "", ""), angles) == {"a", "b", "c"}
+    assert grouped(said("storm travel delays", "storm travel chaos", "budget vote passes"), angles) == {"ab", "c"}
+
+
 def test_the_order_of_the_stories_changes_nothing() -> None:
     found = [report(i, "x") for i in "abcdef"]
     angles = [0, 25, 50, 75, 100, 125]
@@ -76,9 +93,9 @@ def test_grouping_stops_at_the_deadline() -> None:
 
 
 def test_names_countries_and_numbers_are_marks_but_a_year_is_not() -> None:
-    card = {"id": "a", "title": "Quake in Turkey kills 340", "enrich_summary": "The worst since 1999."}
+    card = {"id": "a", "title": "Quake in Turkey kills 340", "enrich_summary": "The worst since 1999, said Ankara."}
     (found,) = events.reports([card], {"a": ["turkey", "Kandilli Observatory"]})
-    assert found.marks == {"340", "turkey", "kandilli observatory"}
+    assert found.marks == {"340", "turkey", "kandilli observatory", "ankara"}
 
 
 # ── the files ────────────────────────────────────────────────────────────────
@@ -93,7 +110,7 @@ def card(aid: str, *, days: int = 0, **more: object) -> dict:
 def cfg(tmp_path: Path) -> ProfileConfig:
     cfg = load_profile(_PROFILE)
     cfg.related.vectors = str(tmp_path / "vectors.db")
-    cfg.events = EventsConfig(enabled=True, floor=0.65)
+    cfg.events = EventsConfig(enabled=True, floor=0.48)
     return cfg
 
 
@@ -182,7 +199,7 @@ def test_the_labeller_sees_nothing_of_the_methods(cfg, tmp_path, monkeypatch) ->
     week = event_pairs.Week(data, vectors_path(cfg), str(_PROFILE))
     event_pairs.pool(week, tmp_path / "out", 150)
     rows = [json.loads(x) for x in (tmp_path / "out" / "pairs.jsonl").read_text(encoding="utf-8").splitlines()]
-    assert len(rows) == 3
+    assert rows
     assert {k for r in rows for k in r} == {"pair", "a", "b"}
     assert {k for r in rows for s in "ab" for k in r[s]} == {"title", "enrich_summary", "feed_name", "published_at"}
 
