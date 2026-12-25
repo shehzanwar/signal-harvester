@@ -313,6 +313,146 @@ def test_the_archive_is_in_the_backup(cfg, tmp_path) -> None:
     assert "related/archive.db" in manifest["files"]
 
 
+# ── Background stories about follows ─────────────────────────────────────────
+
+def add_t3(
+    cfg: ProfileConfig, aid: str, title: str = "Man Utd win", *, summary: str = "", tier: str = "T3", age: int = 0,
+) -> None:
+    add(cfg, aid, "a", tier=tier, age=age)
+    change(cfg, "UPDATE articles SET title=? WHERE id=?", title, aid)
+    if summary:
+        change(cfg, "UPDATE enrichments SET summary=? WHERE article_id=?", summary, aid)
+
+
+def change(cfg: ProfileConfig, sql: str, *values: object) -> None:
+    with Database.from_config(cfg)._conn() as con:
+        con.execute(sql, values)
+
+
+def followed(cfg: ProfileConfig) -> dict[str, bool]:
+    """{story id: does it have a vector yet} in the followed table."""
+    with closing(sqlite3.connect(cfg.previous.archive)) as con:
+        return {i: vec is not None for i, vec in con.execute("SELECT id, vec FROM followed")}
+
+
+def test_a_background_story_about_a_follow_is_kept(cfg, tmp_path) -> None:
+    add_t3(cfg, "kept", "Man Utd win")
+    add_t3(cfg, "nobody", "Rain expected")
+    add_t3(cfg, "passing", "Leeds fall", summary="a heavy loss to Manchester United")
+    add_t3(cfg, "noise", tier="NOISE")
+    add_t3(cfg, "notable", tier="T2")
+    add_t3(cfg, "site", "Zebra Racing takes pole")
+    tap(cfg, "f1", None, "follow", value="Zebra Racing")
+    run(cfg, tmp_path)
+    assert followed(cfg) == {"kept": True, "site": True}
+    with closing(sqlite3.connect(cfg.previous.archive)) as con:
+        row = con.execute("SELECT title, outlet, published, url, summary, names, tags, vec FROM followed"
+                          " WHERE id='kept'").fetchone()
+        assert row[:5] == ("Man Utd win", "BBC World News", _NOW.isoformat(),
+                           "https://example.org/kept", "a summary of kept")
+        assert json.loads(row[5]) == ["Acme Corp"] and json.loads(row[6]) == [] and len(row[7]) == 12
+        assert not con.execute("SELECT 1 FROM stories WHERE id IN ('kept', 'site')").fetchone()
+
+
+def test_previous_json_is_the_same_with_and_without_them(cfg, tmp_path, monkeypatch) -> None:
+    add(cfg, "old", "a", age=20)
+    add(cfg, "new", "a")
+    add_t3(cfg, "background", age=20)
+    add_t3(cfg, "today")
+    with_them = run(cfg, tmp_path)
+    assert followed(cfg) == {"background": True, "today": True}
+    assert "background" not in json.dumps(with_them["items"])
+    Path(cfg.previous.archive).unlink()
+    monkeypatch.setattr(previous, "_keep_followed", lambda *a, **k: None)
+    monkeypatch.setattr(previous, "_followed_vectors", lambda *a, **k: None)
+    assert run(cfg, tmp_path) == with_them
+    assert followed(cfg) == {}
+
+
+def test_a_failure_leaves_previous_coverage_and_is_logged(cfg, tmp_path, monkeypatch, caplog) -> None:
+    add(cfg, "old", "a", age=20)
+    add(cfg, "new", "a")
+    found = run(cfg, tmp_path)
+    (tmp_path / "data" / previous.NAME).unlink()
+
+    def broken(*args):
+        raise RuntimeError("broken")
+
+    monkeypatch.setattr(previous, "_keep_followed", broken)
+    assert previous.write(cfg, tmp_path / "data", now=_NOW) == found
+    assert (tmp_path / "data" / previous.NAME).exists()
+    assert "followed stories not finished: broken" in caplog.text
+
+
+def test_the_text_is_saved_when_the_model_fails(cfg, tmp_path, monkeypatch) -> None:
+    add(cfg, "old", "a", age=20)
+    add(cfg, "new", "a")
+    run(cfg, tmp_path)
+    cfg.embeddings.batch_size = 1
+    add_t3(cfg, "later", age=1)
+    add_t3(cfg, "earlier", age=3)
+    FakeServer.ok = False
+    with pytest.raises(related.RelatedError):  # previous coverage itself fails as before
+        previous.write(cfg, tmp_path / "data", now=_NOW)
+    assert followed(cfg) == {"later": False, "earlier": False}
+    # The main database has deleted them since: the stored text is enough for the vector.
+    change(cfg, "DELETE FROM enrichments WHERE article_id IN ('later', 'earlier')")
+    change(cfg, "DELETE FROM articles WHERE id IN ('later', 'earlier')")
+    FakeServer.ok, FakeServer.texts = True, []
+    previous.write(cfg, tmp_path / "data", now=_NOW)
+    assert followed(cfg) == {"later": True, "earlier": True}
+    assert [t.split("summary of ")[1] for t in FakeServer.texts] == ["earlier", "later"]  # oldest first
+
+
+def test_the_weeks_vectors_are_reused_and_a_second_fill_redoes_nothing(cfg, tmp_path) -> None:
+    add_t3(cfg, "week")
+    add_t3(cfg, "older", age=15)
+    assert related.fill(cfg, now=_NOW) == 0  # embeds only the week
+    FakeServer.texts = []
+    assert previous.fill(cfg, now=_NOW) == 0
+    assert [t.split("summary of ")[1] for t in FakeServer.texts] == ["older"]
+    FakeServer.texts = []
+    assert previous.fill(cfg, now=_NOW) == 0
+    assert FakeServer.texts == [] and followed(cfg) == {"week": True, "older": True}
+
+
+def test_a_changed_story_gets_a_new_vector(cfg, tmp_path) -> None:
+    add_t3(cfg, "kept", age=15)
+    add(cfg, "today", "a")
+    run(cfg, tmp_path)
+    change(cfg, "UPDATE enrichments SET summary='a new summary of changed' WHERE article_id='kept'")
+    FakeServer.texts = []
+    run(cfg, tmp_path)
+    assert [t.split("summary of ")[1] for t in FakeServer.texts] == ["changed"]
+
+
+@pytest.mark.parametrize("tier", ["T1", "T2", "NOISE"])
+def test_a_story_that_changes_tier_leaves(cfg, tmp_path, tier) -> None:
+    add_t3(cfg, "moved")
+    run(cfg, tmp_path)
+    change(cfg, "UPDATE enrichments SET tier=? WHERE article_id='moved'", tier)
+    run(cfg, tmp_path)
+    assert followed(cfg) == {}
+
+
+def test_unfollowing_keeps_and_a_year_old_story_is_dropped(cfg, tmp_path) -> None:
+    tap(cfg, "f1", None, "follow", value="Zebra Racing", age=5)
+    add_t3(cfg, "kept", "Zebra Racing takes pole")
+    add_t3(cfg, "stale", age=500)
+    run(cfg, tmp_path)
+    assert followed(cfg) == {"kept": True}
+    tap(cfg, "f2", None, "unfollow", value="Zebra Racing")
+    run(cfg, tmp_path)
+    assert followed(cfg) == {"kept": True}
+    with closing(sqlite3.connect(cfg.previous.archive)) as con, con:
+        con.execute("UPDATE followed SET day='2025-12-01'")
+    change(cfg, "DELETE FROM enrichments")
+    change(cfg, "DELETE FROM articles")
+    add(cfg, "today", "a")
+    run(cfg, tmp_path)
+    assert followed(cfg) == {}
+
+
 def test_off_by_default_and_on_in_the_daily_profile(cfg, tmp_path) -> None:
     assert PreviousConfig().enabled is False
     assert load_profile(_PROFILE).previous.enabled is True

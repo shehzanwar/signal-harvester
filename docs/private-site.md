@@ -292,6 +292,11 @@ run carries on.
 The older stories are kept for a year in `output/related/archive.db`, including ones the
 story database has since deleted, so keep it in the backup.
 
+The same file keeps Background stories about your follows for a year, for a search planned
+later; nothing on the site shows them, and unfollowing does not delete them. Their text is
+saved on every upload and by `previous-fill`, even if the model fails; a missing vector is
+made on a later run.
+
 Fill it once by hand before the first upload (about 10 minutes; safe to stop and run
 again):
 

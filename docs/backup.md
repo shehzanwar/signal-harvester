@@ -32,7 +32,7 @@ The command never creates the folder. If the drive letter changes or Drive isn't
 |---|---|
 | `output/daily-briefing/daily-briefing.db` | stories, summaries, taps, saves, runs |
 | `output/history/daily.db` | daily totals, once that file exists |
-| `output/related/archive.db` | older stories for previous coverage, kept a year, including ones the story database has deleted |
+| `output/related/archive.db` | older stories for previous coverage, and Background stories about your follows, both kept a year, including ones the story database has deleted |
 | `configs/library.local.yaml`, `docs/prd/`, `docs/research/`, `PRODUCT.md`, `DESIGN.md` | private, not in git |
 | `output/{house_trades,senate_trades,open_cabinet,insiders,funds}/state.json` | trades and funds already read |
 | `output/eval/` | labels and results (`.json`, `.jsonl`, `.md`, `.txt`, `.html`) |
