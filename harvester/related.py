@@ -32,6 +32,7 @@ from harvester.embed import (
     recipe_model,
     unpack_vector,
 )
+from harvester.export import decode_codes
 from harvester.follows import normalise
 from harvester.personal import load_state, profile_follows, stored_taps
 from harvester.saves import live_taps, saved_from
@@ -292,7 +293,8 @@ def _load(cfg: ProfileConfig, now: datetime) -> _Input:
     window = [s for s in stories.values() if s.day >= start and s.tier != "NOISE"]
     state = load_state(db, profile_follows(cfg.follows), now)
     taps = tapped(stored_taps(db), now)
-    headlines = {i: title or (stories[i].title if i in stories else "") for i, title in taps.items()}
+    # The stored headline first: a tap's copy was made on the site, so it is decoded already.
+    headlines = {i: stories[i].title if i in stories else title or "" for i, title in taps.items()}
     wanted = {s.id: s for s in window}
     wanted.update({i: stories[i] for i in taps if i in stories})
     return _Input(
@@ -334,7 +336,7 @@ def build(cfg: ProfileConfig, store: Vectors, data: _Input, deadline: float) -> 
             default=None,
         )
         if best and best[0] >= floor:
-            near[story.id] = {"id": best[1], "title": data.headlines[best[1]]}
+            near[story.id] = {"id": best[1], "title": decode_codes(data.headlines[best[1]])}
     return {"stories": stories, "taps": near}
 
 

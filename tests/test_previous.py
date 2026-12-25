@@ -319,3 +319,12 @@ def test_off_by_default_and_on_in_the_daily_profile(cfg, tmp_path) -> None:
     cfg.previous.enabled = False
     private_site._add_previous(cfg, tmp_path)
     assert not (tmp_path / previous.NAME).exists()
+
+
+def test_an_older_headline_is_shown_without_html_codes(cfg, tmp_path) -> None:
+    add(cfg, "new", "a")
+    add(cfg, "old", "a", age=30)
+    with Database.from_config(cfg)._conn() as con:
+        con.execute("UPDATE articles SET title='Pe&ntilde;a wins' WHERE id='old'")
+    assert run(cfg, tmp_path)["items"]["old"]["title"] == "Peña wins"
+    assert any("Pe&ntilde;a wins" in text for text in FakeServer.texts)  # no vector is made again

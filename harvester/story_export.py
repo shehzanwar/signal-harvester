@@ -10,6 +10,7 @@ from pathlib import Path
 
 from harvester.cluster import attach_cluster_metadata
 from harvester.config import ProfileConfig
+from harvester.export import decode_codes
 from harvester.personal import load_state, profile_follows
 from harvester.store.db import Database
 from harvester.stories import STORE_NAME, update_store
@@ -34,7 +35,11 @@ def write_stories(cfg: ProfileConfig, data: Path) -> None:
             a["category"] = categories.get(a.get("feed_name", ""), "general")
     items = update_store(path, list(state.stories.values()), state.dropped_stories, articles)
     if items:
-        body = {"stories": {ident: {"items": found} for ident, found in items.items()}}
+        # Decoded here only: the kept file holds headlines as they came.
+        body = {"stories": {
+            ident: {"items": [{**i, "title": decode_codes(i["title"])} for i in found]}
+            for ident, found in items.items()
+        }}
         (data / "stories.json").write_text(
             json.dumps(body, ensure_ascii=False, separators=(",", ":")), encoding="utf-8"
         )

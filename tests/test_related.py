@@ -298,3 +298,14 @@ def test_off_by_default_and_on_in_the_daily_profile() -> None:
 
     assert RelatedConfig().enabled is False
     assert load_profile(_PROFILE).related.enabled is True
+
+
+def test_a_tapped_headline_is_decoded_but_the_embedded_text_is_not(cfg, tmp_path) -> None:
+    add(cfg, "a1", "a", age=20)
+    add(cfg, "a2", "a")
+    with Database.from_config(cfg)._conn() as con:
+        con.execute("UPDATE articles SET title='Pe&ntilde;a &amp;lt;3' WHERE id='a1'")
+    tap(cfg, "t1", "a1", "more")
+    assert lists(cfg, tmp_path)["taps"]["a2"]["title"] == "Peña &lt;3"
+    # The same text is embedded as before, so no vector is made again.
+    assert any("Pe&ntilde;a &amp;lt;3" in text for text in FakeServer.texts)

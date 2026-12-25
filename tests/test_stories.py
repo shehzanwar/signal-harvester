@@ -229,3 +229,13 @@ def test_the_public_demo_never_has_them(cfg: ProfileConfig, tmp_path: Path) -> N
     (data / "stories.json").write_text("{}", encoding="utf-8")
     with pytest.raises(PublishError, match="stories.json"):
         publish_data(out, push=False)
+
+
+def test_timeline_headlines_are_shown_without_html_codes(cfg: ProfileConfig, tmp_path: Path) -> None:
+    _add(Database.from_config(cfg), "coded", f"{SUBJECT} &amp;lt; Pe&ntilde;a", 2)
+    _follow(cfg)
+    write_stories(cfg, tmp_path)
+    assert f"{SUBJECT} &lt; Peña" in _titles(tmp_path)
+    # The kept copy stays as it came, so a later upload does not decode it twice.
+    write_stories(cfg, tmp_path)
+    assert f"{SUBJECT} &lt; Peña" in _titles(tmp_path)

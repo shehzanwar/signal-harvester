@@ -40,8 +40,10 @@ from __future__ import annotations
 
 import gzip
 import hashlib
+import html
 import json
 import logging
+import re
 import shutil
 from collections import Counter
 from datetime import UTC, date, datetime, timedelta
@@ -82,6 +84,14 @@ _MEMORY_AGES = (range(6, 11), range(29, 35))
 _MAX_NAMES = 3000
 # Longer "articles" are comment pages and the like: offer only the original.
 _MAX_TEXT_WORDS = 20_000
+# An HTML code such as &#8217; or &amp;. Only with its semicolon, so "&copy=1" stays.
+_ENTITY = re.compile(r"&(?:#[0-9]+|#[xX][0-9a-fA-F]+|[a-zA-Z][a-zA-Z0-9]*);")
+
+
+def decode_codes(text: str) -> str:
+    """HTML codes as characters, decoded once. For output that is shown as plain text:
+    the database keeps what the feed sent, so ids and vector hashes don't change."""
+    return _ENTITY.sub(lambda m: html.unescape(m[0]), text)
 
 
 def _card(article: dict[str, Any], private: bool) -> dict[str, Any]:
@@ -241,6 +251,7 @@ def export_site(cfg: ProfileConfig, out_dir: str = DEFAULT_OUT, private: bool = 
     cat_map = cfg.feed_category_map()
     subcat_map = cfg.feed_subcategory_map()
     for a in articles:
+        a["title"] = decode_codes(a["title"] or "")
         a["category"] = cat_map.get(a.get("feed_name", ""), "general")
         a["subcategory"] = subcat_map.get(a.get("feed_name", ""), "")
     add_relevance(articles, cfg, state)
@@ -284,6 +295,7 @@ def export_site(cfg: ProfileConfig, out_dir: str = DEFAULT_OUT, private: bool = 
         details.setdefault(key, {})[a["id"]] = detail
         # Text is only kept for retention.raw_data_days, so only recent days have it.
         text = reader_text(a, cfg) if private else None
+        text = decode_codes(text) if text else None
         words = len(text.split()) if text else 0
         if text and words <= _MAX_TEXT_WORDS:
             detail["words"] = words

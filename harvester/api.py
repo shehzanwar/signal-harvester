@@ -10,7 +10,7 @@ from fastapi.staticfiles import StaticFiles
 
 from harvester.cluster import attach_cluster_metadata
 from harvester.config import ProfileConfig
-from harvester.export import add_relevance
+from harvester.export import add_relevance, decode_codes
 from harvester.follows import normalise
 from harvester.store.db import Database
 
@@ -62,6 +62,7 @@ def build_app(cfg: ProfileConfig | None = None) -> FastAPI:
         cat_map = cfg.feed_category_map() if cfg else {}
         subcat_map = cfg.feed_subcategory_map() if cfg else {}
         for a in articles:
+            a["title"] = decode_codes(a["title"] or "")
             a["category"] = cat_map.get(a.get("feed_name", ""), "general")
             a["subcategory"] = subcat_map.get(a.get("feed_name", ""), "")
         # With your own settings the local dashboard also shows your teams and topics

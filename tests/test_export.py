@@ -275,3 +275,34 @@ def test_the_deploy_check_catches_a_text_file(tmp_path: Path) -> None:
     data = _export_with_text(tmp_path, True, {"today": (0, _BODY)})
     text = (data / "text" / "2026-12-10.json").read_text(encoding="utf-8")
     assert re.search(found.group(1), text)
+
+
+@pytest.mark.parametrize("private", [False, True])
+def test_html_codes_are_decoded_once_and_links_and_rows_are_not(tmp_path: Path, private: bool) -> None:
+    cfg = load_profile(_PROFILE)
+    cfg.output.root = str(tmp_path / "db")
+    db = Database.from_config(cfg)
+    db.init_schema()
+    title = "Pe&ntilde;a&#8217;s &amp;lt;b&gt; &lt;script&gt; &copy=1"
+    url = "https://example.org/x?a=1&amp;b=2"
+    _add(db, "today", 0)
+    _add(db, "other", 0)
+    with db._conn() as con:
+        con.execute("UPDATE articles SET cluster_id='c'")
+        con.execute("UPDATE articles SET title=?, url=?, extracted_text=? WHERE id='today'",
+                    (title, url, "It&#8217;s &copy=1 " * 60))
+        con.execute("UPDATE articles SET feed_name='DW World' WHERE id='other'")
+    export_site(cfg, out_dir=str(tmp_path / "out"), private=private)
+    data = tmp_path / "out" / "data"
+
+    shown = "Peña’s &lt;b> <script> &copy=1"
+    cards = {c["id"]: c for c in _read(data, "index-today.json")["items"]}
+    assert cards["today"]["title"] == shown and cards["today"]["url"] == url
+    also = _read(data, "detail/2026-12-10.json")["other"]["also"]
+    assert [(o["title"], o["url"]) for o in also] == [(shown, url)]
+    if private:
+        text = _read(data, "text/2026-12-10.json")["today"]["reader_text"]
+        assert text.startswith("It’s &copy=1 It’s") and "&#8217;" not in text
+    with db._conn() as con:
+        stored = con.execute("SELECT title, extracted_text FROM articles WHERE id='today'").fetchone()
+    assert stored["title"] == title and stored["extracted_text"].startswith("It&#8217;s")
