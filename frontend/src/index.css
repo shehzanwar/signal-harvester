@@ -23,6 +23,8 @@
   --sat: env(safe-area-inset-top, 0px);
   --sab: env(safe-area-inset-bottom, 0px);
   --bar: 64px;
+  --banner: 0px; /* Height of the bars at the top, notch included: set by Notices.tsx */
+  --top: max(var(--sat), var(--banner)); /* Where the page starts */
   --text: 1; /* Text size in Settings: headlines, summaries and article text */
 }
 
@@ -31,6 +33,7 @@ html {
   color: var(--ink);
   color-scheme: dark;
   -webkit-text-size-adjust: 100%;
+  scroll-padding-top: var(--banner);
 }
 body {
   font-family: var(--sans);
@@ -44,7 +47,7 @@ p { text-wrap: pretty; }
 :focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 .sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 
-.shell { min-height: 100vh; padding-top: var(--sat); padding-bottom: calc(var(--sab) + var(--bar)); }
+.shell { min-height: 100vh; padding-top: var(--top); padding-bottom: calc(var(--sab) + var(--bar)); }
 /* Covers the status area, so text scrolling past never shows under the notch. */
 .notch { position: fixed; z-index: 30; top: 0; left: 0; right: 0; height: var(--sat); background: var(--bg); }
 .wrap { max-width: 680px; margin: 0 auto; }
@@ -68,7 +71,7 @@ p { text-wrap: pretty; }
 .edition a { padding: 11px 0; }
 .edition a:hover { color: var(--ink); }
 .edition a.go { color: var(--accent); font-weight: 600; }
-.tabs-wrap { position: sticky; top: var(--sat); z-index: 10; background: var(--bg); }
+.tabs-wrap { position: sticky; top: var(--top); z-index: 10; background: var(--bg); }
 /* Fades out the last tab while the bar has more to scroll to. */
 .tabs-wrap::after { content: ""; position: absolute; top: 0; right: 0; bottom: 1px; width: 36px; pointer-events: none;
   background: linear-gradient(to right, transparent, var(--bg)); opacity: 0; transition: opacity 0.2s; }
@@ -295,16 +298,18 @@ textarea.input { width: 100%; padding: 10px 12px; font-size: 14px; }
   max-width: calc(100% - 24px); margin: 0 auto; display: flex; align-items: center; gap: 4px; padding: 4px 4px 4px 16px;
   background: var(--sheet); border: 1px solid var(--line); border-radius: var(--radius); font-size: 14px; }
 .toast button { min-height: 44px; min-width: 44px; padding: 0 10px; color: var(--accent); font-weight: 700; }
-.banner { position: fixed; z-index: 55; inset: 0 0 auto 0; padding: calc(var(--sat) + 12px) 16px 12px; background: var(--panel);
+.notices { position: fixed; z-index: 55; inset: 0 0 auto 0; }
+.banner { padding: 12px 16px; background: var(--panel);
   border-bottom: 1px solid var(--accent); display: flex; align-items: center; justify-content: space-between; gap: 12px; font-size: 14px; }
+.banner:first-child { padding-top: calc(var(--sat) + 12px); }
 .banner button { flex: none; min-height: 44px; padding: 0 14px; border-radius: var(--radius); background: var(--accent);
   color: var(--on-accent); font-weight: 700; }
-.pull { position: fixed; z-index: 50; top: var(--sat); left: 0; right: 0; display: flex; align-items: center; justify-content: center;
+.pull { position: fixed; z-index: 50; top: var(--top); left: 0; right: 0; display: flex; align-items: center; justify-content: center;
   overflow: hidden; pointer-events: none; color: var(--soft); }
 
 /* ── story page ─────────────────────────────────────────────────────────── */
-.story-page { position: fixed; z-index: 35; inset: 0; overflow-y: auto; overscroll-behavior: contain; background: var(--bg);
-  padding-top: var(--sat); padding-bottom: calc(var(--sab) + 24px); }
+.story-page { position: fixed; z-index: 35; inset: var(--banner) 0 0; overflow-y: auto; overscroll-behavior: contain; background: var(--bg);
+  padding-top: calc(var(--top) - var(--banner)); padding-bottom: calc(var(--sab) + 24px); }
 .story-bar { position: sticky; top: 0; z-index: 2; display: flex; align-items: center; gap: 4px; padding-right: 12px; background: var(--bg); }
 .story-bar .back { margin-right: auto; }
 .story-bar button:not(.back) { display: flex; align-items: center; gap: 6px; min-height: 48px; padding: 0 10px; font-size: 14px; font-weight: 600; }
@@ -359,7 +364,7 @@ details.past { margin-top: 0; border-bottom: 0; color: inherit; }
 @media (min-width: 900px) {
   .shell { padding-bottom: 0; padding-left: 200px; }
   .wrap { max-width: 600px; padding-bottom: 48px; }
-  .nav { top: 0; right: auto; width: 200px; flex-direction: column; justify-content: flex-start; gap: 4px; padding: 20px 12px;
+  .nav { top: var(--banner); right: auto; width: 200px; flex-direction: column; justify-content: flex-start; gap: 4px; padding: 20px 12px;
     border-top: 0; border-right: 1px solid var(--line); }
   .nav a { flex: none; flex-direction: row; justify-content: flex-start; gap: 12px; min-height: 44px; padding: 0 12px; font-size: 15px; }
   .tabs { flex-wrap: wrap; }
@@ -370,7 +375,7 @@ details.past { margin-top: 0; border-bottom: 0; color: inherit; }
   .desk-only { display: flex; }
   p.desk-only { display: block; }
   .batch, .toast { left: 212px; bottom: 20px; }
-  .sheet { bottom: auto; top: 80px; border-radius: 18px; }
+  .sheet { bottom: auto; top: max(80px, calc(var(--banner) + 12px)); border-radius: 18px; }
 }
 /* ── wide screens: columns, and a story beside its list (lib/layout.ts) ──── */
 @media (min-width: 1200px) {
@@ -396,8 +401,8 @@ details.past { margin-top: 0; border-bottom: 0; color: inherit; }
   .w-list .sec.top { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); column-gap: 24px; }
   .w-list .sec.top > h2 { grid-column: 1 / -1; }
   /* Search: the box and its two buttons stay while the results scroll. */
-  .wrap label.field { position: sticky; top: 10px; z-index: 11; box-shadow: 0 0 0 10px var(--bg); }
-  .wrap label.field + .sec > .chips { position: sticky; top: 68px; z-index: 11; background: var(--bg); padding: 8px 0; }
+  .wrap label.field { position: sticky; top: calc(var(--banner) + 10px); z-index: 11; box-shadow: 0 0 0 10px var(--bg); }
+  .wrap label.field + .sec > .chips { position: sticky; top: calc(var(--banner) + 68px); z-index: 11; background: var(--bg); padding: 8px 0; }
   .banner { justify-content: center; }
   /* Markets: trades as tables. The name is the link, not the whole row. */
   .data { width: 100%; table-layout: fixed; border-collapse: collapse; font-size: 14px; }
@@ -426,8 +431,12 @@ details.past { margin-top: 0; border-bottom: 0; color: inherit; }
 
   /* A story beside the list. Each scrolls on its own. */
   .split { --list: clamp(400px, 32vw, 460px); }
-  .split .wrap { position: fixed; top: 0; bottom: 0; left: 200px; width: var(--list); max-width: none; margin: 0;
+  .split .wrap { position: fixed; top: var(--banner); bottom: 0; left: 200px; width: var(--list); max-width: none; margin: 0;
     overflow-y: auto; overscroll-behavior: contain; border-right: 1px solid var(--line); }
+  /* The list itself starts below the bars, so what sticks inside it needs no more room. */
+  .split .tabs-wrap { top: calc(var(--top) - var(--banner)); }
+  .split .wrap label.field { top: 10px; }
+  .split .wrap label.field + .sec > .chips { top: 68px; }
   .split .story-page { left: calc(200px + var(--list)); }
   .split .story-page > * { margin-left: min(max(0px, (100% - 640px) / 2), 160px); }
   /* The message bar sits above the Next bar, not on it. */
