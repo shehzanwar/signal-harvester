@@ -77,6 +77,20 @@ test("different events with words in common stay apart", () => {
   assert.equal(stories.length, 8);
 });
 
+test("events the PC settled are neither joined nor split by the app", () => {
+  const settled = (title: string, event: string) => article(title, { cluster_id: event, grouped: true });
+  const stories = buildStories([
+    settled("Heimat party takes power in Altmark state", "x"),
+    settled("Heimat party takes power in Altmark state again", "y"),
+    settled("Quiet day in the regional parliament", "x"),
+    // Not settled, so grouped here as before, and never with the settled ones.
+    article("Heimat party takes power in Altmark state"),
+    article("Heimat party takes power in Altmark state, a first"),
+    ...filler(),
+  ]);
+  assert.deepEqual(stories.map((s) => s.members.length).sort(), [1, 1, 1, 1, 1, 2, 2]);
+});
+
 test("a muted story is hidden, unless it is rated Critical", () => {
   const stories = buildStories(
     [article("Golf final goes to a playoff", { tags: ["golf"] }),
