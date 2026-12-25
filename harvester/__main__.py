@@ -180,6 +180,8 @@ def main() -> None:
         "update-code",
         help="Pull the latest main (fast-forward only, clean tree on main) before the daily run",
     )
+    alert = sub.add_parser("run-alert", help="Phone alert for a missed morning run (see docs/operations.md)")
+    alert.add_argument("action", choices=["started", "finished", "off", "test"])
     sub.add_parser("scores-check", help="Ask each score source once and list what it returns")
     sub.add_parser("house-check", help="Read the House trade reports once into a scratch state and list them")
     sub.add_parser("pull-taps", help="Save feedback and follow taps from the private site")
@@ -384,14 +386,13 @@ def _run_command(args: argparse.Namespace) -> None:
     # ── briefing-exists ──────────────────────────────────────────────────────
     if args.command == "briefing-exists":
         from harvester.settings import load_config as load_profile
-        from harvester.store.db import Database
 
         cfg = load_profile(args.profile)
-        db_file = Path(cfg.output.root) / f"{cfg.profile}.db"
-        if not db_file.exists():
+        exists = _briefing_today(cfg)
+        if exists is None:
             print("No database yet -- no briefing today.")
             sys.exit(1)
-        if Database.from_config(cfg).has_briefing_today(cfg.profile):
+        if exists:
             print(f"[{cfg.profile}] A run already completed today.")
             return
         print(f"[{cfg.profile}] No completed run yet today.")
@@ -536,6 +537,17 @@ def _run_command(args: argparse.Namespace) -> None:
 
         sys.exit(update_code())
 
+    if args.command == "run-alert":
+        from harvester import run_alert
+
+        def finished_today() -> bool:
+            from harvester.settings import load_config as load_profile
+
+            cfg = load_profile(args.profile)
+            return _briefing_today(cfg) is True
+
+        sys.exit(run_alert.run(args.action, finished_today))
+
     if args.command == "pull-taps":
         from harvester.settings import load_config as load_profile
         from harvester.taps import pull_taps
@@ -593,6 +605,15 @@ def _run_command(args: argparse.Namespace) -> None:
         )
         print(f"Vault: {args.vault}")
         return
+
+
+def _briefing_today(cfg) -> bool | None:
+    """Whether a productive run finished today. None when there is no database yet."""
+    from harvester.store.db import Database
+
+    if not (Path(cfg.output.root) / f"{cfg.profile}.db").exists():
+        return None
+    return Database.from_config(cfg).has_briefing_today(cfg.profile)
 
 
 def _own_briefing(cfg) -> None:

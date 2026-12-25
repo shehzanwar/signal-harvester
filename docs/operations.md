@@ -7,11 +7,11 @@ How the daily run works, what happens when something fails, and how each site is
 `scripts\publish.cmd` runs once a day from Windows Task Scheduler:
 
 1. **Update the code.** `update-code` pulls the latest `main`, only as a fast-forward and only from a clean checkout of `main`. Otherwise it logs a warning and the run uses the code it has. It never installs packages.
-2. **Collect feedback** from the private site (`pull-taps`).
+2. **Cancel today's "not started" alert,** if [missed-run alerts](#missed-run-alerts) are on, then **collect feedback** from the private site (`pull-taps`).
 3. **Start the model server** if it isn't answering ([ensure_llamaserver.ps1](../scripts/ensure_llamaserver.ps1)), waiting up to 2 minutes for the model to load.
 4. **Run the pipeline,** then stop the server if step 3 started it, which frees the GPU. A server you started by hand is left alone.
 5. **Publish the demo's data** to the `data-briefing` branch.
-6. **Upload the private site,** if it is set up.
+6. **Upload the private site,** if it is set up. If that works, set the missed-run alerts for the next two mornings and cancel today's.
 7. **Back up** the database and private files to Google Drive, if set up ([backup.md](backup.md)).
 
 If today's run already finished, steps 3 and 4 are skipped. `HARVESTER_FORCE=1` overrides that.
@@ -62,6 +62,31 @@ Both are optional and set in `.env`.
 - **`DISCORD_BRIEFING_WEBHOOK_URL`**: a short written briefing after each run with new stories, and a separate alert for a new Critical story with a social score above 500.
 
 `python -m harvester run` reads `.env`, so a test run posts to the real channels. Set both to empty for that run to prevent it.
+
+### Missed-run alerts
+
+These reach your phone when the morning run doesn't start or doesn't finish, even if the PC is off. Each good run leaves alerts with ntfy for the next two mornings, and the next good run cancels them. Set the times in `.env`, in the PC's own time. Empty means off.
+
+| Setting | Alert |
+|---|---|
+| `SH_RUN_ALERT_AT=07:15` | No good run by then: the pipeline finished and the private site uploaded |
+| `SH_START_ALERT_AT=06:12` | The run had not started by then. Urgent, and only for Dec 28, 2026 to Jan 3, 2027 |
+
+```cmd
+python -m harvester run-alert test
+python -m harvester run-alert finished
+python -m harvester run-alert off
+```
+
+- `test` sends one alert that arrives 2 minutes later.
+- `finished` sets the next two mornings, if today's run is done. `publish.cmd` does this each day, so run it by hand only to start right away or after changing a time.
+- `off` cancels every alert ntfy holds. To stop them for good, empty both settings too.
+
+A few things to know:
+
+- After two missed mornings in a row there are no more alerts until a good run. ntfy holds a message for 3 days at most.
+- A late run can cause an alert first. When that run starts or finishes, it asks ntfy to remove the alert from the phone.
+- If ntfy can't be reached, the run carries on. `logs\run-alert-started-<time>.log` and `logs\run-alert-finished-<time>.log` say what happened.
 
 ## What is kept
 

@@ -58,6 +58,10 @@ IF NOT EXIST "logs" MKDIR "logs" >NUL 2>&1
 python -m harvester update-code >> "logs\update-%LOGSTAMP%.log" 2>&1
 IF ERRORLEVEL 10 IF NOT "%SH_RELAUNCHED%"=="1" (SET SH_RELAUNCHED=1& CALL "%~f0" %*& EXIT /B)
 
+REM The run is up: cancel today's "not started" phone alert. Takes 5 seconds at most and
+REM never fails the run. Does nothing without NTFY_TOPIC. See harvester\run_alert.py.
+python -m harvester run-alert started >> "logs\run-alert-started-%LOGSTAMP%.log" 2>&1
+
 REM Feedback and follow taps from the private site. A failure here is harmless:
 REM the taps wait on the site for the next run.
 python -m harvester --profile "%PROFILE%" pull-taps >> "logs\taps-%LOGSTAMP%.log" 2>&1
@@ -169,10 +173,16 @@ SET PUBLISH_RC=%ERRORLEVEL%
 REM The private site goes from this PC straight to Cloudflare, after the GitHub
 REM push and whether or not that push worked. Failures send an ntfy alert and do
 REM not fail the run. Does nothing until Cloudflare is set up in .env.
+REM After a good upload, set the "not finished" phone alerts for the next two mornings and
+REM cancel today's. After a failed one, today's alert stays and reaches the phone.
 ECHO.
 ECHO Uploading the private site... (log: logs\private-site-%LOGSTAMP%.log)
 python -m harvester --profile "%PROFILE%" private-deploy >> "logs\private-site-%LOGSTAMP%.log" 2>&1
-IF ERRORLEVEL 1 ECHO Private site upload failed. See the log.
+IF ERRORLEVEL 1 (
+    ECHO Private site upload failed. See the log.
+) ELSE (
+    python -m harvester --profile "%PROFILE%" run-alert finished >> "logs\run-alert-finished-%LOGSTAMP%.log" 2>&1
+)
 REM The private briefing for your AI assistant reads what the upload above just made.
 REM It does nothing unless agent_briefing is on in the profile.
 python -m harvester --profile "%PROFILE%" agent-briefing >> "logs\agent-briefing-%LOGSTAMP%.log" 2>&1 || ECHO Agent briefing failed. See the log.
