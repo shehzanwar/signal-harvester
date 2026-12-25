@@ -100,7 +100,6 @@ def test_finished_holds_the_next_two_mornings_before_it_cancels_today(ntfy):
         ("POST", "run-started-20261230"),
         ("POST", "run-finished-20261229"),
         ("POST", "run-finished-20261230"),
-        ("DELETE", "run-started-20261228"),
         ("DELETE", "run-finished-20261228"),
         ("GET", "json"),
     ]
@@ -183,6 +182,7 @@ def test_an_alert_that_was_already_sent_is_not_a_problem(ntfy):
     _run("finished", _at(2026, 12, 28, 9, 0))
 
     assert ntfy.waits == [3]
+    assert [c for c in ntfy.calls if c[0] == "DELETE"] == []  # it stays on the phone
 
 
 def test_only_the_alerts_that_have_a_time_are_held(ntfy, monkeypatch):
@@ -307,7 +307,7 @@ def test_a_slow_ntfy_is_given_up_on(ntfy, monkeypatch, capsys, action, code):
     threads = set(threading.enumerate())
     began = time.monotonic()
     try:
-        assert _run(action, _at(2026, 12, 28, 6, 30)) == code
+        assert _run(action, _at(2026, 12, 28, 6, 0)) == code
         assert time.monotonic() - began < 5
     finally:
         release.set()
@@ -361,6 +361,12 @@ def test_started_cancels_after_its_setting_is_removed(ntfy, monkeypatch):
     _run("started", _at(2026, 12, 28, 6, 0))
 
     assert ntfy.calls == [("DELETE", "run-started-20261228")]
+
+
+def test_a_late_start_leaves_the_alert_that_was_already_sent(ntfy):
+    _run("started", _at(2026, 12, 28, 6, 40))
+
+    assert ntfy.calls == []
 
 
 def test_started_after_midnight_leaves_this_mornings_alert(ntfy):

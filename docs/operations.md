@@ -74,7 +74,7 @@ The alerts above are sent by the PC, so a PC that is off says nothing. This one 
 | `SH_RUN_ALERT_AT`, for example `07:15` | "The morning run hasn't finished" | No run finished, or the private site didn't upload |
 | `SH_START_ALERT_AT`, for example `06:12` | "The morning run hasn't started", urgent. Its text names a 6:29 pilot deadline | `publish.cmd` didn't start |
 
-After a good run, alerts are held for the next two mornings. After two missed mornings no more are held until a run finishes. A run more than three hours before an alert's time, say just after midnight, leaves that morning's alert held.
+After a good run, alerts are held for the next two mornings. After two missed mornings no more are held until a run finishes. A run more than three hours before an alert's time, say just after midnight, leaves that morning's alert held. A late run doesn't clear an alert that was already sent.
 
 Only `scripts\publish.cmd` uses it. By hand:
 

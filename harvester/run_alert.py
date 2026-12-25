@@ -97,6 +97,9 @@ def _started(topic: str, profile: str, now: datetime) -> bool:
     if at and not _answers(now, at):
         print("Too early to be this morning's run: today's 'not started' alert stays.")
         return True
+    if at and _sent(now, at):
+        print("Today's 'not started' alert was already sent: it stays on the phone.")
+        return True
     held_id = _held_id(_START, now.date())
     with _client(topic) as ntfy:
         ntfy.delete(held_id).raise_for_status()
@@ -119,7 +122,7 @@ def _finished(topic: str, profile: str, now: datetime) -> bool:
             print(f"{alert.setting} must be HH:MM, so no '{alert.title}' alert is held.")
             mistyped = True
         answered = at is None or _answers(now, at)
-        if answered:
+        if answered and not (at and _sent(now, at)):
             cancels.append(_held_id(alert, today))
         if at:
             first = today + timedelta(days=1) if answered else today
@@ -211,6 +214,12 @@ def _clock(raw: str) -> time | None:
 def _answers(now: datetime, at: time) -> bool:
     """Whether a run at `now` is the one that today's alert at `at` waits for."""
     return now >= datetime.combine(now.date(), at, now.tzinfo) - _EARLY
+
+
+def _sent(now: datetime, at: time) -> bool:
+    """Whether today's alert at `at` is already out. Cancelling it then can only wipe it off the
+    phone, perhaps before it was seen."""
+    return now >= datetime.combine(now.date(), at, now.tzinfo)
 
 
 def _held_id(alert: _Alert, day: date) -> str:
