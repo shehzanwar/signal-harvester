@@ -69,6 +69,9 @@ const onScreen = (): string[] =>
     extra: !!el.closest(".after"),
   })));
 
+/** How much of the screen the bars at the top cover. */
+const covered = (): number => document.querySelector(".notices")?.clientHeight ?? 0;
+
 /** Back on the list after Next: the last story read is brought into view. */
 function showRow(id: string) {
   const row = [...document.querySelectorAll<HTMLElement>(ROWS)].find((el) => rowId(el) === id && !el.closest(".after"));
@@ -76,7 +79,7 @@ function showRow(id: string) {
   row.focus({ preventScroll: true });
   const { top, bottom } = row.getBoundingClientRect();
   // Clear of the section tabs above and the bar below.
-  if (top < 100 || bottom > window.innerHeight - 80) row.scrollIntoView({ block: "center" });
+  if (top < covered() + 100 || bottom > window.innerHeight - 80) row.scrollIntoView({ block: "center" });
 }
 
 // ── beside the list, on a wide screen ───────────────────────────────────────
@@ -91,7 +94,7 @@ function rowOf(id: string): HTMLElement | undefined {
 
 const inView = (el: HTMLElement): boolean => {
   const { top, bottom } = el.getBoundingClientRect();
-  return top >= 0 && bottom <= window.innerHeight;
+  return top >= covered() && bottom <= window.innerHeight;
 };
 
 /** After a story closes: its row has the focus, without the list moving. */
@@ -110,7 +113,7 @@ export function keepInView(id: string, top: number | null) {
   if (!row || !list) return;
   if (top !== null) list.scrollTop += row.getBoundingClientRect().top - top;
   const box = row.getBoundingClientRect();
-  if (box.top < 100 || box.bottom > window.innerHeight - 20) row.scrollIntoView({ block: "center" });
+  if (box.top < covered() + 100 || box.bottom > window.innerHeight - 20) row.scrollIntoView({ block: "center" });
 }
 
 /** Twice: after the story has gone and focus has been handed back. */

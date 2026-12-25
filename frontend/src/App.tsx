@@ -1,7 +1,6 @@
 import { lazy, Suspense, useEffect, useLayoutEffect, useRef, type MouseEvent } from "react";
 import { PullIndicator } from "./components/PullIndicator";
-import { EditionBanner } from "./components/EditionBanner";
-import { SignInAgain } from "./components/SignInAgain";
+import { Notices } from "./components/Notices";
 import { Toast } from "./components/Toast";
 import { BriefingScreen, ListScreen } from "./hub/Briefing";
 import { CardMenu } from "./hub/CardMenu";
@@ -141,8 +140,7 @@ export default function App() {
         onPointerCancel={pull.endPull}
       >
         <div className="notch" aria-hidden="true" />
-        <SignInAgain />
-        <EditionBanner />
+        <Notices />
         {pull.pullDistance > 0 && (
           <PullIndicator pullDistance={pull.pullDistance} threshold={pull.PULL_THRESHOLD} refreshing={pull.refreshing} />
         )}
