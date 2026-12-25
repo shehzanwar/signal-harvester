@@ -28,7 +28,7 @@ export function useArticleDetail(card: Article | null): Article | null {
   const { data } = useQuery({
     queryKey: ["detail", file],
     queryFn: () => api.detailFile(file),
-    enabled: IS_STATIC_MODE && !!card && meta !== undefined,
+    enabled: IS_STATIC_MODE && !!card && !card.archived && meta !== undefined,
     staleTime: Infinity,
   });
   if (!card) return null;

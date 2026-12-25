@@ -439,6 +439,17 @@ def _add_previous(cfg: ProfileConfig, data: Path) -> None:
         print(f"  (no previous coverage this time: {exc})")
 
 
+def _add_older(cfg: ProfileConfig, data: Path) -> None:
+    """Deleted stories, for search. After previous coverage, which keeps them; never stops the upload."""
+    try:
+        found = previous.write_older(cfg, data)
+        if found:
+            print(f"Search also covers {found} story(ies) the database has deleted.")
+    except Exception as exc:  # the site goes up with or without them
+        log.warning("private_site: no deleted stories for search this time: %s", exc)
+        print(f"  (no deleted stories for search this time: {exc})")
+
+
 def _write_data(path: Path, found: dict) -> None:
     path.write_text(json.dumps(found, ensure_ascii=False, separators=(",", ":")), encoding="utf-8")
 
@@ -482,6 +493,7 @@ def deploy(
             _add_funds(cfg, data)
             _add_related(cfg, data)
             _add_previous(cfg, data)
+            _add_older(cfg, data)
             dist = build_frontend()
         stage = assemble(s, dist, data, work)
         if not send:

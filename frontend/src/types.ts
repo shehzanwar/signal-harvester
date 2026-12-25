@@ -31,6 +31,8 @@ export interface Article {
   // ["soccer"]) — see NicheConfig in harvester/config.py. Empty/absent for
   // profiles with no niches configured, or pre-v12 enrichments.
   niches?: string[];
+  /** Private site: the database has deleted it. Only the card is left, with no detail or text. */
+  archived?: boolean;
   // Confirmed Letterboxd/Trakt taste-profile match (v13+ enrichments,
   // entertainment-category articles only) — null/absent for everything
   // else, including entertainment articles with no match.
@@ -226,4 +228,6 @@ export interface StaticMeta {
   archive?: string[];
   // Private site: days with their own detail file; older days are in a month file.
   detail_days?: string[];
+  // Private site: months with stories the database has deleted, for search only.
+  older?: { months: string[]; stories: number };
 }

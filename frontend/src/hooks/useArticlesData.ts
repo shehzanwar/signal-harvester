@@ -14,14 +14,18 @@ function combineArchive(results: UseQueryResult<ArticlesResponse>[]) {
   };
 }
 
-const monthQuery = (month: string) => ({
-  queryKey: ["archive", month],
-  queryFn: () => api.archive(month).then((data) => (prepareAll(data.items), data)),
+const cardsQuery = (queryKey: string[], fetchCards: () => Promise<ArticlesResponse>) => ({
+  queryKey,
+  queryFn: () => fetchCards().then((data) => (prepareAll(data.items), data)),
   staleTime: Infinity,
   // Kept while the app is open, so a search for older stories stays on.
   gcTime: Infinity,
   retry: 1,
 });
+
+const monthQuery = (month: string) => cardsQuery(["archive", month], () => api.archive(month));
+// Only a search reads these. Under "archive", so "Try again" covers them.
+const deletedQuery = (month: string) => cardsQuery(["archive", "older", month], () => api.older(month));
 
 export interface ArticlesDataResult {
   profile: ProfileInfo | undefined;
@@ -128,7 +132,9 @@ export function useArticlesData(todayOnly: boolean, debouncedSearch: string, sea
   const archive = useQueries({ queries: wanted.map(monthQuery), combine: combineArchive });
   // Kept apart from the lists, so older stories asked for by a search change no other screen.
   const searched = useQueries({
-    queries: (IS_STATIC_MODE && searchOlder ? months : []).map(monthQuery),
+    queries: IS_STATIC_MODE && searchOlder
+      ? [...months.map(monthQuery), ...(meta?.older?.months ?? []).map(deletedQuery)]
+      : [],
     combine: combineArchive,
   });
   const loadOlder = useCallback(

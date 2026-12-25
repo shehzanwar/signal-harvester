@@ -59,11 +59,11 @@ export function CardMenu({ article: card }: { article: Article }) {
         </div>
         {view === "main" && (
           <>
-            {item("up", "More like this", () => act(() => hub.actions.tune(article, "more")))}
-            {item("down", "Less like this", () => act(() => hub.actions.tune(article, "less")))}
+            {!article.archived && item("up", "More like this", () => act(() => hub.actions.tune(article, "more")))}
+            {!article.archived && item("down", "Less like this", () => act(() => hub.actions.tune(article, "less")))}
             {article.tags.length > 0 && item("mute", "Mute topic", () => setView("topic"), true)}
             {item("close", "Mute source", () => act(() => hub.actions.muteSource(article)))}
-            {item("flag", "Wrong tier", () => setView("tier"), true)}
+            {!article.archived && item("flag", "Wrong tier", () => setView("tier"), true)}
             {followable(article).length > 0 && item("plus", "Follow", () => setView("follow"), true)}
           </>
         )}

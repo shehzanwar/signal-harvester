@@ -260,12 +260,12 @@ function Body({ article, textPending }: { article: Article; textPending: boolean
 
       <details>
         <summary>
-          Details: why it's here, tier, tone and tags
+          {article.archived ? "Details: tier and tags" : "Details: why it's here, tier, tone and tags"}
           <Icon name="chev" size={18} />
         </summary>
         {why.length > 0 && <p><b>Why ranked here:</b> {why.join(" ")}</p>}
         <p>{TIER_NAME[article.tier]} (Tier {article.tier.replace("T", "")}). {article.tier_rationale}</p>
-        <p>Tone: {article.sentiment_label}. {article.sentiment_rationale}</p>
+        {article.sentiment_label && <p>Tone: {article.sentiment_label}. {article.sentiment_rationale}</p>}
         {article.predicted_reaction_label && (
           <p>Likely reaction: {article.predicted_reaction_label}. {article.predicted_reaction_rationale}</p>
         )}
@@ -291,7 +291,7 @@ function Feedback({ article }: { article: Article }) {
   return (
     <details className="fold">
       <summary>
-        Follow, mute or tune
+        {article.archived ? "Follow or mute" : "Follow, mute or tune"}
         <Icon name="chev" size={18} />
       </summary>
       {names.length > 0 && (
@@ -312,8 +312,11 @@ function Feedback({ article }: { article: Article }) {
       )}
       <h2>Tune your feed</h2>
       <div className="tune">
-        <button type="button" disabled={done("more")} onClick={() => hub.actions.tune(article, "more")}><Icon name="up" size={20} />More like this</button>
-        <button type="button" disabled={done("less")} onClick={() => hub.actions.tune(article, "less")}><Icon name="down" size={20} />Less like this</button>
+        {/* The PC can't learn from a story it has deleted. */}
+        {!article.archived && <>
+          <button type="button" disabled={done("more")} onClick={() => hub.actions.tune(article, "more")}><Icon name="up" size={20} />More like this</button>
+          <button type="button" disabled={done("less")} onClick={() => hub.actions.tune(article, "less")}><Icon name="down" size={20} />Less like this</button>
+        </>}
         {article.tags.length > 0 && (
           <select aria-label="Mute topic: pick the tag" value="" disabled={done("mute_topic")}
             onChange={(e) => e.target.value && hub.actions.muteTopic(article, e.target.value)}>
@@ -326,11 +329,13 @@ function Feedback({ article }: { article: Article }) {
           <Icon name="mute" size={20} />
           {done("mute_source") ? "Source muted" : "Mute source"}
         </button>
-        <select aria-label="Wrong tier: pick the right one" value="" disabled={done("wrong_tier")}
-          onChange={(e) => e.target.value && hub.actions.wrongTier(article, e.target.value as Tier)}>
-          <option value="">{done("wrong_tier") ? "Tier noted" : "Wrong tier…"}</option>
-          {TIERS.filter((t) => t !== article.tier).map((t) => <option key={t} value={t}>Should be {TIER_NAME[t]}</option>)}
-        </select>
+        {!article.archived && (
+          <select aria-label="Wrong tier: pick the right one" value="" disabled={done("wrong_tier")}
+            onChange={(e) => e.target.value && hub.actions.wrongTier(article, e.target.value as Tier)}>
+            <option value="">{done("wrong_tier") ? "Tier noted" : "Wrong tier…"}</option>
+            {TIERS.filter((t) => t !== article.tier).map((t) => <option key={t} value={t}>Should be {TIER_NAME[t]}</option>)}
+          </select>
+        )}
       </div>
       <p className="small">Saved for your next run.</p>
     </details>

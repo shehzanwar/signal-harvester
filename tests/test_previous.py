@@ -468,3 +468,85 @@ def test_an_older_headline_is_shown_without_html_codes(cfg, tmp_path) -> None:
         con.execute("UPDATE articles SET title='Pe&ntilde;a wins' WHERE id='old'")
     assert run(cfg, tmp_path)["items"]["old"]["title"] == "Peña wins"
     assert any("Pe&ntilde;a wins" in text for text in FakeServer.texts)  # no vector is made again
+
+
+# ── deleted stories, for the site's search ───────────────────────────────────
+
+def delete(cfg: ProfileConfig, *ids: str) -> None:
+    for aid in ids:
+        change(cfg, "DELETE FROM enrichments WHERE article_id=?", aid)
+        change(cfg, "DELETE FROM articles WHERE id=?", aid)
+
+
+def files(data: Path) -> dict[str, bytes]:
+    return {p.relative_to(data).as_posix(): p.read_bytes() for p in data.rglob("*") if p.is_file()}
+
+
+def export(cfg: ProfileConfig, tmp_path: Path) -> Path:
+    export_site(cfg, out_dir=str(tmp_path / "site"), private=True)
+    return tmp_path / "site" / "data"
+
+
+def test_search_also_gets_what_the_database_deleted(cfg, tmp_path) -> None:
+    add(cfg, "new", "a")
+    add(cfg, "kept", "a", age=20)
+    add(cfg, "gone", "a", age=100, tags=("chips",), cluster="event")
+    add_t3(cfg, "background", "Man Utd &amp; co", age=100)
+    run(cfg, tmp_path)
+    delete(cfg, "gone", "background")
+    data = export(cfg, tmp_path)
+    before = files(data)
+    assert previous.write_older(cfg, data) == 2
+
+    found = {
+        a["id"]: a
+        for p in (data / "older").glob("*.json")
+        for a in json.loads(p.read_text(encoding="utf-8"))["items"]
+    }
+    when = (_NOW - timedelta(days=100)).isoformat()
+    assert found["gone"] == {
+        "id": "gone", "feed_name": "BBC World News", "url": "https://example.org/gone",
+        "title": "Headline gone", "published_at": when, "fetched_at": when[:10], "tier": "T2",
+        "enrich_summary": "a summary of gone", "tags": ["chips"], "cluster_id": "event", "archived": True,
+    }
+    assert found["background"]["title"] == "Man Utd & co" and "cluster_id" not in found["background"]
+    meta = json.loads((data / "meta.json").read_text(encoding="utf-8"))
+    assert meta.pop("older") == {"months": [when[:7]], "stories": 2}
+    assert meta == json.loads(before["meta.json"])
+    # No other file the screens read has changed.
+    after = files(data)
+    assert {name for name in after if after[name] != before.get(name)} == {"meta.json", f"older/{when[:7]}.json"}
+
+
+def test_search_leaves_out_muted_deleted_stories_and_keeps_saved_ones(cfg, tmp_path) -> None:
+    add(cfg, "new", "a")
+    add(cfg, "crit", "a", age=100, source="Muted Outlet", tier="T1")
+    add(cfg, "src", "a", age=100, source="Muted Outlet")
+    add_t3(cfg, "topic", age=100)
+    change(cfg, "UPDATE enrichments SET tags=? WHERE article_id='topic'", '["Golf"]')
+    add(cfg, "saved", "a", age=100, source="Muted Outlet")
+    run(cfg, tmp_path)
+    delete(cfg, "crit", "src", "topic", "saved")
+    tap(cfg, "m1", None, "mute_source", value="Muted Outlet")
+    tap(cfg, "m2", None, "mute_topic", value="golf")
+    tap(cfg, "s1", "saved", "save")
+    data = export(cfg, tmp_path)
+    assert previous.write_older(cfg, data) == 1
+    [month] = (data / "older").glob("*.json")
+    assert [a["id"] for a in json.loads(month.read_text(encoding="utf-8"))["items"]] == ["crit"]
+    saved = json.loads((data / "saved.json").read_text(encoding="utf-8"))
+    assert saved["total"] == 1 and saved["items"][0]["id"] == "saved"
+
+
+def test_search_gets_nothing_extra_when_nothing_is_deleted_or_it_is_switched_off(cfg, tmp_path) -> None:
+    add(cfg, "old", "a", age=100)
+    data = export(cfg, tmp_path)
+    before = files(data)
+    assert previous.write_older(cfg, data) == 0  # no archive yet
+    assert not Path(cfg.previous.archive).exists()
+    run(cfg, tmp_path)
+    assert previous.write_older(cfg, data) == 0
+    assert files(data) == before
+    delete(cfg, "old")
+    cfg.previous.enabled = False
+    assert previous.write_older(cfg, export(cfg, tmp_path)) == 0
