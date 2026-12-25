@@ -255,7 +255,7 @@ export function SearchScreen() {
             <button type="button" className="chip" aria-pressed={order === "newest"} onClick={() => setOrder("newest")}>Newest</button>
           </div>
           <p className="small" role="status">
-            {found.length} {found.length === 1 ? "story" : "stories"}
+            {!found.length && near.length ? "No story has every word" : `${found.length} ${found.length === 1 ? "story" : "stories"}`}
             {weekOnly && " in the last 7 days"}
             {loading && ". Searching older stories\u2026"}
           </p>
