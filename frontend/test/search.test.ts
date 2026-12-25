@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { olderMegabytes, olderSearch, parseQuery, searchStories, type SearchOrder } from "../src/lib/search.ts";
+import { nearMatches, olderMegabytes, olderSearch, parseQuery, searchStories, type SearchOrder } from "../src/lib/search.ts";
 import type { Article } from "../src/types.ts";
 
 function story(id: string, title: string, more: Partial<Article> = {}): Article {
@@ -177,4 +177,70 @@ test("names written with initials work both ways", () => {
 
 test("a web address is not initials", () => {
   assert.deepEqual(find([story("w", "Posted on x.com today")], "com"), ["w"]);
+});
+
+// Stories with only some of the words.
+const near = (items: Article[], text: string, order: SearchOrder = "best") => {
+  const query = parseQuery(text);
+  return nearMatches(items, query, order, searchStories(items, query, order)).map((a) => a.id);
+};
+
+/** Stories that say "club" and nothing else of note, so that word is common. */
+const filler = Array.from({ length: 8 }, (_, i) => story(`club${i}`, `Club news ${i}`));
+
+test("a question finds stories with some of its words", () => {
+  const sacked = story("sacked", "Rovers sack manager Dana Quill");
+  const garden = story("garden", "Who did the best gardens?");
+  assert.deepEqual(find([sacked, garden], "Who replaced Dana Quill as manager?"), []);
+  // "who" and "as" alone say nothing about a story.
+  assert.deepEqual(near([sacked, garden], "Who replaced Dana Quill as manager?"), ["sacked"]);
+  assert.deepEqual(near([sacked, garden], "who did the"), []);
+  // With the filler gone, one word can be enough.
+  assert.deepEqual(find([sacked, garden], "who is Quill"), []);
+  assert.deepEqual(near([sacked, garden], "who is Quill"), ["sacked"]);
+});
+
+test("a rare word counts for more than common ones", () => {
+  const rare = story("rare", "Zephyr deal signed", { published_at: "2026-11-01T00:00:00Z" });
+  const common = story("common", "Club statement on the club season");
+  assert.equal(near([...filler, common, rare], "zephyr club offer")[0], "rare");
+});
+
+test("full matches come first and are not repeated", () => {
+  const both = story("both", "Zephyr club deal");
+  const one = story("one", "Zephyr deal");
+  const same = story("same", "Zephyr", { cluster_id: "c" });
+  const whole = story("whole", "Zephyr club", { cluster_id: "c" });
+  assert.deepEqual(find([both, one], "zephyr club"), ["both"]);
+  assert.deepEqual(near([both, one], "zephyr club"), ["one"]);
+  // One row per event across the two lists.
+  assert.deepEqual(near([same, whole, one], "zephyr club"), ["one"]);
+});
+
+test("enough full matches, or one word, and there is no second list", () => {
+  const many = Array.from({ length: 5 }, (_, i) => story(`m${i}`, "Zephyr club"));
+  assert.deepEqual(near([...many, story("one", "Zephyr deal")], "zephyr club"), []);
+  assert.deepEqual(near([...many.slice(1), story("one", "Zephyr deal")], "zephyr club"), ["one"]);
+  assert.deepEqual(near([story("v", "Verstappen wins")], "stappen"), []);
+  assert.deepEqual(near([story("v", "Verstappen wins")], ""), []);
+});
+
+test("quoted phrases stay strict", () => {
+  const cut = story("cut", "Fed signals an interest rate cut");
+  const rate = story("rate", "Rate of interest: a cut above the Fed");
+  assert.deepEqual(near([cut, rate], '"interest rate cut" zephyr fed'), ["cut"]);
+  assert.deepEqual(near([cut, rate], '"interest rate cut"'), []);
+  assert.deepEqual(near([rate], '"interest rate cut" fed'), []);
+});
+
+test("the second list is short, and newest reorders only what was chosen", () => {
+  const items = Array.from({ length: 30 }, (_, i) =>
+    story(`s${String(i).padStart(2, "0")}`, "Zephyr", { published_at: `2026-11-${String(i + 1).padStart(2, "0")}T00:00:00Z` }));
+  const older = story("best", "Zephyr deal", { published_at: "2026-09-01T00:00:00Z" });
+  const chosen = near([...items, older], "zephyr deal offer");
+  assert.equal(chosen.length, 20);
+  assert.equal(chosen[0], "best");
+  const newest = near([...items, older], "zephyr deal offer", "newest");
+  assert.deepEqual([...newest].sort(), [...chosen].sort());
+  assert.equal(newest.at(-1), "best");
 });

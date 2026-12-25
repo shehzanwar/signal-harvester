@@ -6,13 +6,14 @@ from __future__ import annotations
 
 import json
 import sys
+from contextlib import closing
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 
 import httpx
 import pytest
 
-from harvester import private_site
+from harvester import previous, private_site
 from harvester.cloudflare_api import CloudflareError, Settings
 from harvester.config import FundName, LibraryConfig, ProfileConfig, load_profile
 from harvester.export import export_site
@@ -37,7 +38,7 @@ def cfg(tmp_path: Path) -> ProfileConfig:
     # Every source read from the internet is off here, whatever the profile says: an
     # upload in a test must not reach a live site or the real output folder.
     for source in (cfg.scores, cfg.house_trades, cfg.senate_trades, cfg.oge_trades,
-                   cfg.company_insiders, cfg.big_funds, cfg.story_trades, cfg.related):
+                   cfg.company_insiders, cfg.big_funds, cfg.story_trades, cfg.related, cfg.previous):
         source.enabled = False
     cfg.libraries = {"x": LibraryConfig(name="L", links={"nytimes.com": "https://lib.example.org"})}
     db = Database.from_config(cfg)
@@ -328,11 +329,32 @@ def test_trades_on_stories_are_matched_only_when_switched_on(cfg, cloud, tmp_pat
     assert _deploy(cfg, tmp_path) == 0 and asked == [tmp_path / "work" / "data"]
 
 
-@pytest.mark.parametrize("name", ["insiders.json", "funds.json", "story_trades.json"])
+def test_the_upload_takes_deleted_stories_and_goes_on_without_them(cfg, cloud, tmp_path, caplog) -> None:
+    cfg.previous.enabled = True
+    cfg.previous.archive = str(tmp_path / "archive.db")
+    with closing(previous.Archive(Path(cfg.previous.archive))) as archive:
+        archive.con.execute(
+            "INSERT INTO stories (id, hash, model, day, published, title, outlet, url, summary, names, tags,"
+            " tier, event, vec) VALUES ('gone','h','m','2026-08-01','2026-08-01T10:00:00Z','Gone','BBC',"
+            "'https://example.org/gone','s','[]','[]','T2','gone',x'00')"
+        )
+        archive.con.commit()
+    assert _deploy(cfg, tmp_path) == 0
+    month = tmp_path / "work" / "stage" / "dist" / "data" / "older" / "2026-08.json"
+    assert json.loads(month.read_text(encoding="utf-8"))["total"] == 1
+
+    Path(cfg.previous.archive).write_text("not a database", encoding="utf-8")
+    cloud["uploads"].clear()
+    assert _deploy(cfg, tmp_path) == 0 and cloud["uploads"] == ["app"]
+    assert "no deleted stories for search this time" in caplog.text
+    assert not month.exists()
+
+
+@pytest.mark.parametrize("name", ["insiders.json", "funds.json", "story_trades.json", "older"])
 def test_insiders_and_funds_never_go_to_the_public_demo(tmp_path: Path, name: str) -> None:
     (tmp_path / "data").mkdir()
     (tmp_path / "data" / name).write_text("{}", encoding="utf-8")
-    with pytest.raises(PublishError, match=name):
+    with pytest.raises(PublishError, match=f"holds {name}"):
         publish_data(tmp_path, push=False)
 
 

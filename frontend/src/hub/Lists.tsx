@@ -7,7 +7,7 @@ import { IS_PRIVATE } from "../lib/session";
 import { clearPhone, offlineReport, useEdition } from "../lib/edition";
 import { at } from "../lib/home";
 import { blindspots } from "../lib/lookback";
-import { olderMegabytes, olderSearch, parseQuery, searchStories, type SearchOrder } from "../lib/search";
+import { nearMatches, olderMegabytes, olderSearch, parseQuery, searchStories, type SearchOrder } from "../lib/search";
 import { Back, Empty, Title } from "./chrome";
 import { useHub } from "./context";
 import { when } from "./format";
@@ -197,7 +197,8 @@ export function SearchScreen() {
   const { searchWeek, searchAll, searchOlder, setSearchOlder, older, months } = hub;
   // The local dashboard has a search server: what it has loaded is what there is.
   const local = !IS_STATIC_MODE;
-  const oldest = local ? undefined : months[months.length - 1];
+  const deleted = hub.meta?.older;
+  const oldest = local ? undefined : [...months, ...(deleted?.months ?? [])].sort()[0];
 
   const inWeek = useMemo(
     () => (local ? [] : searchStories(searchWeek, query, order)),
@@ -225,6 +226,17 @@ export function SearchScreen() {
   const loading = everywhere && older.pending && !noSignal;
   // Nothing older is here, whether or not it was asked for.
   const weekOnly = !local && (!everywhere || (noSignal && !older.items.length));
+  // Older stories are on their way, or will be once the typing stops.
+  const coming = loading || (!!oldest && !everywhere && online && hub.weekLoaded && !inWeek.length);
+
+  // Stories with only some of the words, when few have them all. Worked out after
+  // a pause, so typing stays quick, and not while older ones are coming, which
+  // would reorder the list under the reader's thumb.
+  const paused = useDebouncedValue(typed, 250) === typed;
+  const near = useMemo(
+    () => (local || coming || !paused ? [] : nearMatches(everywhere ? pool : searchWeek, query, order, found)),
+    [local, coming, paused, everywhere, pool, searchWeek, query, order, found],
+  );
 
   return (
     <>
@@ -259,16 +271,23 @@ export function SearchScreen() {
               Try again
             </button>
           )}
-          {!found.length && !loading && <p className="small">Try fewer words, or a name or tag.</p>}
+          {!found.length && !near.length && !coming && paused && <p className="small">Try fewer words, or a name or tag.</p>}
           {found.slice(0, limit).map((a) => <Row key={a.id} article={a} />)}
           {found.length > limit && <More onClick={() => setLimit((n) => n + PAGE)}>{found.length - limit} more</More>}
           {oldest && !everywhere && online && (
             <div className="end">
               <button type="button" className="outline" onClick={() => setSearchOlder("on")}>
-                Search older stories, back to {monthName(oldest)} · {olderMegabytes((hub.meta?.total_articles ?? 0) - searchWeek.length)}{"\u00a0"}MB
+                Search older stories, back to {monthName(oldest)} ·{" "}
+                {olderMegabytes((hub.meta?.total_articles ?? 0) - searchWeek.length + (deleted?.stories ?? 0))}{"\u00a0"}MB
               </button>
             </div>
           )}
+        </section>
+      )}
+      {near.length > 0 && (
+        <section className="sec">
+          <h2>Stories with some of these words</h2>
+          {near.map((a) => <Row key={a.id} article={a} />)}
         </section>
       )}
     </>

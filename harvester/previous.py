@@ -10,7 +10,8 @@ demo never has the file; publish.py refuses a folder that holds one. `fill` is t
 first run, by hand.
 
 Both also keep the Background stories about the owner's follows for a year, in the
-table `followed` of the same file, for a later search. Nothing on the site reads it.
+table `followed` of the same file. Previous coverage does not read them. `write_older`
+gives the site's search the stories in either table that the main database has deleted.
 """
 from __future__ import annotations
 
@@ -598,6 +599,76 @@ def write(cfg: ProfileConfig, out: Path, *, now: datetime | None = None) -> dict
         # Also when the above failed, so that no story is lost to it.
         _follow_safely(cfg, data, deadline)
     return found
+
+
+# ── deleted stories, for search ──────────────────────────────────────────────
+
+# publish.py refuses a folder of this name.
+OLDER = "older"
+
+
+def write_older(cfg: ProfileConfig, data: Path) -> int:
+    """Write data/older/YYYY-MM.json: the stories the archive keeps that this export no
+    longer has, so the private site's search still finds them. No other screen reads
+    them. Runs after the export. Returns how many there are."""
+    path = archive_path(cfg)
+    if not cfg.previous.enabled or not path.is_file():
+        return 0
+
+    def read(file: Path) -> Any:
+        return json.loads(file.read_text(encoding="utf-8"))
+
+    def save(file: Path, found: Any) -> None:
+        file.write_text(json.dumps(found, ensure_ascii=False, separators=(",", ":")), encoding="utf-8")
+
+    # What search covers already.
+    files = (data / "index-7d.json", *(data / "archive").glob("*.json"))
+    seen = {a["id"] for f in files for a in read(f)["items"]}
+    personal = read(data / "personal.json")
+    sources, tags = set(personal["mutes"]["sources"]), set(personal["mutes"]["tags"])
+    saved = set(personal.get("saved", []))
+
+    columns = "id, day, published, title, outlet, url, summary, tags, tier, event"
+    # Opened read only: nothing is created or changed.
+    with closing(sqlite3.connect(f"{path.resolve().as_uri()}?mode=ro", uri=True, timeout=30)) as con:
+        rows = con.execute(
+            f"SELECT {columns} FROM stories UNION ALL SELECT {columns} FROM followed ORDER BY published DESC"
+        ).fetchall()
+
+    months: dict[str, list[dict[str, Any]]] = {}
+    kept: list[dict[str, Any]] = []
+    for story, day, published, title, outlet, url, summary, tagged, tier, event in rows:
+        if story in seen:
+            continue
+        seen.add(story)
+        card = {
+            "id": story, "feed_name": outlet, "url": url, "title": decode_codes(title),
+            "published_at": published, "fetched_at": day, "tier": tier, "enrich_summary": summary,
+            "tags": json.loads(tagged), "archived": True,
+        }
+        if event != story:
+            card["cluster_id"] = event
+        # A saved story stays on the Saved screen, muted or not.
+        if story in saved:
+            kept.append(card)
+        # As everywhere else, a mute hides all but a Critical story.
+        if tier != "T1" and (outlet in sources or any(normalise(t) in tags for t in card["tags"])):
+            continue
+        months.setdefault(day[:7], []).append(card)
+
+    total = sum(len(items) for items in months.values())
+    if months:
+        (data / OLDER).mkdir(exist_ok=True)
+        for month, items in months.items():
+            save(data / OLDER / f"{month}.json", {"total": len(items), "items": items})
+        # Last, so the site never looks for a file that was not written.
+        meta = read(data / "meta.json")
+        meta["older"] = {"months": sorted(months, reverse=True), "stories": total}
+        save(data / "meta.json", meta)
+    if kept:
+        held = read(data / "saved.json")["items"] + kept
+        save(data / "saved.json", {"total": len(held), "items": held})
+    return total
 
 
 def fill(cfg: ProfileConfig, *, now: datetime | None = None) -> int:

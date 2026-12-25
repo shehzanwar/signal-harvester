@@ -6,6 +6,8 @@ import type { Article } from "../types";
 export type SearchOrder = "best" | "newest";
 
 interface Term {
+  /** The word as typed. */
+  word: string;
   /** What every way of matching begins with: a story without it is passed over at once. */
   stem: string;
   /** Whole words that count as this one: itself and its simple plural or singular. */
@@ -63,7 +65,7 @@ function term(word: string): Term {
   const all = forms(word);
   let shared = word;
   for (const form of all) while (!form.startsWith(shared)) shared = shared.slice(0, -1);
-  return { stem: ` ${shared}`, whole: all.map((f) => ` ${f} `), start: word.length > 2 ? ` ${word}` : "" };
+  return { word, stem: ` ${shared}`, whole: all.map((f) => ` ${f} `), start: word.length > 2 ? ` ${word}` : "" };
 }
 
 /** Null when there is nothing to search for: nothing typed, only symbols, or one letter. */
@@ -140,6 +142,99 @@ function score(p: Prepared, query: Query): number {
   return total;
 }
 
+/** What newness and importance add to a story's score. */
+function lift(a: Article, p: Prepared, newest: number): number {
+  const age = Math.max(0, newest - p.at) / 86_400_000;
+  return NEWNESS * 0.5 ** (age / HALF_LIFE_DAYS) + (TIER_LIFT[a.tier] ?? 0);
+}
+
+/** With fewer full matches than this, stories with only some of the words are listed too. */
+export const FEW = 5;
+const NEAR_MOST = 20;
+/** Words past this many are left aside, so that pasted text doesn't stall a phone. */
+const NEAR_WORDS = 30;
+
+// Question and filler words. They are ignored when only some words have to match.
+const FILLER = new Set(
+  ("a an the and or of to in on at for from by with about as into up around " +
+    "who what when where which why how is are was were be been do does did " +
+    "has have had will would can could it its itself this that these those " +
+    "there their they i my me you your s t ever now since much many happen happened").split(" "),
+);
+
+/** How often a story has a word: a whole word counts 1, a word's beginning half. */
+function count(text: string, term: Term): number {
+  let n = 0;
+  for (let at = text.indexOf(term.stem); at >= 0; at = text.indexOf(term.stem, at + 1)) {
+    if (term.whole.some((f) => text.startsWith(f, at))) n += 1;
+    else if (term.start && text.startsWith(term.start, at)) n += 0.5;
+  }
+  return n;
+}
+
+/**
+ * Stories with some of the words, for a search that few stories match in full
+ * (those are passed as `full` and left out). Ranked by BM25, so a rare word
+ * counts for more than a common one. Every quoted phrase is still required. One
+ * per event, the best ones only; "newest" reorders the ones chosen.
+ */
+export function nearMatches(
+  articles: readonly Article[],
+  query: Query | null,
+  order: SearchOrder,
+  full: readonly Article[],
+): Article[] {
+  if (!query || full.length >= FEW) return [];
+  const words = query.words.filter((t) => !FILLER.has(t.word)).slice(0, NEAR_WORDS);
+  // One word typed is matched in full or not at all.
+  if (!words.length || (query.words.length === 1 && !query.phrases.length)) return [];
+
+  const inStories = words.map(() => 0);
+  const found: { a: Article; p: Prepared; times: number[]; length: number }[] = [];
+  let lengths = 0;
+  let newest = 0;
+  for (const a of articles) {
+    const p = prepare(a);
+    newest = Math.max(newest, p.at);
+    let times: number[] | null = null;
+    for (let i = 0; i < words.length; i++) {
+      const n = p.all.includes(words[i].stem) ? count(p.all, words[i]) : 0;
+      if (!n) continue;
+      times ??= words.map(() => 0);
+      times[i] = n;
+      inStories[i]++;
+    }
+    if (times && query.phrases.every((f) => p.title.includes(f) || p.tags.includes(f) || p.rest.includes(f))) {
+      const length = p.all.split(" ").length;
+      lengths += length;
+      found.push({ a, p, times, length });
+    }
+  }
+
+  // A word no story has weighs nothing.
+  const weights = inStories.map((n) => (n ? Math.log(1 + (articles.length - n + 0.5) / (n + 0.5)) : 0));
+  const taken = new Set(full.map((a) => a.cluster_id || a.id));
+  const events = new Map<string, { a: Article; rank: number; at: number }>();
+  for (const { a, p, times, length } of found) {
+    const key = a.cluster_id || a.id;
+    if (taken.has(key)) continue;
+    // BM25 with its usual constants, k = 1.2 and b = 0.75.
+    const long = 1.2 * (0.25 + (0.75 * length * found.length) / lengths);
+    // A tenth of the lift full matches get for being new or important.
+    let rank = 0.1 * lift(a, p, newest);
+    for (let i = 0; i < times.length; i++) {
+      if (times[i]) rank += (weights[i] * times[i] * 2.2) / (times[i] + long);
+    }
+    const before = events.get(key);
+    if (!before || rank > before.rank || (rank === before.rank && p.at > before.at)) {
+      events.set(key, { a, rank, at: p.at });
+    }
+  }
+  const best = [...events.values()].sort((x, y) => y.rank - x.rank || y.at - x.at).slice(0, NEAR_MOST);
+  if (order === "newest") best.sort((x, y) => y.at - x.at || y.rank - x.rank);
+  return best.map((e) => e.a);
+}
+
 /**
  * One story per event: the best match of its cluster. `keepAll` is for results
  * the PC already matched (the local dashboard): none are dropped, only ordered.
@@ -161,8 +256,7 @@ export function searchStories(
       if (!keepAll) continue;
       found = 0;
     }
-    const age = Math.max(0, newest - p.at) / 86_400_000;
-    const rank = found + NEWNESS * 0.5 ** (age / HALF_LIFE_DAYS) + (TIER_LIFT[a.tier] ?? 0);
+    const rank = found + lift(a, p, newest);
     const key = a.cluster_id || a.id;
     const held = events.get(key);
     if (!held || rank > held.rank || (rank === held.rank && p.at > held.at)) events.set(key, { a, rank, at: p.at });

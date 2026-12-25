@@ -292,10 +292,18 @@ run carries on.
 The older stories are kept for a year in `output/related/archive.db`, including ones the
 story database has since deleted, so keep it in the backup.
 
-The same file keeps Background stories about your follows for a year, for a search planned
-later; nothing on the site shows them, and unfollowing does not delete them. Their text is
-saved on every upload and by `previous-fill`, even if the model fails; a missing vector is
-made on a later run.
+The same file keeps Background stories about your follows for a year; unfollowing does not
+delete them. Their text is saved on every upload and by `previous-fill`, even if the model
+fails; a missing vector is made on a later run.
+
+**In search.** Stories in this file that the database has deleted stay searchable on the
+private site. They go up as `data/older/`, one file a month, read only when a search goes
+past the last 7 days. Muted ones are left out unless Critical, no other list or count
+includes them (a saved one stays on the Saved screen), and publishing to the public site
+refuses them. If the file can't be read, the upload goes on without them.
+
+Search lists the stories with every word first. When fewer than five have them all, up to
+20 with only some of the words follow, rarer words counting for more.
 
 Fill it once by hand before the first upload (about 10 minutes; safe to stop and run
 again):

@@ -86,6 +86,10 @@ export const api = {
   archive: (month: string): Promise<ArticlesResponse> =>
     getStatic<ArticlesResponse>(`archive/${month}.json`),
 
+  // Private site: one month of stories the database has deleted, for search only.
+  older: (month: string): Promise<ArticlesResponse> =>
+    getStatic<ArticlesResponse>(`older/${month}.json`),
+
   // Static only: older T1 cards for "On This Day".
   memories: (): Promise<ArticlesResponse> =>
     getStatic<ArticlesResponse>("memories.json"),
