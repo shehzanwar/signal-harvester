@@ -6,12 +6,12 @@ How the daily run works, what happens when something fails, and how each site is
 
 `scripts\publish.cmd` runs once a day from Windows Task Scheduler:
 
-1. **Update the code.** `update-code` pulls the latest `main`, only as a fast-forward and only from a clean checkout of `main`. Otherwise it logs a warning and the run uses the code it has. It never installs packages.
+1. **Update the code.** `update-code` pulls the latest `main`, only as a fast-forward and only from a clean checkout of `main`. Otherwise it logs a warning and the run uses the code it has. It never installs packages. Then `run-alert started` cancels today's "not started" alert ([Missed-run alert](#missed-run-alert)).
 2. **Collect feedback** from the private site (`pull-taps`).
 3. **Start the model server** if it isn't answering ([ensure_llamaserver.ps1](../scripts/ensure_llamaserver.ps1)), waiting up to 2 minutes for the model to load.
 4. **Run the pipeline,** then stop the server if step 3 started it, which frees the GPU. A server you started by hand is left alone.
 5. **Publish the demo's data** to the `data-briefing` branch.
-6. **Upload the private site,** if it is set up.
+6. **Upload the private site,** if it is set up. If that worked, `run-alert finished` cancels today's alerts and sets the next ones.
 7. **Back up** the database and private files to Google Drive, if set up ([backup.md](backup.md)).
 
 If today's run already finished, steps 3 and 4 are skipped. `HARVESTER_FORCE=1` overrides that.
@@ -47,6 +47,8 @@ Each run writes its own files in `logs\`, such as `pipeline-run-<time>.log` and 
 | The prompt nears the context limit | A warning at 90% of `num_ctx` |
 | A score or trade source is down | The rest of the private site still uploads |
 | The run is repeated | Stories already stored are not duplicated or summarized again |
+| The PC is off, asleep or signed out, or the run stops partway | The [missed-run alert](#missed-run-alert) arrives, if it is set up |
+| ntfy can't be reached when the run sets or cancels that alert | The run carries on. An alert already held stays, so you may get a false alarm |
 
 **Redo failed stories:** `python -m harvester backfill --status failed_llm`. Only stories whose text is still stored can be redone, 7 days by default. The old summary stays until the new one is saved.
 
@@ -62,6 +64,29 @@ Both are optional and set in `.env`.
 - **`DISCORD_BRIEFING_WEBHOOK_URL`**: a short written briefing after each run with new stories, and a separate alert for a new Critical story with a social score above 500.
 
 `python -m harvester run` reads `.env`, so a test run posts to the real channels. Set both to empty for that run to prevent it.
+
+### Missed-run alert
+
+The alerts above are sent by the PC, so a PC that is off says nothing. This one is written in advance: ntfy holds it and sends it at its time unless a run cancels it. It needs `NTFY_TOPIC` and a time in `.env` (this PC's time, `HH:MM`). It is off until you set one.
+
+| Setting | Alert | When it arrives |
+|---|---|---|
+| `SH_RUN_ALERT_AT`, for example `07:15` | "The morning run hasn't finished" | No run finished, or the private site didn't upload |
+| `SH_START_ALERT_AT`, for example `06:12` | "The morning run hasn't started", urgent. Its text names a 6:29 pilot deadline | `publish.cmd` didn't start |
+
+After a good run, alerts are held for the next two mornings. After two missed mornings no more are held until a run finishes. A run more than three hours before an alert's time, say just after midnight, leaves that morning's alert held.
+
+Only `scripts\publish.cmd` uses it. By hand:
+
+| Command | What it does |
+|---|---|
+| `python -m harvester run-alert test` | Sends a message that arrives in 2 minutes |
+| `python -m harvester run-alert finished` | Holds the next alerts now, if a run finished today. It starts no news run |
+| `python -m harvester run-alert off` | Cancels everything held, for a holiday or a day off. The next good run holds alerts again |
+
+**Turning it off:** empty the setting, then run `run-alert off`, or an alert already held may still arrive. If you keep the other alert, run `run-alert finished` to hold it again.
+
+**What it won't catch:** ntfy being down, the phone being offline or silenced, or a run that finishes with poor results. Let the ntfy app's urgent alerts through Do Not Disturb. Its log files are `logs\run-alert-started-<time>.log` and `run-alert-finished-<time>.log`.
 
 ## What is kept
 

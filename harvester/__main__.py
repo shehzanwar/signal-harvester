@@ -125,6 +125,13 @@ def main() -> None:
         help="Exit 0 if today's run already completed (used by publish.cmd to skip duplicate runs), else 1",
     )
 
+    # run-alert
+    alert_p = sub.add_parser(
+        "run-alert",
+        help="The held phone alert for a morning run that never started or finished (see docs/operations.md)",
+    )
+    alert_p.add_argument("action", choices=["started", "finished", "off", "test"])
+
     # eval
     ev = sub.add_parser("eval", help="Run golden-set evaluation")
     ev.add_argument(
@@ -396,6 +403,12 @@ def _run_command(args: argparse.Namespace) -> None:
             return
         print(f"[{cfg.profile}] No completed run yet today.")
         sys.exit(1)
+
+    # ── run-alert ────────────────────────────────────────────────────────────
+    if args.command == "run-alert":
+        from harvester import run_alert
+
+        sys.exit(run_alert.run(args.action, args.profile))
 
     # ── run ──────────────────────────────────────────────────────────────────
     if args.command == "run":

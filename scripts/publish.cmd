@@ -58,6 +58,10 @@ IF NOT EXIST "logs" MKDIR "logs" >NUL 2>&1
 python -m harvester update-code >> "logs\update-%LOGSTAMP%.log" 2>&1
 IF ERRORLEVEL 10 IF NOT "%SH_RELAUNCHED%"=="1" (SET SH_RELAUNCHED=1& CALL "%~f0" %*& EXIT /B)
 
+REM The missed-run alert (docs\operations.md): the run has started, so cancel today's
+REM "not started" alert. It gives up after 5 seconds and never stops the run.
+python -m harvester --profile "%PROFILE%" run-alert started >> "logs\run-alert-started-%LOGSTAMP%.log" 2>&1
+
 REM Feedback and follow taps from the private site. A failure here is harmless:
 REM the taps wait on the site for the next run.
 python -m harvester --profile "%PROFILE%" pull-taps >> "logs\taps-%LOGSTAMP%.log" 2>&1
@@ -172,7 +176,11 @@ REM not fail the run. Does nothing until Cloudflare is set up in .env.
 ECHO.
 ECHO Uploading the private site... (log: logs\private-site-%LOGSTAMP%.log)
 python -m harvester --profile "%PROFILE%" private-deploy >> "logs\private-site-%LOGSTAMP%.log" 2>&1
-IF ERRORLEVEL 1 ECHO Private site upload failed. See the log.
+REM Save it now, as above. A crash gives a negative code, which IF ERRORLEVEL 1 misses.
+SET DEPLOY_RC=%ERRORLEVEL%
+IF NOT "%DEPLOY_RC%"=="0" ECHO Private site upload failed. See the log.
+REM Only a good upload stands today's alerts down and holds the next ones (30 seconds at most).
+IF "%DEPLOY_RC%"=="0" python -m harvester --profile "%PROFILE%" run-alert finished >> "logs\run-alert-finished-%LOGSTAMP%.log" 2>&1
 REM The private briefing for your AI assistant reads what the upload above just made.
 REM It does nothing unless agent_briefing is on in the profile.
 python -m harvester --profile "%PROFILE%" agent-briefing >> "logs\agent-briefing-%LOGSTAMP%.log" 2>&1 || ECHO Agent briefing failed. See the log.
