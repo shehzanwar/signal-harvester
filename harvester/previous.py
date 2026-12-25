@@ -26,6 +26,7 @@ from typing import Any
 from harvester import related
 from harvester.config import ProfileConfig
 from harvester.embed import EmbeddingError, pack_vector, recipe_model, unpack_vector
+from harvester.export import decode_codes
 from harvester.follows import normalise
 from harvester.names import Tidier
 from harvester.personal import load_state, profile_follows
@@ -443,7 +444,7 @@ def build(archive: Archive, data: _Input, listed: Mapping[str, Sequence[str]]) -
             events.add(item["event"])
             shown.append(old)
             items[old] = {
-                "title": item["title"], "outlet": item["outlet"], "date": item["published"],
+                "title": decode_codes(item["title"]), "outlet": item["outlet"], "date": item["published"],
                 "url": item["url"], "summary": item["summary"], "tier": item["tier"], "tags": item["tags"],
             }
         if shown:

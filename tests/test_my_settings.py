@@ -142,6 +142,17 @@ def test_local_dashboard_shows_follows_and_hides_mutes(tmp_path: Path) -> None:
     assert state.muted_sources >= {"UN News"} and "crypto" in state.muted_tags
 
 
+def test_local_dashboard_headlines_have_no_html_codes(tmp_path: Path) -> None:
+    cfg = _mine(tmp_path)
+    db = Database.from_config(cfg)
+    db.init_schema()
+    _story(db, 1, "DW World", [], "T3")
+    with db._conn() as con:
+        con.execute("UPDATE articles SET title='Pe&ntilde;a wins'")
+    [item] = TestClient(build_app(cfg)).get("/api/articles").json()["items"]
+    assert item["title"] == "Peña wins"
+
+
 @pytest.mark.parametrize("own", [True, False])
 def test_the_folder_in_my_settings_wins_over_the_env(tmp_path: Path, monkeypatch, own: bool) -> None:
     mine, env = tmp_path / "mine", tmp_path / "env"
