@@ -296,6 +296,17 @@ class RelatedConfig(BaseModel):
     budget_secs: int = Field(default=100, ge=0)
 
 
+class EventsConfig(BaseModel):
+    """One event, one story (harvester/events.py), private site only. Needs `related`,
+    whose vectors it reads. Not part of the audit's captured settings."""
+    enabled: bool = False
+    # Raw cosine similarity two groups of reports need, on average over every pair.
+    # Chosen with scripts/event_pairs.py.
+    floor: float = Field(default=0.61, gt=0, le=1)
+    # All of it, inside the upload, stops after this long.
+    budget_secs: int = Field(default=20, ge=0)
+
+
 class PreviousConfig(BaseModel):
     """Previous coverage (harvester/previous.py), private site only. Uses the model and
     server in `embeddings`. Not part of the audit's captured settings."""
@@ -387,6 +398,7 @@ class ProfileConfig(BaseModel):
     big_funds: BigFundsConfig = Field(default_factory=BigFundsConfig)
     story_trades: StoryTradesConfig = Field(default_factory=StoryTradesConfig)
     related: RelatedConfig = Field(default_factory=RelatedConfig)
+    events: EventsConfig = Field(default_factory=EventsConfig)
     previous: PreviousConfig = Field(default_factory=PreviousConfig)
     backup: BackupConfig = Field(default_factory=BackupConfig)
     agent_briefing: AgentBriefingConfig = Field(default_factory=AgentBriefingConfig)

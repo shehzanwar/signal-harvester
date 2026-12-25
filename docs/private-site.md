@@ -280,6 +280,33 @@ What you read stays on each device, in the browser's storage. "Less like this" r
 story from it and "Reset learning" in Settings clears it. To switch the whole thing off,
 set `related.enabled: false` and upload again.
 
+## One event, one story (optional, off)
+
+The app shows several reports of one event as one story. Without this switch it joins
+them by shared words, in the pipeline and again in the app. With `events.enabled: true`,
+`private-deploy` does it once, by meaning: right after Related stories, whose vectors it
+reuses, it groups the week's reports and writes the result into the cards. Two groups are
+joined when their reports are at least `events.floor` alike on average and most of them
+share a name or a number.
+
+It needs `related.enabled: true`, starts no server and stops after 20 seconds. If it
+can't finish, the cards are left alone and the app groups them itself, as it does for the
+public demo, older months and an edition saved before the switch.
+
+`scripts/event_pairs.py` measures it against today's grouping on story pairs labelled by
+hand. Run it with the switch off, after a normal upload:
+
+```powershell
+.venv\Scripts\python.exe scripts\event_pairs.py pool    # picks 150 pairs
+.venv\Scripts\python.exe scripts\event_pairs.py label   # asks you about each one
+.venv\Scripts\python.exe scripts\event_pairs.py score --final
+```
+
+Switch it on only when that says PASS: at most 1 in 20 joins wrong, and at least as many
+repeats found as today. It has not passed yet. On the public demo's stories of December
+18 to 24, 2026, 12 of its 69 joins were wrong and it found 57 of 72 repeats; the app's
+own grouping had 27 of 77 wrong and found 50.
+
 ## Previous coverage (optional)
 
 With `previous.enabled: true`, `private-deploy` adds up to 3 older Critical or Notable

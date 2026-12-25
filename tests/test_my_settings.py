@@ -321,8 +321,9 @@ def test_doctor_scrubs_the_home_folder() -> None:
 # ── The author's daily run is unchanged ───────────────────────────────────────
 
 # Computed with the code on main (64575f8), before this change.
+# _LOADED was made again when `events` was added to the settings: without it the value was the same.
 _PROFILE_FILE = "832c990a11ed09b7d9bb7c7f9140c6aff1706b0f1c581037a519ae81c0c6d0fe"
-_LOADED = "887bbabe9e50e64fc0e980553590b9033442c820bd72c12147da6faea9f72601"
+_LOADED = "717611b8284e32926e19190f7160a82333aa7d55e7ded050574b0b1741b7c9e5"
 _PINS = {
     "code_sha256": "bb21d52151a3d784b5b0735a93c685a6ec015efd997099083053ded341a075f2",
     "config_sha256": "a32c810ed984336823013483f865c9ed81f236c5d5991d5067bfad9f9b3857d4",

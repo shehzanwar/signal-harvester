@@ -21,7 +21,7 @@ from urllib.parse import urlsplit
 
 import httpx
 
-from harvester import previous, related
+from harvester import events, previous, related
 from harvester.cloudflare_api import Api, CloudflareError, Settings
 from harvester.config import ProfileConfig
 from harvester.disclosures import cabinet, senate, story_trades, traders
@@ -428,6 +428,17 @@ def _add_related(cfg: ProfileConfig, data: Path) -> None:
         print(f"  (no related stories this time: {exc})")
 
 
+def _add_events(cfg: ProfileConfig, data: Path) -> None:
+    """One story per event. After related stories, which makes the vectors; never stops the upload."""
+    if not cfg.events.enabled:
+        return
+    try:
+        events.write(cfg, data)
+    except Exception as exc:  # the app groups the stories itself, as it did before
+        log.warning("private_site: no event list this time: %s", exc)
+        print(f"  (no event list this time; the app groups the stories itself: {exc})")
+
+
 def _add_previous(cfg: ProfileConfig, data: Path) -> None:
     """Older stories that led up to each one. After related stories; never stops the upload."""
     if not cfg.previous.enabled:
@@ -492,6 +503,7 @@ def deploy(
             _add_story_trades(cfg, data)
             _add_funds(cfg, data)
             _add_related(cfg, data)
+            _add_events(cfg, data)
             _add_previous(cfg, data)
             _add_older(cfg, data)
             dist = build_frontend()
