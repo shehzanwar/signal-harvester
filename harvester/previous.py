@@ -8,11 +8,15 @@ stay after the main database deletes them. The main database is only read.
 Only harvester/private_site.py calls `write`, after related stories, so the public
 demo never has the file; publish.py refuses a folder that holds one. `fill` is the
 first run, by hand.
+
+Both also keep the Background stories about the owner's follows for a year, in the
+table `followed` of the same file, for a later search. Nothing on the site reads it.
 """
 from __future__ import annotations
 
 import hashlib
 import json
+import logging
 import math
 import sqlite3
 import time
@@ -21,16 +25,19 @@ from contextlib import closing
 from dataclasses import dataclass
 from datetime import UTC, date, datetime, timedelta
 from pathlib import Path
+from types import SimpleNamespace
 from typing import Any
 
 from harvester import related
 from harvester.config import ProfileConfig
 from harvester.embed import EmbeddingError, pack_vector, recipe_model, unpack_vector
 from harvester.export import decode_codes
-from harvester.follows import normalise
+from harvester.follows import Follow, Matcher, normalise, passing
 from harvester.names import Tidier
 from harvester.personal import load_state, profile_follows
 from harvester.store.db import Database
+
+log = logging.getLogger(__name__)
 
 NAME = "previous.json"
 MOST = 3
@@ -148,12 +155,14 @@ class Archive:
     def __init__(self, path: Path) -> None:
         path.parent.mkdir(parents=True, exist_ok=True)
         self.con = sqlite3.connect(path, timeout=30)
+        columns = (
+            "id TEXT PRIMARY KEY, hash TEXT NOT NULL, model TEXT NOT NULL, "
+            + ", ".join(f"{c} TEXT NOT NULL" for c in _META)
+        )
         with self.con:
-            self.con.execute(
-                "CREATE TABLE IF NOT EXISTS stories (id TEXT PRIMARY KEY, hash TEXT NOT NULL,"
-                " model TEXT NOT NULL, " + ", ".join(f"{c} TEXT NOT NULL" for c in _META)
-                + ", vec BLOB NOT NULL)"
-            )
+            self.con.execute(f"CREATE TABLE IF NOT EXISTS stories ({columns}, vec BLOB NOT NULL)")
+            # A table of its own, so that nothing in previous coverage can read these.
+            self.con.execute(f"CREATE TABLE IF NOT EXISTS followed ({columns}, vec BLOB)")
             self.con.execute("CREATE INDEX IF NOT EXISTS stories_day ON stories (day)")
             self.con.execute(
                 "CREATE TABLE IF NOT EXISTS lists (id TEXT PRIMARY KEY, hash TEXT NOT NULL,"
@@ -209,6 +218,44 @@ class Archive:
             self.con.execute("DELETE FROM stories WHERE day < ?", (oldest,))
             self.con.executemany("DELETE FROM stories WHERE id=?", [(i,) for i in demoted])
 
+    def keep(self, entries: Sequence[Entry], gone: Iterable[str], oldest: str) -> None:
+        """Save the text of followed stories. The vector stays empty until it is made,
+        and is emptied again when the embedded text or the model changes."""
+        columns = ("id", "hash", "model", *_META)
+        model = recipe_model(related.RECIPE)
+        with self.con:
+            self.con.execute("DELETE FROM followed WHERE day < ?", (oldest,))
+            self.con.executemany("DELETE FROM followed WHERE id=?", [(i,) for i in gone])
+            self.con.executemany(
+                f"INSERT INTO followed ({', '.join(columns)}) VALUES ({','.join('?' * len(columns))})"
+                f" ON CONFLICT (id) DO UPDATE SET {', '.join(f'{c}=excluded.{c}' for c in columns[1:])},"
+                " vec = CASE WHEN hash=excluded.hash AND model=excluded.model THEN vec END",
+                [(e.id, e.hash, model, *e.meta) for e in entries],
+            )
+
+    def followed_ids(self) -> set[str]:
+        return {i for (i,) in self.con.execute("SELECT id FROM followed")}
+
+    def unmade(self) -> list[related.Story]:
+        """Followed stories without a vector, oldest first. Read from the stored text,
+        as the main database may have deleted them."""
+        rows = self.con.execute(
+            "SELECT id, title, summary FROM followed WHERE vec IS NULL OR model != ? ORDER BY day, published, id",
+            (recipe_model(related.RECIPE),),
+        )
+        return [related._story({"id": i, "title": t, "enrich_summary": s}) for i, t, s in rows]
+
+    def add_blobs(self, rows: Iterable[tuple[str, bytes]]) -> None:
+        """(id, vector) for followed stories."""
+        model = recipe_model(related.RECIPE)
+        with self.con:
+            self.con.executemany(
+                "UPDATE followed SET vec=?, model=? WHERE id=?", [(blob, model, i) for i, blob in rows]
+            )
+
+    def add_vectors(self, stories: Sequence[related.Story], vectors: Sequence[Sequence[float]]) -> None:
+        self.add_blobs((s.id, pack_vector(v)) for s, v in zip(stories, vectors, strict=True))
+
     def details(self, ids: Iterable[str]) -> dict[str, dict[str, Any]]:
         wanted = list(ids)
         found: dict[str, dict[str, Any]] = {}
@@ -256,6 +303,9 @@ class _Input:
     start: str
     oldest: str
     hidden: Callable[[str, Iterable[str]], bool]
+    # Every story in the main database, and the follows in use.
+    entries: list[Entry]
+    follows: list[Follow]
 
 
 def _load(cfg: ProfileConfig, now: datetime) -> _Input:
@@ -281,6 +331,8 @@ def _load(cfg: ProfileConfig, now: datetime) -> _Input:
         start=start,
         oldest=(day - timedelta(days=KEEP_DAYS)).isoformat(),
         hidden=hidden,
+        entries=entries,
+        follows=state.active(),
     )
 
 
@@ -320,6 +372,67 @@ def _update_archive(
         print(f"Archive: {len(todo)} older stories to embed.")
     related._embed(cfg, archive, todo, deadline, report)
     return len(todo)
+
+
+# ── followed stories ─────────────────────────────────────────────────────────
+
+def _about_follows(cfg: ProfileConfig, data: _Input) -> set[str]:
+    """Background stories naming a follow by more than a passing mention."""
+    matcher = Matcher(data.follows)
+    by_id = {f.id: f for f in data.follows}
+    sections = cfg.feed_category_map()
+    found = set()
+    for e in data.entries:
+        if e.tier != "T3":
+            continue
+        title = decode_codes(e.title)
+        named = matcher.match(title, e.summary, e.tags, sections.get(e.source, "general"))
+        if any(not passing(by_id[i], place, title, e.summary) for i, place in named.items()):
+            found.add(e.id)
+    return found
+
+
+def _keep_followed(cfg: ProfileConfig, archive: Archive, data: _Input) -> None:
+    """The text only, which needs no model."""
+    # One already held stays up to date, followed or not.
+    wanted = _about_follows(cfg, data) | archive.followed_ids()
+    archive.keep(
+        [e for e in data.entries if e.tier == "T3" and e.id in wanted and e.day >= data.oldest],
+        # Critical and Notable stories are in `stories`; Noise is not kept.
+        gone=[e.id for e in data.entries if e.tier != "T3"],
+        oldest=data.oldest,
+    )
+
+
+def _followed_vectors(
+    cfg: ProfileConfig, archive: Archive, deadline: float, report: bool = False,
+) -> None:
+    """Take the vectors related stories made, then make the rest, oldest first."""
+    made = _made(cfg)
+    ready: list[tuple[str, bytes]] = []
+    todo: list[related.Story] = []
+    for story in archive.unmade():
+        digest, blob = made.get(story.id, ("", b""))
+        if digest == story.hash:
+            ready.append((story.id, blob))
+        else:
+            todo.append(story)
+    archive.add_blobs(ready)
+    if report:
+        print(f"Followed stories: {len(todo)} to embed.")
+    related._embed(cfg, SimpleNamespace(save=archive.add_vectors), todo, deadline, report)
+    print(f"Followed stories: {len(archive.followed_ids())} kept, {len(todo)} newly embedded.")
+
+
+def _follow_safely(cfg: ProfileConfig, data: _Input, deadline: float) -> None:
+    """Never takes previous.json or the upload with it."""
+    try:
+        with closing(Archive(archive_path(cfg))) as archive:
+            _keep_followed(cfg, archive, data)
+            _followed_vectors(cfg, archive, deadline)
+    except Exception as exc:
+        log.warning("previous: followed stories not finished: %s", exc)
+        print(f"  (followed stories not finished: {exc})")
 
 
 # ── matching ─────────────────────────────────────────────────────────────────
@@ -470,16 +583,20 @@ def write(cfg: ProfileConfig, out: Path, *, now: datetime | None = None) -> dict
     started = time.monotonic()
     deadline = started + cfg.previous.budget_secs
     data = _load(cfg, now or datetime.now(UTC))
-    with closing(Archive(archive_path(cfg))) as archive:
-        made = _week_vectors(cfg, data, deadline, report=False)
-        embedded = _update_archive(cfg, archive, data, made, deadline)
-        compared = _compare_new(cfg, archive, data, made, deadline)
-        found = build(archive, data, _listed(out))
-    (out / NAME).write_text(json.dumps(found, ensure_ascii=False, separators=(",", ":")), encoding="utf-8")
-    print(
-        f"Previous coverage: {len(found['stories'])} of {len(data.window)} have a list, "
-        f"{compared} compared, {embedded} newly embedded, took {time.monotonic() - started:.0f}s."
-    )
+    try:
+        with closing(Archive(archive_path(cfg))) as archive:
+            made = _week_vectors(cfg, data, deadline, report=False)
+            embedded = _update_archive(cfg, archive, data, made, deadline)
+            compared = _compare_new(cfg, archive, data, made, deadline)
+            found = build(archive, data, _listed(out))
+        (out / NAME).write_text(json.dumps(found, ensure_ascii=False, separators=(",", ":")), encoding="utf-8")
+        print(
+            f"Previous coverage: {len(found['stories'])} of {len(data.window)} have a list, "
+            f"{compared} compared, {embedded} newly embedded, took {time.monotonic() - started:.0f}s."
+        )
+    finally:
+        # Also when the above failed, so that no story is lost to it.
+        _follow_safely(cfg, data, deadline)
     return found
 
 
@@ -491,12 +608,14 @@ def fill(cfg: ProfileConfig, *, now: datetime | None = None) -> int:
     with closing(Archive(archive_path(cfg))) as archive:
         print(f"{len(data.lasting)} Critical and Notable stories, {len(data.window)} from the last week.")
         try:
+            _keep_followed(cfg, archive, data)  # first: it needs no model
             made = _week_vectors(cfg, data, math.inf, report=True)
             _update_archive(cfg, archive, data, made, math.inf, report=True)
             compared = _compare_new(cfg, archive, data, made, math.inf, report=True)
+            archive.mark_filled()
+            _followed_vectors(cfg, archive, math.inf, report=True)
         except (related.RelatedError, EmbeddingError) as exc:
             print(f"Stopped: {exc}. Run it again to carry on.")
             return 1
-        archive.mark_filled()
     print(f"Done in {time.monotonic() - started:.0f}s: {compared} lists. The next upload includes them.")
     return 0
