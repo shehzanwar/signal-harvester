@@ -32,6 +32,7 @@ cd frontend && npm run lint && npx tsc -b && npm test
 node --test cloudflare/test/functions.test.js
 ```
 
+- A worktree has no `frontend/node_modules`: run `npm ci` in its `frontend` folder first. It installs its own copy from the lock file, so don't link to the main checkout's.
 - `tests/test_golden.py` needs the live model and the GPU. Run it only when asked.
 - Run the checks for the parts you changed, then read the output before you say it passes. Report every failure, even one that passes on a second try.
 - Say what you did not check.
@@ -41,6 +42,7 @@ node --test cloudflare/test/functions.test.js
 - `python -m harvester run` loads `.env` and posts to the real Discord and phone alerts. For a test run, set `DISCORD_BRIEFING_WEBHOOK_URL`, `NTFY_TOPIC`, `SH_BACKUP_DIR` and `SH_BRIEFING_DIR` to empty, and write to a scratch folder.
 - `private-deploy`, `publish-data`, `backup` and the scripts in `scripts/` change live sites, backups or the model server. Run them only when asked.
 - Ask before anything that uses the GPU.
+- The daily run starts at 06:00 and uses the main checkout. From 05:30 to 07:00, don't merge, pull into the main checkout or start heavy work.
 - Stop only processes you started.
 
 ## Private data
