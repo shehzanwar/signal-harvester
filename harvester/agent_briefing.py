@@ -52,8 +52,6 @@ MEMORY_NAME = "shown.json"
 SITE_DATA = Path("output") / "private-site" / "data"
 
 MAX_CRITICAL = 10
-# Of those, this many get their whole summary and the rest its first sentence.
-FULL_CRITICAL = 5
 MAX_PER_FOLLOW, MAX_FOLLOWS = 2, 20
 MAX_PICKED = 10
 # Of those, at most this many for one interest, or for More alone.
@@ -74,7 +72,7 @@ MEMORY_DAYS = 30
 # Chosen from real pairs of one day: most above it report the same thing, many below don't.
 SAME_FLOOR = 0.67
 # Over this, every summary is cut to its first sentence.
-TARGET_BYTES = 20 * 1024
+TARGET_BYTES = 24 * 1024
 # Fewer words of article text than this and the summary is flagged.
 SHORT_WORDS = 80
 
@@ -1028,12 +1026,12 @@ def _also(entry: Entry) -> str:
     return f"Also: \"{clean(entry.article.get('title')) or '(no headline)'}\" ({'; '.join(notes)})."
 
 
-def _paragraph(entry: Entry, full: bool) -> str:
+def _paragraph(entry: Entry, brief: bool) -> str:
     """One story: headline, summary, labels, link."""
     a = entry.article
     out = [f"**{clean(a.get('title')) or '(no headline)'}**"]
     if said := clean(a.get("enrich_summary")):
-        out.append(_sentence(said if full else first_sentence(said)))
+        out.append(_sentence(first_sentence(said) if brief else said))
     if _short(a):
         out.append("(Thin: little article text.)")
     if entry.same:
@@ -1091,14 +1089,13 @@ def _render(
         out.extend(["## The reader", "", *reader, ""])
     start = len(out)
 
-    def paragraphs(entries: Sequence[Entry], full: bool = False) -> None:
+    def paragraphs(entries: Sequence[Entry]) -> None:
         for entry in entries:
-            out.extend([_paragraph(entry, full and not brief), ""])
+            out.extend([_paragraph(entry, brief), ""])
 
     if critical:
         out.extend(["## Biggest news", ""])
-        for place, entry in enumerate(critical):
-            paragraphs([entry], place < FULL_CRITICAL)
+        paragraphs(critical)
         out.extend(_left_out(counts["critical_cut"]))
     ordered = [*groups, *(f.id for f in follows if f.id in scores and f.id not in groups)]
     if ordered:
@@ -1112,7 +1109,7 @@ def _render(
         out.extend(_left_out(counts["follows_cut"], " about your follows"))
     if lines:
         out.extend(["## Stories you're following", ""])
-        paragraphs(lines, True)
+        paragraphs(lines)
     if interests:
         out.extend(["## Your interests", ""])
         for heading, entries in interests.items():

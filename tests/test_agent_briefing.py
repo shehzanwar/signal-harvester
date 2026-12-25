@@ -826,21 +826,40 @@ def test_a_story_is_one_paragraph_ending_in_its_outlet_and_time(world: World) ->
     assert f"\n**Port strike** Ships wait. [One, Dec 23, 5:00 AM PT](https://example.org/{ident})\n" in text
 
 
-def test_the_first_five_critical_stories_get_their_whole_summary(world: World) -> None:
-    for n in range(7):
-        world.add(f"War {n}", tier="T1", ago=1 + n, summary="One thing. Another thing.")
-    text = world.build().text
-    assert [("Another thing" in _story(text, f"War {n}")) for n in range(7)] == [True] * 5 + [False] * 2
+def _one_story_each(world: World, war: str = "") -> None:
+    """Six Critical stories and one for a follow, an interest and a followed story,
+    each with two sentences."""
+    for n in range(6):
+        world.add(f"War {n}", tier="T1", ago=1 + n, summary=war or "One thing. Another thing.")
+    world.add("Rovers win", summary="They won. Then they left.")
+    world.add("New model", tags=["ai"], niches=["ai"], summary="It is out. Few can run it.")
+    world.tap("follow_story", json.dumps({"id": "s", "name": "Port"}))
+    world.file("stories.json", {"stories": {"s": {"items": [_followed(summary="Talks stall. Nobody moved.")]}}})
 
 
-def test_follows_and_interests_get_one_sentence_and_followed_stories_all(rovers: World) -> None:
-    rovers.add("Rovers win", summary="They won. Then they left.")
-    rovers.add("New model", tags=["ai"], niches=["ai"], summary="It is out. Few can run it.")
-    rovers.tap("follow_story", json.dumps({"id": "s", "name": "Port"}))
-    rovers.file("stories.json", {"stories": {"s": {"items": [_followed(summary="Talks stall. Nobody moved.")]}}})
+def test_every_story_gets_its_whole_summary(rovers: World) -> None:
+    _one_story_each(rovers)
     text = rovers.build().text
-    assert "They won. [" in text and "It is out. [" in text
-    assert "Talks stall. Nobody moved." in _section(text, "Stories you're following")
+    assert text.count("One thing. Another thing.") == 6
+    for said in ("They won. Then they left.", "It is out. Few can run it.", "Talks stall. Nobody moved."):
+        assert said in text
+
+
+def test_over_the_target_every_summary_is_one_sentence(rovers: World) -> None:
+    _one_story_each(rovers, war="One thing. " + "Another thing. " * 400)
+    text = rovers.build().text
+    assert text.count("One thing. [") == 6
+    for first, second in (("They won.", "Then they left"), ("It is out.", "Few can run it"),
+                          ("Talks stall.", "Nobody moved")):
+        assert first in text and second not in text
+
+
+def test_a_file_under_24_kb_is_not_shortened(world: World) -> None:
+    for n in range(10):
+        world.add(f"War {n}", tier="T1", summary="First part. Second part" + " word" * 420 + ".")
+    text = world.build().text
+    assert 20 * 1024 < len(text.encode()) <= 24 * 1024
+    assert text.count("First part. Second part") == 10
 
 
 @pytest.mark.parametrize("headline", [
