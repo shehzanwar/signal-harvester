@@ -2,12 +2,16 @@
 from __future__ import annotations
 
 import json
+import os
+import socket
+import struct
 import threading
 import time
 import types
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from typing import Any
 
+import httpx
 import pytest
 
 from harvester.config import ProfileConfig
@@ -27,7 +31,7 @@ _GOOD = json.dumps({
 
 class FakeServer(ThreadingHTTPServer):
     """`plan(n)` says what the n-th completion request gets: "ok", "bad" (not JSON),
-    "500", "drop" (connection closed), "hang" (no reply in time) or "gone" (the
+    "500", "drop" (connection reset, no reply), "hang" (no reply in time) or "gone" (the
     server stops). Once `gone` is set, nothing is answered at all."""
 
     daemon_threads = True
@@ -72,16 +76,24 @@ class _Handler(BaseHTTPRequestHandler):
         self.end_headers()
         self.wfile.write(data)
 
+    def _drop(self) -> None:
+        """No reply, and reset the connection. A plain close from the server's side does not
+        always reach the client on Windows, so a dropped request looked like a hung server."""
+        linger = struct.pack("HH" if os.name == "nt" else "ii", 1, 0)  # on, 0 s: reset on close
+        self.connection.setsockopt(socket.SOL_SOCKET, socket.SO_LINGER, linger)
+        self.connection.close()  # takes effect as rfile closes, ahead of the server's shutdown
+        self.close_connection = True
+
     def do_GET(self) -> None:
         if self.server.gone.is_set():
-            self.close_connection = True
+            self._drop()
         else:
             self._send(200, {"data": []})  # a hung server still lists its models
 
     def do_POST(self) -> None:
         payload = json.loads(self.rfile.read(int(self.headers["Content-Length"])))
         if self.server.gone.is_set():
-            self.close_connection = True
+            self._drop()
             return
         if payload["max_tokens"] == 1:  # the "are you still there?" probe
             action = self.server.plan(0)
@@ -89,9 +101,9 @@ class _Handler(BaseHTTPRequestHandler):
             action = self.server.next_action()
         if action == "gone":
             self.server.stop()
-            self.close_connection = True
+            self._drop()
         elif action == "drop":
-            self.close_connection = True
+            self._drop()
         elif action == "hang":
             self.server.release.wait(10)
             self.close_connection = True
@@ -161,6 +173,16 @@ def _dies_after(good: int, how: str = "drop"):
         return how if state["dead"] else "ok"
 
     return plan
+
+
+def test_a_dropped_request_is_reset_not_just_closed():
+    server = FakeServer(lambda n: "drop")
+    try:
+        with pytest.raises(httpx.ReadError):  # a plain close reads as RemoteProtocolError
+            httpx.post(f"http://127.0.0.1:{server.server_port}/v1/chat/completions", json={"max_tokens": 2})
+    finally:
+        server.shutdown()
+        server.server_close()
 
 
 @pytest.mark.parametrize("concurrency", [1, 4])

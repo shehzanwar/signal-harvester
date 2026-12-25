@@ -2,9 +2,11 @@
 fallback. A fake embedding server stands in for llama-server; no model is loaded."""
 from __future__ import annotations
 
+import http.client
 import json
 import math
 import sqlite3
+import sys
 import threading
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
@@ -41,6 +43,10 @@ def _fake_vec(text: str) -> list[float]:
 
 
 class _Handler(BaseHTTPRequestHandler):
+    # With HTTP/1.0 the server closes first. On some Windows PCs the client then gets a
+    # reset, or nothing at all, instead of the reply that was already sent.
+    protocol_version = "HTTP/1.1"
+
     def log_message(self, *a) -> None:
         pass
 
@@ -66,9 +72,16 @@ class _Handler(BaseHTTPRequestHandler):
         self.wfile.write(raw)
 
 
+class _Server(ThreadingHTTPServer):
+    def handle_error(self, request, client_address) -> None:
+        # The same PCs can turn the client's own close into a reset, after the reply.
+        if not isinstance(sys.exception(), ConnectionResetError):
+            super().handle_error(request, client_address)
+
+
 @pytest.fixture
 def fake_server():
-    srv = ThreadingHTTPServer(("127.0.0.1", 0), _Handler)
+    srv = _Server(("127.0.0.1", 0), _Handler)
     srv.seen, srv.fail = [], False
     threading.Thread(target=srv.serve_forever, daemon=True).start()
     yield srv
@@ -167,6 +180,13 @@ def test_recipe_model_names():
 
 
 # ---------------------------------------------------------------- client
+
+
+def test_the_fake_server_leaves_the_client_to_close(fake_server):
+    con = http.client.HTTPConnection("127.0.0.1", fake_server.server_port, timeout=5)
+    con.request("GET", "/health")
+    assert not con.getresponse().will_close
+    con.close()
 
 
 def test_client_returns_vectors_in_input_order(fake_server):
