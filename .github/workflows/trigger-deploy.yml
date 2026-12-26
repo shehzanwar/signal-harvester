@@ -1,0 +1,20 @@
+# Copied into each data branch as .github/workflows/trigger-deploy.yml.
+# A push only runs workflows that exist on the pushed branch, and Pages only
+# accepts deploys from main, so this just starts deploy.yml there.
+name: Trigger deploy
+
+on:
+  push:
+    branches: [data-briefing, data-smartmoney]
+
+permissions:
+  actions: write
+
+jobs:
+  dispatch:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Start deploy.yml on main
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh workflow run deploy.yml --ref main --repo "$GITHUB_REPOSITORY"
