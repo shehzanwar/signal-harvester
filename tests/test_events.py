@@ -6,13 +6,17 @@ import math
 import sys
 from collections.abc import Sequence
 from datetime import UTC, datetime, timedelta
+from functools import partial
 from pathlib import Path
 
 import pytest
 
-from harvester import events, private_site
+from harvester import events, private_site, related
 from harvester.config import EventsConfig, ProfileConfig, load_profile
 from harvester.related import RelatedError, Story, TimeUp, Vectors, vectors_path
+from harvester.store.db import Database
+from tests.test_previous import add
+from tests.test_related import FakeServer, tap
 
 _REPO = Path(__file__).parent.parent
 _PROFILE = _REPO / "configs" / "profiles" / "daily-briefing.yaml"
@@ -188,6 +192,92 @@ def test_off_unless_switched_on(cfg, tmp_path, monkeypatch) -> None:
     cfg.events.enabled = True
     private_site._add_events(cfg, tmp_path)
     assert asked == [tmp_path]
+
+
+# ── with Related stories, as a deploy runs them ──────────────────────────────
+
+@pytest.fixture
+def site(cfg, tmp_path, monkeypatch):
+    """Three close reports. The pipeline grouped "mate" with "one" and left "two" apart.
+    By meaning "one" and "two" are one event, and "mate", which names nothing, is its own."""
+    cfg.output.root = str(tmp_path / "db")
+    cfg.previous.archive = str(tmp_path / "archive.db")
+    Database.from_config(cfg).init_schema()
+    monkeypatch.setattr(related, "EmbeddingServer", FakeServer)
+    FakeServer.ok = True
+    add(cfg, "one", "a")
+    add(cfg, "two", "a")
+    add(cfg, "mate", "a", names=(), cluster="one")
+    add(cfg, "past", "a", age=20)
+    tap(cfg, "t1", "two", "more")
+    assert related.fill(cfg, now=_NOW) == 0
+    monkeypatch.setattr(related, "write", partial(related.write, now=_NOW))
+    for step in ("scores", "stories", "house_trades", "disclosures", "top_traders", "insiders",
+                 "story_trades", "funds"):
+        monkeypatch.setattr(private_site, f"_add_{step}", lambda cfg, data: None)
+    monkeypatch.setattr(private_site, "build_frontend", lambda: tmp_path)
+    monkeypatch.setattr(private_site, "assemble", lambda s, dist, data, work: data)
+    work = tmp_path / "work" / "data"
+
+    def deploy() -> tuple[dict | None, dict]:
+        """(related.json, {id: card}) of one deploy that uploads nothing."""
+        assert private_site.deploy(cfg, send=False, work=work.parent) == 0
+        week = {c["id"]: c for c in read(work, "index-7d.json")["items"]}
+        return read(work, related.NAME) if (work / related.NAME).exists() else None, week
+
+    return deploy
+
+
+def mates(found: dict) -> dict[str, set[str]]:
+    return {i: set(others) for i, others in found["stories"].items()}
+
+
+def test_no_story_lists_a_report_of_its_own_new_event(site) -> None:
+    found, week = site()
+    assert week["one"]["cluster_id"] == week["two"]["cluster_id"] != week["mate"]["cluster_id"]
+    for story, others in found["stories"].items():
+        assert week[story]["cluster_id"] not in {week[i]["cluster_id"] for i in others}
+    assert "mate" in mates(found)["one"]  # a former group-mate, separated, can be listed
+    assert "one" not in found["taps"] and found["taps"]["mate"]["id"] == "two"
+
+
+def test_when_grouping_fails_the_old_groups_are_used(cfg, site) -> None:
+    cfg.events.budget_secs = 0
+    found, week = site()
+    assert not any("grouped" in c for c in week.values())
+    assert mates(found) == {"one": {"two"}, "two": {"mate"}, "mate": {"two"}}
+    assert found["taps"]["one"]["id"] == "two"
+
+
+def test_with_events_off_the_old_groups_are_used(cfg, site, monkeypatch) -> None:
+    cfg.events.enabled = False
+    monkeypatch.setattr(events, "write", lambda cfg, data: pytest.fail("events are off"))
+    found, _ = site()
+    assert mates(found) == {"one": {"two"}, "two": {"mate"}, "mate": {"two"}}
+    assert found["taps"]["one"]["id"] == "two"
+
+
+@pytest.mark.parametrize("broken", ["_embed", "build"])
+def test_a_failure_in_related_stories_does_not_stop_grouping(site, monkeypatch, broken) -> None:
+    def fail(*args, **kwargs):
+        raise RelatedError("broken")
+
+    monkeypatch.setattr(related, broken, fail)
+    found, week = site()
+    assert found is None and all(c["grouped"] for c in week.values() if c["id"] != "past")
+
+
+def test_the_time_grouping_takes_is_not_taken_from_related_stories(cfg, site, monkeypatch) -> None:
+    clock = {"now": 0.0}
+    monkeypatch.setattr(related.time, "monotonic", lambda: clock["now"])
+    real = events.write
+
+    def slow(profile, data):
+        real(profile, data)
+        clock["now"] += cfg.related.budget_secs + 1
+
+    monkeypatch.setattr(events, "write", slow)
+    assert "mate" in mates(site()[0])["one"]
 
 
 # ── the test of real stories (scripts/event_pairs.py) ────────────────────────

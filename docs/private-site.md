@@ -284,11 +284,12 @@ set `related.enabled: false` and upload again.
 
 The app shows several reports of one event as one story. Without this switch it joins
 them by shared words, in the pipeline and again in the app. With `events.enabled: true`,
-`private-deploy` does it once: right after Related stories, whose vectors it reuses, it
-groups the week's reports and writes the result into the cards. It compares meaning and
-shared words, and asks for more the further apart two reports were published, so a next
-step of a story stays apart. Two groups are joined when their reports are at least
-`events.floor` alike on average and most of them share a name or a number.
+`private-deploy` does it once: as soon as Related stories has made its vectors, it
+groups the week's reports and writes the result into the cards. The related lists are made
+after that, from these events, so a story never lists a report of its own event. It
+compares meaning and shared words, and asks for more the further apart two reports were
+published, so a next step of a story stays apart. Two groups are joined when their reports
+are at least `events.floor` alike on average and most of them share a name or a number.
 
 It needs `related.enabled: true`, starts no server and stops after 20 seconds. If it
 can't finish, the cards are left alone and the app groups them itself, as it does for the

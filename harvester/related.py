@@ -5,6 +5,9 @@ vectors are kept in a file of their own, so the main database is only read. The 
 written lists, for each story of the last 7 days, up to 5 close stories from other
 events, and which stories are close to one the owner tapped More or Save on.
 
+An event is the pipeline's group, or the one events.py has just written into the cards.
+It runs between the vectors, which it needs, and the lists, which need its events.
+
 Only harvester/private_site.py calls `write`, so the public demo never has the file;
 publish.py refuses a folder that holds one. `fill` is the first run, by hand.
 """
@@ -15,9 +18,9 @@ import json
 import math
 import sqlite3
 import time
-from collections.abc import Iterable, Mapping, Sequence
+from collections.abc import Callable, Iterable, Mapping, Sequence
 from contextlib import closing
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from datetime import UTC, date, datetime, timedelta
 from pathlib import Path
 from typing import Any
@@ -340,9 +343,28 @@ def build(cfg: ProfileConfig, store: Vectors, data: _Input, deadline: float) -> 
     return {"stories": stories, "taps": near}
 
 
-def write(cfg: ProfileConfig, out: Path, *, now: datetime | None = None) -> dict[str, Any] | None:
+def _regrouped(data: _Input, out: Path) -> _Input:
+    """`data` with the events that events.py wrote into the export at `out`. A story it
+    did not group, such as a tapped one older than the week, keeps the pipeline's."""
+    try:
+        cards = json.loads((out / "index-7d.json").read_text(encoding="utf-8"))["items"]
+    except FileNotFoundError:
+        return data
+    events = {c["id"]: c["cluster_id"] for c in cards if c.get("grouped")}
+
+    def moved(stories: list[Story]) -> list[Story]:
+        return [replace(s, event=events.get(s.id, s.event)) for s in stories]
+
+    return replace(data, window=moved(data.window), wanted=moved(data.wanted))
+
+
+def write(
+    cfg: ProfileConfig, out: Path, *, now: datetime | None = None,
+    group: Callable[[], object] = lambda: None,
+) -> dict[str, Any] | None:
     """Write data/related.json. Raises when it can't finish in related.budget_secs;
-    the vectors made by then are kept."""
+    the vectors made by then are kept. `group` runs once the vectors are made; its
+    time does not count."""
     if not filled(cfg):
         print("Related stories: not filled yet; run `python -m harvester related-fill` once.")
         return None
@@ -353,7 +375,11 @@ def write(cfg: ProfileConfig, out: Path, *, now: datetime | None = None) -> dict
         store.prune(data.keep_from, data.headlines)
         todo = _todo(store, data.wanted)
         _embed(cfg, store, todo, deadline)
-        found = build(cfg, store, data, deadline)
+        before = time.monotonic()
+        group()
+        waited = time.monotonic() - before
+        started, deadline = started + waited, deadline + waited
+        found = build(cfg, store, _regrouped(data, out), deadline)
     (out / NAME).write_text(json.dumps(found, ensure_ascii=False, separators=(",", ":")), encoding="utf-8")
     print(
         f"Related stories: {len(found['stories'])} of {len(data.window)} have a list, "

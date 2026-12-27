@@ -12,8 +12,8 @@ as a veto and the vote that overrode it, look like one event.
 
 It reads the files the private export has just written and the vectors Related stories
 has just made, so it needs no model, no server and no database. The result goes back
-into the same cards: `cluster_id` is then the event, and `grouped` tells the app not to
-join them any further. A card without `grouped` (the public demo, an older saved
+into the same cards, before Related stories lists anything: `cluster_id` is then the
+event, and `grouped` tells the app not to join them any further. A card without `grouped` (the public demo, an older saved
 edition, a morning when this didn't finish) is grouped by the app as before.
 
 Only harvester/private_site.py calls `write`, on a private export, which publish.py refuses.

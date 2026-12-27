@@ -16,6 +16,7 @@ import subprocess
 import time
 from collections.abc import Callable
 from datetime import UTC, datetime, timedelta
+from functools import cache
 from pathlib import Path
 from urllib.parse import urlsplit
 
@@ -418,18 +419,20 @@ def _add_funds(cfg: ProfileConfig, data: Path) -> None:
 
 
 def _add_related(cfg: ProfileConfig, data: Path) -> None:
-    """Stories close in meaning to each other and to tapped ones. Never stops the upload."""
-    if not cfg.related.enabled:
-        return
-    try:
-        related.write(cfg, data)
-    except Exception as exc:  # the site goes up with or without them
-        log.warning("private_site: no related stories this time: %s", exc)
-        print(f"  (no related stories this time: {exc})")
+    """Stories close in meaning to each other and to tapped ones, and one story per event.
+    Events are grouped from the vectors and before the lists. Never stops the upload."""
+    group = cache(lambda: _add_events(cfg, data))
+    if cfg.related.enabled:
+        try:
+            related.write(cfg, data, group=group)
+        except Exception as exc:  # the site goes up with or without them
+            log.warning("private_site: no related stories this time: %s", exc)
+            print(f"  (no related stories this time: {exc})")
+    group()  # if it did not get that far
 
 
 def _add_events(cfg: ProfileConfig, data: Path) -> None:
-    """One story per event. After related stories, which makes the vectors; never stops the upload."""
+    """One story per event, from the vectors related stories makes. Never stops the upload."""
     if not cfg.events.enabled:
         return
     try:
@@ -502,8 +505,7 @@ def deploy(
             _add_insiders(cfg, data)
             _add_story_trades(cfg, data)
             _add_funds(cfg, data)
-            _add_related(cfg, data)
-            _add_events(cfg, data)
+            _add_related(cfg, data)  # and one story per event
             _add_previous(cfg, data)
             _add_older(cfg, data)
             dist = build_frontend()
