@@ -159,8 +159,11 @@ def add_coverage(
 
     On the private site a library outlet counts as free.
     """
-    levels = {a["id"]: access_level(a, cfg) for a in articles}
+    cover(articles, {a["id"]: access_level(a, cfg) for a in articles}, private)
 
+
+def cover(articles: list[dict[str, Any]], levels: dict[str, str], private: bool = False) -> None:
+    """add_coverage, once each story's access level is known."""
     def free(a: dict[str, Any]) -> bool:
         return levels[a["id"]] == "free" or (private and a.get("library") is not None)
 

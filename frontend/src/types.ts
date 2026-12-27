@@ -66,6 +66,8 @@ export interface Article {
   cluster_id?: string;
   cluster_size?: number;
   cluster_sources?: string[];
+  /** Private site: the PC settled the event (harvester/events.py), so cluster_id is all of it. */
+  grouped?: boolean;
   // social signals — aggregated across providers (hn, lemmy, mastodon)
   social?: SocialSignal[];
   social_score?: number;

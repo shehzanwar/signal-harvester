@@ -176,14 +176,20 @@ function sameEvent(a: Profile, b: Profile): boolean {
   return headline >= 3 && alike >= 0.17;
 }
 
-/** Groups of articles about one event: the pipeline's clusters, then close ones joined. */
+/**
+ * Groups of articles about one event. The private site's cards come grouped by the PC
+ * and are left as they are. For the rest (the demo, older months, a morning the PC
+ * didn't finish): the pipeline's clusters, then close ones joined.
+ */
 export function group(articles: Article[]): Article[][] {
+  const settled = new Map<string, Article[]>();
   const clusters = new Map<string, Article[]>();
   for (const a of articles) {
     const key = a.cluster_id || a.id;
-    const list = clusters.get(key);
+    const into = a.grouped ? settled : clusters;
+    const list = into.get(key);
     if (list) list.push(a);
-    else clusters.set(key, [a]);
+    else into.set(key, [a]);
   }
   // Biggest and most important first, so each later one is compared with good leads.
   const ordered = [...clusters.values()].sort(
@@ -201,7 +207,7 @@ export function group(articles: Article[]): Article[][] {
       groups.push({ leads: [i], members: [...cluster] });
     }
   });
-  return groups.map((g) => g.members);
+  return [...settled.values(), ...groups.map((g) => g.members)];
 }
 
 // ── stories ──────────────────────────────────────────────────────────────────
